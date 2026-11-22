@@ -1,5 +1,18 @@
 # luxe — session resume document
 
+## ⇒ SESSION NOTE (2026-11-22, m5) — image exec n=75 x 3: ix60nb 35.7 vs control 34.7, fails the 42/75 gate; not promoted
+
+- **PR #72 (715a488):** the strip removes a nested git repo the run created (untracked dir or committed
+  gitlink). Fired once in the n=75 run (sphinx-8120); no ix60nb prediction carries scratch or a gitlink.
+- **n=75 x 3** (`acceptance/swebench/image_exec_2026_11/REPORT.md` § Promotion test): per rep control 38/33/33,
+  ix60nb 34/35/38; mean 34.7 vs 35.7 against the 42 gate, **FAIL**. Slice flip targets 1 vs 7 of 39 reproduce,
+  slice no-harm 32 vs 27 and the other 50 ids 71 vs 73. Lost 11 runs, gained 14. Median wall 35 s vs 101 s.
+  0 grading errors, 0 oMLX 500s, 0 image errors. New passes hand-read: 6 REAL, 1 THIN (matplotlib-20826
+  `87f598c0` breaks `tick_params(reset=True)`).
+- **Image exec closed as a promotion candidate;** stays opt-in (`--image-exec`, bench only).
+- `analyze.py` takes `--sub` for subsets without priors/roles (n=75).
+- Still open for Michael: ThinkingCap-4bit on m1.
+
 ## ⇒ SESSION NOTE (2026-11-21 afternoon, m5) — scratch fixes landed (#71); same-session control vs ix60nb: 40 vs 31, no-harm still -3
 
 - **PR #71 (b1b8315):** under image exec a scratch write no longer arms the post-write idle exit

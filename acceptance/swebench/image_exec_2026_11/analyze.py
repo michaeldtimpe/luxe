@@ -73,7 +73,11 @@ def bash_cmds(rid: str) -> list[tuple[str, str]]:
 
 def main() -> None:
     sub = json.loads(SUB.read_text())
-    ids, prior, role = sub["instance_ids"], sub["per_instance"], sub["per_instance_role"]
+    ids = sub["instance_ids"]
+    # The n=75 subset has no prior record or roles: every instance is both a
+    # possible flip and a possible loss, and "new pass" means not in control.
+    prior = sub.get("per_instance") or {i: "?" for i in ids}
+    role = sub.get("per_instance_role") or {i: "all" for i in ids}
     grid: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
     live = defaultdict(lambda: defaultdict(int))
     walls = defaultdict(list)
@@ -134,9 +138,9 @@ def main() -> None:
         for a in others:
             if role[i] == "flip_target" and c[a] / 3 > pr:
                 flips.append((a, i, prior[i], c[a], c[base]))
-            if role[i] == "no_harm" and c[a] < c[base]:
+            if role[i] in ("no_harm", "all") and c[a] < c[base]:
                 losses.append((a, i, c[base], c[a]))
-            if c[a] and not c[base] and pr <= 1 / 9:
+            if c[a] and not c[base] and (pr <= 1 / 9 or prior[i] == "?"):
                 new_pass.append((a, i, [r for r, v in zip(REPS, grid[i][a]) if v]))
     print(f"\nflips (arm, iid, prior, arm/3, {base}/3):")
     for f in flips:
@@ -144,7 +148,7 @@ def main() -> None:
     print(f"\nno-harm losses vs {base} (arm, iid, {base}/3, arm/3):", losses or "none")
     for a in others:
         net = sum(c - x for aa, _, c, x in losses if aa == a)
-        gain = sum(x - c for aa, i, c, x in [(a, i, sum(1 for v in grid[i][base] if v), sum(1 for v in grid[i][a] if v)) for i in ids if role[i] == "no_harm"] if x > c)
+        gain = sum(x - c for aa, i, c, x in [(a, i, sum(1 for v in grid[i][base] if v), sum(1 for v in grid[i][a] if v)) for i in ids if role[i] in ("no_harm", "all")] if x > c)
         print(f"  {a}: no-harm runs lost {net}, gained {gain}, net {gain - net:+d} (gate: net loss <= 1)")
     print("\nNEW passes to hand-read (arm, iid, reps):")
     for n in new_pass:
@@ -159,6 +163,10 @@ def main() -> None:
 if __name__ == "__main__":
     import sys
     argv = sys.argv[1:]
+    if "--sub" in argv:
+        k = argv.index("--sub")
+        SUB = HERE.parents[2] / argv[k + 1]
+        del argv[k:k + 2]
     if "--out" in argv:
         k = argv.index("--out")
         OUT = HERE / argv[k + 1]
