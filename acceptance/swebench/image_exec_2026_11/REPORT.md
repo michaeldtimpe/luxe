@@ -6,6 +6,9 @@ defaults), `fo` (`LUXE_FAILED_OUTPUT=1`), `ix` (`--image-exec` + exec config + `
 `LUXE_BASH_NOOP=strip`). Predictions 10:28 to 14:36, grading to 18:22, 225 runs, 0 harness errors.
 Analysis: `analyze.py` (`slice/analysis.json`). Plan and gates: `PLAN.md` (G0-G2 passed earlier).
 
+**Update 2026-11-22: the n=75 x 3 promotion test (last section) fails the 42/75 gate, 35.7 vs control 34.7.
+Image exec is not promoted.**
+
 ## Verdict
 
 **Image exec works and finds real fixes, but it fails the no-harm gate by one, because verification now
@@ -256,3 +259,92 @@ litter. Fix: remove an added directory that holds its own `.git` under the same 
    (roughly 12 h predictions + 5 h grading). 73 of the 75 images are local; django-11734 and
    psf__requests-6028 would need pulling first, since the adapter's preflight refuses to start without them.
 2. Hold: treat the no-harm result as a real cost (about 1 run in 36) and stop here.
+
+## Promotion test: control vs ix60nb at n=75 x 3 (2026-11-21/22, m5)
+
+**Run.** `v1_baseline_n75.json`, 3 reps interleaved, champion on oMLX 0.8.0, bench at 715a488 (#71 scratch
+fixes + #72 gitlink strip), preflight 0 of 75 images missing. Predictions 2026-11-21 13:49 to 2026-11-22 02:16,
+grading to 05:04, 450 runs, 0 grading errors, 0 oMLX 500s, 0 image-exec errors. Arms as in the same-session
+check. Analysis: `analyze.py --sub benchmarks/swebench/subsets/v1_baseline_n75.json --out n75/analysis.json
+control=n75/control ix60nb=n75/ix60nb`. The 4 requests instances the subset marks ungradeable are scored as
+graded (as in every earlier n=75 run of this subset).
+
+### Verdict
+
+**Fails the 42/75 gate: ix60nb resolves 35.7 per rep against control's 34.7. Do not promote; image exec
+stays opt-in.** The +1.0 is smaller than the rep-to-rep spread of either arm (control 38, 33, 33; ix60nb 34,
+35, 38). The slice gain reproduces on the slice's own instances and is cancelled by losses elsewhere, at
+about 2.9 times the median wall.
+
+| | control | ix60nb |
+|---|---|---|
+| resolved, mean per rep (gate 42) | **34.7** | **35.7** |
+| resolved per rep | 38, 33, 33 | 34, 35, 38 |
+| resolved runs, all 225 | 104 | 107 |
+| slice flip targets (13 ids, 39 runs) | 1 | 7 |
+| slice no-harm (12 ids, 36 runs) | 32 | 27 |
+| the other 50 ids (150 runs) | 71 | 73 |
+| runs lost vs control / gained | | 11 / 14 (net +3) |
+| new passes (resolved in ix60nb, never in control), hand-read | | 7 runs: 6 REAL, 1 THIN |
+| median wall per instance | 35 s | 101 s |
+| median steps | 16 | 23 |
+| runs at the step limit (30 / 60) | 9 | 12 |
+| runs with at least one image call | 0 | 207 of 225 |
+| failing output shown to the model | 0 | 503 |
+| empty patches | 33 | 31 |
+| scratch stripped from predictions | | 8 paths in 6 runs |
+
+For reference, the 2026-11-08 n=75 x 3 run had shipped defaults at 35.7
+(`../oversize_window_2026_11_08/REPORT.md`), so today's control is inside the known band.
+
+### Hand verification (7 new-pass runs, 5 distinct patches not read before)
+
+- **astropy-13453** r2 `2d050967` and **psf__requests-5414** r3 `b063d928`: both read in G3. REAL.
+- **matplotlib-20676** r1 `a91c85dd`: gold's change, with `get_xlim`/`get_ylim` where gold uses
+  `get_xbound`/`get_ybound`. On an inverted axis the two positions come out in the other order; the handle
+  set is the same. REAL.
+- **matplotlib-20826** r1 `87f598c0`: **THIN.** It deletes the `.clear()` from `_reset_major_tick_kw` and
+  `_reset_minor_tick_kw`. Gold leaves those helpers alone and changes only `Axis.clear()`. The helpers are
+  also what `set_tick_params(reset=True)` calls (`axis.py:857`, `:860` at base, read in the instance image),
+  so with this patch `tick_params(reset=True)` no longer resets earlier tick parameters. No test covers it.
+- **matplotlib-24870** r2 `efcc7ab6`: same rule as the follow-up's `97ae2ca4` (bool z gives levels `[0, 0.5,
+  1]` filled or `[0.5]`) through a `_bool_data` flag, for contour and tricontour. REAL.
+- **psf__requests-2931** r2 `a4272e41`: passes a bytes body straight through in `prepare_body`, the
+  follow-up's shape; does not touch the params path. REAL.
+- **pydata__xarray-6938** r3 `ee0cf319`: `IndexVariable.to_index_variable` returns `self.copy(deep=False)`
+  where gold returns `self.copy()`. A shallow copy is a new object, so `swap_dims` no longer renames the
+  original's dims, which is what the F2P test checks. REAL.
+
+### Losses (11 runs on 9 instances, all model_behavior)
+
+| instance | control / ix60nb | ix60nb failing runs |
+|---|---|---|
+| django__django-11532 | 3 / 2 | r2: a different 18-line patch |
+| matplotlib__matplotlib-14623 | 2 / 0 | r1, r3: the same 45-line patch (`990128aa`, as in the same-session check); r2 empty |
+| matplotlib__matplotlib-20488 | 1 / 0 | all three empty |
+| pydata__xarray-2905 | 3 / 2 | r1: a different 16-line patch |
+| pydata__xarray-3095 | 3 / 2 | r1 empty (ended without text at step 30) |
+| pylint-dev__pylint-4970 | 1 / 0 | three different 13 to 17-line patches |
+| pytest-dev__pytest-5262 | 3 / 2 | r2: a 22-line patch, as in the same-session check |
+| sphinx-doc__sphinx-10466 | 3 / 2 | r1 empty |
+| sphinx-doc__sphinx-10673 | 2 / 0 | r1 22 lines, r3 59 lines; r2 empty |
+
+Seven of these failing runs have an empty patch (stuck-loop abort or a final turn with no text). Empty patches
+overall are level (31 vs 33), so the arm does not produce more of them; it produces them on different
+instances. matplotlib-14623, pylint-4970 and pytest-5262 lost in the same way in the same-session check, so
+those three are a consistent cost of the arm rather than noise.
+
+### Scratch and gitlink
+
+The strip fired on 8 paths in 6 ix60nb runs (pylint-6528 `tmp_test/`, `.a/`, `bar.py`; pytest-5631
+`repro_issue.py`; matplotlib-24870 `test_edge_cases.py`; sphinx-8120 `sphinx-test-locale-override/`, the #72
+gitlink case). No ix60nb prediction carries a scratch file or a gitlink. Control r1 sphinx-8120 does carry the
+gitlink: control runs without image exec, so the strip never runs there; it resolved anyway.
+
+### Where this leaves image exec
+
+Across the four sessions it found real fixes the champion does not reach otherwise (flip targets 1 to 7 of
+39 on the slice, reproduced here), and each time a similar number of runs was lost elsewhere. At n=75 the net
+is +1 resolved per rep, inside noise, for about 3 times the wall. The line is closed as a promotion
+candidate. The mechanism stays opt-in (`--image-exec`, bench path only) for any later lever that needs
+in-image execution.

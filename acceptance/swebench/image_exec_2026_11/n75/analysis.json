@@ -1,0 +1,1043 @@
+{
+ "grid": {
+  "astropy__astropy-12907": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "astropy__astropy-13033": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "astropy__astropy-13236": {
+   "control": [
+    false,
+    false,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "astropy__astropy-13453": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    true,
+    false
+   ]
+  },
+  "astropy__astropy-13977": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "astropy__astropy-14096": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "astropy__astropy-14182": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "astropy__astropy-8707": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "django__django-10097": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "django__django-10880": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "django__django-10914": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "django__django-10973": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "django__django-10999": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "django__django-11333": {
+   "control": [
+    true,
+    false,
+    true
+   ],
+   "ix60nb": [
+    true,
+    false,
+    true
+   ]
+  },
+  "django__django-11532": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    false,
+    true
+   ]
+  },
+  "django__django-11734": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "matplotlib__matplotlib-13989": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "matplotlib__matplotlib-14623": {
+   "control": [
+    true,
+    true,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "matplotlib__matplotlib-20488": {
+   "control": [
+    true,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "matplotlib__matplotlib-20676": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    true,
+    false,
+    false
+   ]
+  },
+  "matplotlib__matplotlib-20826": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    true,
+    false,
+    false
+   ]
+  },
+  "matplotlib__matplotlib-24870": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    true,
+    false
+   ]
+  },
+  "matplotlib__matplotlib-25479": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "matplotlib__matplotlib-25775": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "mwaskom__seaborn-3069": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "mwaskom__seaborn-3187": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "pallets__flask-5014": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "psf__requests-1142": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "psf__requests-1724": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "psf__requests-1766": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "psf__requests-1921": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "psf__requests-2317": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "psf__requests-2931": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    true,
+    false
+   ]
+  },
+  "psf__requests-5414": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    true
+   ]
+  },
+  "psf__requests-6028": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "pydata__xarray-2905": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    false,
+    true,
+    true
+   ]
+  },
+  "pydata__xarray-3095": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    false,
+    true,
+    true
+   ]
+  },
+  "pydata__xarray-3151": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "pydata__xarray-3305": {
+   "control": [
+    false,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "pydata__xarray-3677": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "pydata__xarray-6938": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    true
+   ]
+  },
+  "pylint-dev__pylint-4604": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "pylint-dev__pylint-4661": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "pylint-dev__pylint-4970": {
+   "control": [
+    true,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "pylint-dev__pylint-6386": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "pylint-dev__pylint-6528": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "pytest-dev__pytest-10051": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "pytest-dev__pytest-10081": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "pytest-dev__pytest-5262": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    false,
+    true
+   ]
+  },
+  "pytest-dev__pytest-5631": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "pytest-dev__pytest-5809": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "pytest-dev__pytest-5840": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "pytest-dev__pytest-8399": {
+   "control": [
+    true,
+    false,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "scikit-learn__scikit-learn-10297": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "scikit-learn__scikit-learn-10844": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "scikit-learn__scikit-learn-10908": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "scikit-learn__scikit-learn-11310": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "scikit-learn__scikit-learn-11578": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "scikit-learn__scikit-learn-12682": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "sphinx-doc__sphinx-10323": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "sphinx-doc__sphinx-10435": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "sphinx-doc__sphinx-10449": {
+   "control": [
+    true,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    true,
+    true
+   ]
+  },
+  "sphinx-doc__sphinx-10466": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    false,
+    true,
+    true
+   ]
+  },
+  "sphinx-doc__sphinx-10614": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "sphinx-doc__sphinx-10673": {
+   "control": [
+    true,
+    true,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "sphinx-doc__sphinx-7462": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "sphinx-doc__sphinx-8120": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "sympy__sympy-11618": {
+   "control": [
+    true,
+    true,
+    false
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "sympy__sympy-12096": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "sympy__sympy-12419": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "sympy__sympy-12481": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "sympy__sympy-13031": {
+   "control": [
+    true,
+    false,
+    false
+   ],
+   "ix60nb": [
+    true,
+    false,
+    true
+   ]
+  },
+  "sympy__sympy-13091": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  },
+  "sympy__sympy-13877": {
+   "control": [
+    true,
+    true,
+    true
+   ],
+   "ix60nb": [
+    true,
+    true,
+    true
+   ]
+  },
+  "sympy__sympy-17318": {
+   "control": [
+    false,
+    false,
+    false
+   ],
+   "ix60nb": [
+    false,
+    false,
+    false
+   ]
+  }
+ },
+ "liveness": {
+  "control": {
+   "runs": 225,
+   "image_runs": 0,
+   "step_limit": 9,
+   "image_errors": 0,
+   "fo_shown": 0,
+   "empty_patch": 33,
+   "scratch_stripped": 0
+  },
+  "ix60nb": {
+   "runs": 225,
+   "image_runs": 207,
+   "step_limit": 12,
+   "image_errors": 0,
+   "fo_shown": 503,
+   "empty_patch": 31,
+   "scratch_stripped": 8
+  }
+ },
+ "flips": [],
+ "noharm_losses": [
+  [
+   "ix60nb",
+   "django__django-11532",
+   3,
+   2
+  ],
+  [
+   "ix60nb",
+   "matplotlib__matplotlib-14623",
+   2,
+   0
+  ],
+  [
+   "ix60nb",
+   "matplotlib__matplotlib-20488",
+   1,
+   0
+  ],
+  [
+   "ix60nb",
+   "pydata__xarray-2905",
+   3,
+   2
+  ],
+  [
+   "ix60nb",
+   "pydata__xarray-3095",
+   3,
+   2
+  ],
+  [
+   "ix60nb",
+   "pylint-dev__pylint-4970",
+   1,
+   0
+  ],
+  [
+   "ix60nb",
+   "pytest-dev__pytest-5262",
+   3,
+   2
+  ],
+  [
+   "ix60nb",
+   "sphinx-doc__sphinx-10466",
+   3,
+   2
+  ],
+  [
+   "ix60nb",
+   "sphinx-doc__sphinx-10673",
+   2,
+   0
+  ]
+ ],
+ "new_pass": [
+  [
+   "ix60nb",
+   "astropy__astropy-13453",
+   [
+    2
+   ]
+  ],
+  [
+   "ix60nb",
+   "matplotlib__matplotlib-20676",
+   [
+    1
+   ]
+  ],
+  [
+   "ix60nb",
+   "matplotlib__matplotlib-20826",
+   [
+    1
+   ]
+  ],
+  [
+   "ix60nb",
+   "matplotlib__matplotlib-24870",
+   [
+    2
+   ]
+  ],
+  [
+   "ix60nb",
+   "psf__requests-2931",
+   [
+    2
+   ]
+  ],
+  [
+   "ix60nb",
+   "psf__requests-5414",
+   [
+    3
+   ]
+  ],
+  [
+   "ix60nb",
+   "pydata__xarray-6938",
+   [
+    3
+   ]
+  ]
+ ],
+ "django": {
+  "control": {
+   "pytest": 42,
+   "pytest_missing": 0
+  },
+  "ix60nb": {
+   "pytest": 32,
+   "pytest_missing": 17,
+   "runtests": 43
+  }
+ }
+}
