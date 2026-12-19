@@ -234,6 +234,30 @@ def test_ctx_ceiling_clamps_per_model(monkeypatch):
     assert sm.ctx_ceiling("chat") == 262144      # role ceiling still wins
 
 
+def test_role_for_applies_per_model_max_steps(monkeypatch):
+    """The manifest's max_steps keys on the model the slot CURRENTLY resolves
+    to, so a degrade drops back to the role's own limit."""
+    import luxe.config as config_mod
+
+    from luxe.config import HostManifest, RoleConfig
+
+    monkeypatch.setattr(slots_mod, "Backend", ManifestBackend)
+    ManifestBackend.served = ["Main-M", "Fb-M"]
+    monkeypatch.setattr(config_mod, "short_hostname", lambda: "here")
+    cfg = PipelineConfig(
+        models={"monolith": "Champ"},
+        roles={"monolith": RoleConfig(model_key="monolith", max_steps=30)},
+        hosts={"here": HostManifest(main="Main-M", fallback="Fb-M",
+                                    max_steps={"Main-M": 40})},
+    )
+    sm = slots_mod.SlotManager(cfg)
+    assert sm.role_for("chat").max_steps == 40
+    assert cfg.role("monolith").max_steps == 30   # shared role untouched
+
+    sm._degrade("test")
+    assert sm.role_for("chat").max_steps == 30
+
+
 def test_turn_failure_on_dead_endpoint_does_not_degrade(monkeypatch):
     monkeypatch.setattr(slots_mod, "Backend", ManifestBackend)
     ManifestBackend.served = ["Main-M", "Fb-M"]

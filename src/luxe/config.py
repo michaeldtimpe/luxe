@@ -377,6 +377,12 @@ class HostManifest(BaseModel):
     # extra cap. Applies live: a session degraded to the fallback clamps to
     # the fallback's cap on its next turn.
     ctx_max: dict[str, int] = Field(default_factory=dict)
+    # Per-MODEL step limit (model calls per turn), keyed by model id; replaces
+    # the role's `max_steps` while a slot resolves to that model. Models differ
+    # in how many steps the same work takes (Glimmer 1.5 6-bit: 0/2 at 30 steps,
+    # 2/2 at 40 on one fixture, 2026-12-19), and raising the shared role would
+    # move every host. Absent entry = the role's limit; `/steps` still wins.
+    max_steps: dict[str, int] = Field(default_factory=dict)
     # Optional main for `luxe code` sessions only (2026-10-17, m5max_moe_r2:
     # on m1 the 4-bit MoE main is 23/30 hand-verified on code fixtures, the
     # 4-bit dense fallback 30/30). Empty = code sessions use `main` like chat.
