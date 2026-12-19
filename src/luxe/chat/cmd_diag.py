@@ -156,6 +156,9 @@ def _tools(args, ctx: CommandContext) -> CommandResult:
         for t in gated:
             ctx.console.print(f"  [yellow]·[/] {t}")
 
+    from luxe.chat import refs
+    for d in refs.tools()[0]:
+        ctx.console.print(f"  [green]·[/] {d.name}  [dim](read-only --ref folder)[/]")
     # MCP tools (cli --mcp): the inspection surface is always on; tools the
     # server config marks mutating (`gate_tools`) follow the /write gate.
     from luxe.chat import mcptools
