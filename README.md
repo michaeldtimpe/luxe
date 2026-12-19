@@ -257,6 +257,12 @@ filtering on top; unset means any public host. The web tools are chat-only and
 never reach the benchmark/maintain surface: a reproducible eval cannot depend on
 the live internet.
 
+**Approval prompts:** in chat, every write-gated MCP call and every unrestricted
+bash call (`/bash`, `--dev`) asks first; type `y` to run it once, or `a` to allow
+bash for the rest of the turn. `--approve all` also asks for allowlisted bash,
+`--approve off` never asks. Without a terminal (piped stdin) those calls are
+refused. `--ref PATH` attaches a folder outside the repo read-only.
+
 **Git & MCP:** native read-only `git_diff/log/show` tools are always available; for
 richer git, add the commented git MCP server in `configs/mcp.yaml` (it's auto-
 namespaced `mcp__git__<tool>`). luxe has no large-repo *chunking* yet — it relies

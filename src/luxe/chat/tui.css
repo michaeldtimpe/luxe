@@ -47,3 +47,15 @@ PromptScreen > #prompt_input {
     width: 60%;
     margin: 0 2 1 2;
 }
+
+#approval_body {
+    width: 80%;
+    height: auto;
+    max-height: 60%;
+    margin: 1 2;
+}
+
+#approval_help {
+    width: 80%;
+    padding: 0 2;
+}

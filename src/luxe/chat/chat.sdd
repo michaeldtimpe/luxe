@@ -1200,6 +1200,27 @@ never touches this module.
   `enabled_for` is never started there; the old "empty = every task" reading
   leaked codex_one + cpa into every bench run from 2026-08-25) — and never
   touches `chat/mcptools.py`.
+- Per-call approval (2026-12-19, `chat/approval.py`; `--approve gated|all|off`,
+  default `gated`, fixed for the session). `/write` decides which tools a
+  session has; this decides whether one call runs. `gated` asks for write-gated
+  MCP tools and unrestricted bash; `all` also asks for allowlisted bash (its
+  allowlist holds `python`/`git`/`make`/`find`, any of which can run anything).
+  `prepare_turn` wraps the extra-tool fns LAST, so a tool registered earlier
+  cannot escape it. FAIL CLOSED: no terminal, a prompt that raises, a cancelled
+  turn, or any answer other than exactly y/yes means the call does not run, and
+  piped stdin is never read for an answer (it holds the user's next messages).
+  The prompt shows the WHOLE request with control/bidi characters spelled out;
+  over 8,000 characters is refused, never shortened. A two-step tool's preview
+  call (takes `exec_token`, none given) is not asked about; the executing call
+  always is. `a` (allow for this turn) exists only for bash in `gated`. The TUI
+  prompt needs a typed answer + Enter, never one key: it can open mid-typing.
+  Not covered: write_file/edit_file (repo-confined, visible in git) and the
+  `/git*` commands' own runs. The benchmark/maintain path never sees it.
+- Reference folders (2026-12-19, `chat/refs.py`; `--ref PATH`, repeatable).
+  Read-only access to folders outside the repo root through `ref_list` /
+  `ref_read` / `ref_grep`, WITHOUT widening `tools/fs.py`'s single root. Paths
+  are resolved and must stay inside (symlinks included); dot-components are
+  refused. There is deliberately no write counterpart.
 - Web tools (2026-07-31, `/web` + `--web`, default OFF; package `src/luxe/web/`,
   contract `web/web.sdd`). `web_fetch` (bounded HTTP GET → stdlib HTML→markdown
   extraction, `render=true` for headless Chromium) and `web_search` (provider
