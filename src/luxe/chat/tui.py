@@ -96,13 +96,14 @@ class ApprovalScreen(PromptScreen):
 
     def compose(self) -> ComposeResult:
         # Text, not str: a command may contain Rich markup.
-        yield Static(Text(f"Run {self._request.tool}?", style="bold yellow"),
-                     id="prompt_q")
-        with VerticalScroll(id="approval_body"):
-            yield Static(Text(self._request.body))
-        yield Static(Text(f"{self._request.choices}  (↑/↓ scroll)", style="dim"),
-                     id="approval_help")
-        yield Input(id="prompt_input")
+        # One opaque box: with separate widgets the transcript showed through
+        # the margins and ran into the command being approved.
+        with Vertical(id="approval_box"):
+            yield Static(Text(f"Run {self._request.tool}?", style="bold yellow"))
+            with VerticalScroll(id="approval_body"):
+                yield Static(Text(self._request.body))
+            yield Static(Text(f"{self._request.choices}  (↑/↓ scroll)", style="dim"))
+            yield Input(id="prompt_input")
 
     def action_scroll_body(self, lines: int) -> None:
         self.query_one("#approval_body", VerticalScroll).scroll_relative(
