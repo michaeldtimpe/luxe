@@ -256,6 +256,7 @@ class LineSink:
     def __init__(self, ctl: ChatController, console: Console) -> None:
         self.ctl = ctl
         self.console = console
+        self._live = None      # the turn's Live region, paused by `approve`
 
     def print(self, renderable) -> None:
         self.console.print(renderable)
@@ -277,6 +278,45 @@ class LineSink:
         # tool line still summarizes it on completion.
         if command:
             self.console.print(f"[dim]$ {_escape(command)}[/]", highlight=False)
+
+    def approve(self, request) -> str:
+        """Ask on the terminal. Piped stdin holds the user's NEXT MESSAGES, so
+        without a terminal on both ends the answer is no and nothing is read."""
+        import sys
+        if not (self.console.is_terminal and sys.stdin.isatty()):
+            self.console.print(
+                f"[yellow]· {_escape(request.tool)} refused: no terminal to ask "
+                "on (`--approve off` runs without asking)[/]")
+            return ""
+        live, self._live = self._live, None
+        if live is not None:
+            live.stop()
+        try:
+            self.console.print(f"[bold yellow]Run {_escape(request.tool)}?[/]")
+            self.console.print(request.body, markup=False, highlight=False)
+            return self._read_answer(f"{request.choices}\n> ")
+        finally:
+            if live is not None:
+                live.start()
+                self._live = live
+
+    def _read_answer(self, prompt: str) -> str:
+        import sys
+        import termios
+        prev = signal.getsignal(signal.SIGINT)
+        # The turn's handler only sets the token; here ctrl+c must end input().
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        try:
+            # Keys typed before the question appeared are not an answer to it.
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+            return input(prompt)
+        except EOFError:
+            return ""
+        except KeyboardInterrupt:
+            self.ctl.cancel.requested = True
+            return ""
+        finally:
+            signal.signal(signal.SIGINT, prev)
 
     def turn_prepared(self, prep: TurnPrep) -> None:
         if self.ctl.status is not None:
@@ -321,6 +361,7 @@ class LineSink:
                     session, self.ctl.slots, session.repo_path, live_state, started_at)
                 with Live(activity, console=console, refresh_per_second=10,
                           transient=True) as live:
+                    self._live = live
                     reasoner = _ReasoningStreamer(
                         lambda ln: live.console.print(f"[dim]{_escape(ln)}[/]"))
 
@@ -376,6 +417,7 @@ class LineSink:
                 if session.show_reasoning:
                     reasoner.flush()
         finally:
+            self._live = None
             if prev_handler is not None:
                 try:
                     signal.signal(signal.SIGINT, prev_handler)

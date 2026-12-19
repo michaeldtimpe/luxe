@@ -35,6 +35,7 @@ from rich.text import Text
 
 from luxe import ephemeral
 from luxe.backend import BackendError
+from luxe.chat import approval
 from luxe.chat import commands as cmd
 from luxe.chat import cost as cost_mod
 from luxe.chat import origin as origin_mod
@@ -115,6 +116,8 @@ class TurnSink(Protocol):
     def turn_starting(self) -> None: ...
     def refused(self, text: str) -> None: ...
     def on_tool_start(self, command: str) -> None: ...
+    # Ask before a mutating call runs; "" = no. Blocks the turn's thread.
+    def approve(self, request: approval.ApprovalRequest) -> str: ...
     def turn_prepared(self, prep: TurnPrep) -> None: ...
     def running(self, prep: TurnPrep,
                 started_at: float) -> AbstractContextManager[TurnHooks]: ...
@@ -369,6 +372,7 @@ class StartupFlags:
     debug: bool = False                # --debug = verbose full + reasoning
     compact: bool = False              # --compact
     ctx_tier: str | None = None        # --ctx <tier>
+    approve: str = approval.DEFAULT_MODE   # --approve gated|all|off
 
 
 def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
@@ -410,6 +414,7 @@ class ChatController:
     def __init__(self, cfg, *, session: ChatSession, slots, infer: Callable[[str], str],
                  status: StatusState | None = None, cancel: CancelToken | None = None,
                  keep_loaded: bool = False, dbglog=None,
+                 approve: str = approval.DEFAULT_MODE,
                  log: logging.Logger | None = None) -> None:
         self.cfg = cfg
         self.session = session
@@ -418,6 +423,7 @@ class ChatController:
         self.status = status
         self.cancel = cancel or CancelToken()
         self.keep_loaded = keep_loaded
+        self.approve = approve     # fixed for the session: no slash command
         self.dbglog = dbglog
         # The front-end's logger: debug.log names which front-end ran the
         # session exactly as it did when each one logged its own start/end.
@@ -469,6 +475,7 @@ class ChatController:
         apply_startup_flags(session, flags)
         return cls(cfg, session=session, slots=slots, infer=infer,
                    status=initial_status(slots), keep_loaded=flags.keep_loaded,
+                   approve=flags.approve,
                    log=log)
 
     def start(self) -> None:
@@ -635,7 +642,10 @@ class ChatController:
         prep = prepare_turn(message, self.session, self.slots, self.cfg,
                             self.session.languages, self.infer,
                             plan_mode=plan_mode, cancel=self.cancel,
-                            on_tool_start=sink.on_tool_start)
+                            on_tool_start=sink.on_tool_start,
+                            approver=approval.Approver(
+                                self.approve, getattr(sink, "approve", None),
+                                self.cancel))
         sink.turn_prepared(prep)
 
         # Reasoning sink for THIS turn, on the Backend instance chat owns (the

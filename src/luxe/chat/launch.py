@@ -188,6 +188,15 @@ def _shared_chat_options(f):
         click.option("--mcp-read-only", is_flag=True, default=False,
                      help="Drop `gate_tools`-matching MCP tools entirely — "
                           "inspection surface only, even in write mode."),
+        click.option("--approve", "approve", default="gated",
+                     type=click.Choice(["gated", "all", "off"]),
+                     help="Ask before each mutating call: `gated` (default) = "
+                          "write-gated MCP tools and unrestricted bash; `all` "
+                          "= every bash call too; `off` = never ask. With no "
+                          "terminal to ask on, the call is refused."),
+        click.option("--ref", "refs", multiple=True,
+                     help="Attach this folder read-only as reference material "
+                          "(repeatable): ref_list / ref_read / ref_grep."),
         click.option("--ephemeral", "ephemeral", is_flag=True, default=False,
                      help="Leave nothing behind: no ~/.luxe/sessions/<id>/ "
                           "(transcript, debug.log), no run events, no writes "
@@ -214,6 +223,8 @@ def _run_interactive(
     mcp_config_path: str | None = None,
     mcp_read_only: bool = False,
     ephemeral: bool = False,
+    approve: str = "gated",
+    refs: tuple[str, ...] = (),
 ):
     """Shared body of `luxe chat` / `luxe code` (posture via the two kwargs)."""
     from luxe.chat import run_chat_repl
@@ -225,6 +236,7 @@ def _run_interactive(
     _enable_ephemeral(ephemeral, resume_session_id)
     theme_name = _resolve_theme_name(theme_name)
 
+    _attach_refs(refs)
     repo_path = resolve_repo(repo)
     cfg = _chat_cfg(config_path)
 
@@ -274,7 +286,8 @@ def _run_interactive(
         project_kind=project.kind, theme_name=theme_name, dev_mode=dev_mode,
         start_web=start_web, start_write=start_write, verbose=startup_verbose,
         show_reasoning=startup_show_reasoning, no_terse=startup_no_terse,
-        debug=startup_debug, compact=startup_compact, ctx_tier=ctx_tier)
+        debug=startup_debug, compact=startup_compact, ctx_tier=ctx_tier,
+        approve=approve)
     try:
         if run_app is not None:
             run_app(cfg, repo_path, languages, flags=flags,
@@ -284,6 +297,16 @@ def _run_interactive(
                           flags=flags, on_project=attached.attach)
     finally:
         _teardown(mcp_mgr, attached)
+
+
+def _attach_refs(paths: tuple[str, ...]) -> None:
+    from luxe.chat import refs as refs_mod
+    try:
+        attached = refs_mod.set_refs(paths)
+    except ValueError as e:
+        raise click.UsageError(str(e)) from e
+    if attached:
+        console.print(f"[dim]· read-only refs: {escape(', '.join(attached))}[/]")
 
 
 def _enable_ephemeral(ephemeral: bool, resume_session_id: str | None) -> None:

@@ -23,7 +23,7 @@ from luxe import spec_resolver
 from luxe.agents import prompts as prompts_mod
 from luxe.agents.single import run_single
 from luxe.chat import cost as cost_mod
-from luxe.chat import mcptools
+from luxe.chat import mcptools, refs
 from luxe.chat import modelcaps
 from luxe.chat.render import compose_answer, strip_leaked_reasoning
 from luxe.chat.session import ChatTurn, TurnCarry
@@ -200,7 +200,7 @@ def _drop_unavailable_index_tools(role_cfg):
 
 def prepare_turn(message, session, slots, cfg, languages, infer,
                  *, plan_mode: bool = False, cancel=None,
-                 on_tool_start=None) -> TurnPrep:
+                 on_tool_start=None, approver=None) -> TurnPrep:
     """UI-agnostic turn setup: slot routing, role/tool/ledger wiring, `/ctx`
     clamp, `extra_context`, user-turn persistence, and the `run_single` closure.
     Shared by both front-ends; the benchmark path is untouched (these tools/args
@@ -209,7 +209,9 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     `cancel` (CancelToken) makes the chat bash subprocess killable mid-flight;
     `on_tool_start(command)` fires at bash DISPATCH so the front-end can show
     the currently running command (completion-time events can't — a hung
-    command was invisible). Both optional; None keeps prior behaviour."""
+    command was invisible). Both optional; None keeps prior behaviour.
+    `approver` (approval.Approver) puts the mutating tools behind a prompt; the
+    controller always passes one."""
     from luxe.mcp.server import make_read_only_role
     from luxe.state.ledger import make_update_ledger_tool
 
@@ -355,6 +357,20 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         if write_on:
             extra_tool_defs.extend(mcp_surface.gated_defs)
         extra_tool_fns.update(mcp_surface.fns_for(write_on))
+
+    # `--ref` folders: read-only, so they ride every turn.
+    if caps.usable:
+        _ref_defs, _ref_fns = refs.tools()
+        extra_tool_defs.extend(_ref_defs)
+        extra_tool_fns.update(_ref_fns)
+
+    # Last, so nothing registered above escapes it. Read-only turns hold only
+    # refusal stubs under the gated names; there is nothing to approve.
+    if approver is not None and write_on:
+        extra_tool_fns = approver.wrap(
+            extra_tool_fns,
+            gated_defs=mcp_surface.gated_defs if mcp_surface is not None else [],
+            unrestricted_bash=session.unrestricted_bash)
 
     # `/ctx` size override (chat-only) — clamp to the effective ceiling
     # (role's box ceiling ∧ the manifest's per-model cap for the model this
