@@ -137,7 +137,7 @@ def _shared_chat_options(f):
                           "entry marked default. Includes `openrouter`, a "
                           "cloud, metered, opt-in backend with a hard "
                           "session budget; its `default_model:` "
-                          "(moonshotai/kimi-k3) applies only when you don't "
+                          "applies only when you don't "
                           "set one."),
         click.option("--chat-model", default=None,
                      help="Override the chat-slot model"),
