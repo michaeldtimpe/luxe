@@ -1216,6 +1216,12 @@ never touches this module.
   prompt needs a typed answer + Enter, never one key: it can open mid-typing.
   Not covered: write_file/edit_file (repo-confined, visible in git) and the
   `/git*` commands' own runs. The benchmark/maintain path never sees it.
+- Guard (2026-12-19, `chat/guard.py`; `--guard FILE`). Operator regexes that
+  refuse a call WITHOUT asking, in read-only mode too, wrapped outside approval.
+  For accidents a person would approve (decoy credentials, honeypot ports). The
+  file may be a pipe; unparsable or empty stops startup. The model sees the
+  rule's label, never its pattern, and neither does debug.log. Covers the
+  extra-tool seam only, not the repo-confined native read tools.
 - Reference folders (2026-12-19, `chat/refs.py`; `--ref PATH`, repeatable).
   Read-only access to folders outside the repo root through `ref_list` /
   `ref_read` / `ref_grep`, WITHOUT widening `tools/fs.py`'s single root. Paths

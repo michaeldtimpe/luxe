@@ -197,6 +197,10 @@ def _shared_chat_options(f):
         click.option("--ref", "refs", multiple=True,
                      help="Attach this folder read-only as reference material "
                           "(repeatable): ref_list / ref_read / ref_grep."),
+        click.option("--guard", "guard_path", default=None,
+                     help="JSON file of calls to refuse outright, without "
+                          "asking (chat/guard.py). Unreadable or empty = the "
+                          "session does not start."),
         click.option("--ephemeral", "ephemeral", is_flag=True, default=False,
                      help="Leave nothing behind: no ~/.luxe/sessions/<id>/ "
                           "(transcript, debug.log), no run events, no writes "
@@ -225,6 +229,7 @@ def _run_interactive(
     ephemeral: bool = False,
     approve: str = "gated",
     refs: tuple[str, ...] = (),
+    guard_path: str | None = None,
 ):
     """Shared body of `luxe chat` / `luxe code` (posture via the two kwargs)."""
     from luxe.chat import run_chat_repl
@@ -236,6 +241,7 @@ def _run_interactive(
     _enable_ephemeral(ephemeral, resume_session_id)
     theme_name = _resolve_theme_name(theme_name)
 
+    _load_guard(guard_path)
     _attach_refs(refs)
     repo_path = resolve_repo(repo)
     cfg = _chat_cfg(config_path)
@@ -297,6 +303,18 @@ def _run_interactive(
                           flags=flags, on_project=attached.attach)
     finally:
         _teardown(mcp_mgr, attached)
+
+
+def _load_guard(path: str | None) -> None:
+    from luxe.chat import guard
+    guard.clear()
+    if path is None:
+        return
+    try:
+        n = guard.load(path)
+    except ValueError as e:
+        raise click.UsageError(str(e)) from e
+    console.print(f"[dim]· guard: {n} rules[/]")
 
 
 def _attach_refs(paths: tuple[str, ...]) -> None:
