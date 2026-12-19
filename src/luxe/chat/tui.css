@@ -48,14 +48,21 @@ PromptScreen > #prompt_input {
     margin: 0 2 1 2;
 }
 
-#approval_body {
-    width: 80%;
-    height: auto;
-    max-height: 60%;
-    margin: 1 2;
+ApprovalScreen {
+    align: center middle;
 }
 
-#approval_help {
-    width: 80%;
-    padding: 0 2;
+#approval_box {
+    width: 85%;
+    height: auto;
+    max-height: 85%;
+    padding: 1 2;
+    background: $surface;
+    border: round $warning;
+}
+
+#approval_body {
+    height: auto;
+    max-height: 20;
+    margin: 1 0;
 }

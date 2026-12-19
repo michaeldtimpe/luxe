@@ -50,6 +50,10 @@ def _tui_answer(tmp_path, monkeypatch, *keys):
             assert isinstance(app.screen, ApprovalScreen)
             assert "result" not in seen          # blocked until answered
             assert app.screen._request.body == CMD
+            # Nothing behind the box may show through it.
+            box = app.screen.query_one("#approval_box")
+            assert box.styles.background.a == 1
+            assert app.screen.query_one("#approval_body").region in box.region
             await pilot.press(*keys)
             for _ in range(100):
                 await pilot.pause(0.02)
