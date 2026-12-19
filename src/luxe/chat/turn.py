@@ -224,8 +224,9 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     dev_bash = session.write_enabled and session.unrestricted_bash and not plan_mode
 
     backend = slots.backend_for(slot)
-    slot_cfg = cfg.slot_config(slot)
-    base_role = cfg.role(slot_cfg.role)
+    # After backend_for, which may have degraded: the role carries the step
+    # limit of the model this turn really runs.
+    base_role = slots.role_for(slot)
     # /plan (B5) forces a read-only drafting turn regardless of write mode.
     write_on = session.write_enabled and not plan_mode
     role_cfg = base_role if write_on else make_read_only_role(base_role)

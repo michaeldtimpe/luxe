@@ -155,8 +155,17 @@ class SlotManager:
         return {s: self.model_for(s) for s in _SLOTS}
 
     def role_for(self, slot: str):
-        """RoleConfig that drives `run_single` for turns routed to `slot`."""
-        return self.cfg.role(self.cfg.slot_config(slot).role)
+        """RoleConfig that drives `run_single` for turns routed to `slot`.
+
+        Carries the manifest's per-MODEL `max_steps` for the model the slot
+        CURRENTLY resolves to (overrides and auto-degrade included), so a
+        session that degrades drops back to the fallback's limit."""
+        role = self.cfg.role(self.cfg.slot_config(slot).role)
+        if self.manifest is not None:
+            steps = self.manifest.max_steps.get(self.model_for(slot), 0)
+            if steps and steps != role.max_steps:
+                role = role.model_copy(update={"max_steps": steps})
+        return role
 
     def ctx_ceiling(self, slot: str) -> int:
         """Hard num_ctx ceiling for `/ctx` on this slot.
