@@ -28,7 +28,7 @@ from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical
+from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Input, RichLog, Static
 
@@ -77,6 +77,36 @@ class PromptScreen(ModalScreen[str]):
 
     def key_escape(self) -> None:
         self.dismiss(self._default)
+
+
+class ApprovalScreen(PromptScreen):
+    """"Run this?" for one tool call (`TuiSink.approve`). A typed answer plus
+    Enter, never a single key: the modal can appear while the user is typing,
+    and a stray "y" must not approve anything. Subclasses PromptScreen so
+    esc / ctrl+c / quit dismiss it with "" = no."""
+
+    BINDINGS = [Binding("up", "scroll_body(-3)", show=False),
+                Binding("down", "scroll_body(3)", show=False),
+                Binding("pageup", "scroll_body(-15)", show=False),
+                Binding("pagedown", "scroll_body(15)", show=False)]
+
+    def __init__(self, request) -> None:
+        super().__init__("")
+        self._request = request
+
+    def compose(self) -> ComposeResult:
+        # Text, not str: a command may contain Rich markup.
+        yield Static(Text(f"Run {self._request.tool}?", style="bold yellow"),
+                     id="prompt_q")
+        with VerticalScroll(id="approval_body"):
+            yield Static(Text(self._request.body))
+        yield Static(Text(f"{self._request.choices}  (↑/↓ scroll)", style="dim"),
+                     id="approval_help")
+        yield Input(id="prompt_input")
+
+    def action_scroll_body(self, lines: int) -> None:
+        self.query_one("#approval_body", VerticalScroll).scroll_relative(
+            y=lines, animate=False)
 
 
 class ChatInput(Input):
@@ -863,6 +893,14 @@ class TuiSink:
         # Worker thread; the UI timer (_tick) reads the plain str — no
         # marshalling needed for a display-only field.
         self._app._running_cmd = command
+
+    def approve(self, request) -> str:
+        app = self._app
+        app._call_ui(app.bell)
+        answer = app.call_from_thread(app.push_screen_wait, ApprovalScreen(request))
+        app.write(Text(f"· {request.tool}: answered {answer.strip() or 'no'!r}",
+                       style="dim"))
+        return answer
 
     def turn_prepared(self, prep: TurnPrep) -> None:
         app = self._app
