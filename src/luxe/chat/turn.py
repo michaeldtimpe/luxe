@@ -23,7 +23,7 @@ from luxe import spec_resolver
 from luxe.agents import prompts as prompts_mod
 from luxe.agents.single import run_single
 from luxe.chat import cost as cost_mod
-from luxe.chat import mcptools, refs
+from luxe.chat import guard, mcptools, refs
 from luxe.chat import modelcaps
 from luxe.chat.render import compose_answer, strip_leaked_reasoning
 from luxe.chat.session import ChatTurn, TurnCarry
@@ -371,6 +371,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
             extra_tool_fns,
             gated_defs=mcp_surface.gated_defs if mcp_surface is not None else [],
             unrestricted_bash=session.unrestricted_bash)
+    # Outermost: a guarded call is refused without asking anybody.
+    extra_tool_fns = guard.wrap(extra_tool_fns)
 
     # `/ctx` size override (chat-only) — clamp to the effective ceiling
     # (role's box ceiling ∧ the manifest's per-model cap for the model this
