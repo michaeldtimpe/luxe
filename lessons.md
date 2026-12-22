@@ -30,6 +30,28 @@ Each entry follows this structure:
 
 ## Entries
 
+### [2026-12-22] The SWE-bench clones carried the answers
+
+**What happened.** A 20-task model comparison put a new model far ahead (up to 18 of 20 solved). Hand-reading its
+runs showed `git log --all` followed by `git show <the upstream fix>`: it opened a commit newer than the task's
+base on 9 to 14 of 20 tasks per setup. With those commits removed, the same model scored 10 and 11 where the
+current champion scored 11. The whole round was thrown away and rerun.
+
+**Root cause.** `ensure_repo` made a plain clone and reset it to `base_commit`. A reset hides nothing: later
+upstream commits, branches, tags and every earlier model's `luxe/*` attempt stayed in the object store, and
+`origin` still pointed at the real repo. The champion rarely looks (49 of 1099 past runs opened any commit), so
+the hole stayed invisible until a model that does look was benched.
+
+**Fix / takeaway.** `seal_repo` deletes every ref that is not an ancestor of base, prunes the objects, points
+`origin` at an invalid host and raises if any newer commit object is left; the agent run gets
+`GIT_ALLOW_PROTOCOL=none`. General rules:
+- Check what a task environment CONTAINS, not only what the prompt says. A leak favours the more curious model,
+  so it does not cancel out across arms.
+- A large jump in score is a reason to read the transcripts before believing it.
+- This does not cover fixes a model memorised in training. Private-repo tasks do.
+
+**Affected files.** `benchmarks/swebench/adapter.py` (`seal_repo`), `tests/test_swebench_seal.py`.
+
 ### [2026-11-20] Two cleanup-parser bugs in one afternoon, both silent
 
 **What happened.** Letting the cleanup turn offer data files (#65) changed the model's reply format: with a
