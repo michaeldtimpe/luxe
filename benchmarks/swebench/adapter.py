@@ -107,7 +107,51 @@ def ensure_repo(instance: SweBenchInstance, work_dir: Path) -> Path:
     if rc != 0:
         raise RuntimeError(f"reset failed for {instance.instance_id}: {err.strip()}")
     rc, _, _ = _run(["git", "clean", "-fdx"], cwd=repo_dir)
+    seal_repo(repo_dir, instance.base_commit)
     return repo_dir
+
+
+def seal_repo(repo: Path, base: str) -> None:
+    """Leave nothing in the clone that is newer than `base`.
+
+    A plain clone carries the upstream fix (branches, tags, reflog, loose
+    objects) and every earlier model's `luxe/*` attempt; a model that runs
+    `git log --all` + `git show` reads the answer (found 2026-12-22: one model
+    did so on over half its tasks). Raises unless every commit object left is an
+    ancestor of `base`.
+    """
+    def git(*args: str, check: bool = True) -> str:
+        rc, out, err = _run(["git", *args], cwd=repo, timeout_s=1800)
+        if rc != 0 and check:
+            raise RuntimeError(f"seal: git {args[0]} failed: {err.strip()[:300]}")
+        return out
+
+    def leaked() -> int:
+        objs = git("cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype)")
+        have = {ln.split()[0] for ln in objs.splitlines() if ln.endswith(" commit")}
+        return len(have - set(git("rev-list", base).split()))
+
+    head = git("symbolic-ref", "-q", "refs/remotes/origin/HEAD", check=False).strip()
+    branch = head.removeprefix("refs/remotes/origin/") or "main"
+    git("checkout", "-q", "--detach", base)
+    keep = set(git("tag", "--merged", base).split())
+    drop = [r for r in git("for-each-ref", "--format=%(refname)").split()
+            if r.removeprefix("refs/tags/") not in keep or not r.startswith("refs/tags/")]
+    for r in drop:
+        git("update-ref", "--no-deref", "-d", r)
+    git("symbolic-ref", "-d", "refs/remotes/origin/HEAD", check=False)
+    git("checkout", "-q", "-B", branch, base)
+    git("update-ref", f"refs/remotes/origin/{branch}", base)
+    git("symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{branch}")
+    git("remote", "set-url", "origin", "https://sealed.invalid/upstream/repo.git", check=False)
+    for f in ("FETCH_HEAD", "ORIG_HEAD"):
+        (repo / ".git" / f).unlink(missing_ok=True)
+    git("reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all")
+    git("prune", "--expire=now")
+    if leaked():
+        git("gc", "--quiet", "--prune=now")
+        if n := leaked():
+            raise RuntimeError(f"seal: {n} commits newer than {base[:12]} still in the clone")
 
 
 # SpecDD Lever 2: synthetic `.sdd` overlay for SWE-bench fixtures.
@@ -438,6 +482,8 @@ def run_instance(
     # planner can act under uncertainty rather than stall. maintain_suite
     # still uses the default (where abstain is sometimes legitimate).
     extra_env = {**(extra_env or {}), "LUXE_EARLY_BAIL_MODE": "soft_anchor"}
+    # No network git from inside the run (see seal_repo): the fix is one fetch away.
+    extra_env = {**extra_env, "GIT_ALLOW_PROTOCOL": "none"}
     if early_bail:
         extra_env = {**(extra_env or {}), "LUXE_EARLY_BAIL": "1"}
     if action_density_gate:
