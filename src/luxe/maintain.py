@@ -225,6 +225,7 @@ def maintain_pipeline(
         _lint(p)
         _reprompt(p, result, loaded_spec)
         step_limited = _step_limit(p, result)
+        _undefined_names(p, result)
         _cleanup_turn(p)
         _abort_report(p, result, step_limited)
         _pr_cycle(p, pr_cfg, watch_ci, step_limited)
@@ -396,6 +397,17 @@ def _load_model(p: _Pipeline, config_path: str | None) -> None:
                       f"{shell_mod._image_exec[0]}[/]")
         p.emit("image_exec_mode", image=shell_mod._image_exec[0],
                base=shell_mod._image_exec[1])
+
+    # LUXE_BASH_REPO_ONLY (2026-12-22; tools/pathguard.py): "1" on, "0" off,
+    # unset = on exactly when image exec is on, where an outside read can
+    # hand the model the upstream fix. Plain maintain is unchanged.
+    _ro = os.environ.get("LUXE_BASH_REPO_ONLY")
+    _repo_only = _ro == "1" or (_ro != "0" and shell_mod._image_exec is not None)
+    shell_mod.set_repo_only(_repo_only)
+    if _repo_only:
+        console.print("[yellow]· Bash repo-only:[/] [dim]paths outside the "
+                      "repo are refused[/]")
+        p.emit("bash_repo_only", on=True)
 
     # LUXE_BENCH_PY_PATH (default ON since 2026-11-03, an environment fix;
     # tools/shell.py): luxe's venv bin first on the bench bash PATH, so
@@ -765,6 +777,39 @@ def _finish_pass(p: _Pipeline, result: AgentResult,
            abort_reason=_fin.abort_reason,
            tool_calls=_fin.tool_calls_total)
     return not _fin.aborted
+
+
+def _undefined_names(p: _Pipeline, result: AgentResult) -> None:
+    """Names the change uses but never defines (luxe/undefnames.py; opt-in,
+    LUXE_UNDEFINED_NAMES=1). A finding gets one bounded pass to fix it; what
+    is left afterwards is noted at the top of the report. A check that could
+    not run says so and never reads as clean."""
+    from luxe import undefnames as _un
+    if not (p.writes and _un.enabled()):
+        return
+    first = _un.check(p.repo_path, p.prep.base_sha)
+    p.emit("undefined_names_check", files=first.files, error=first.error,
+           found=[f.as_text() for f in first.found])
+    if first.error:
+        console.print(f"[yellow]· undefined-name check did not run: "
+                      f"{first.error}[/]")
+    if not first.found:
+        return
+    console.print(f"\n[bold cyan]▶ Undefined names: {len(first.found)}[/]")
+    fix = _run_pass(
+        p, _un.fix_goal(p.goal, first.found), "undefined_names_fix",
+        role=p.cfg.role("monolith").model_copy(
+            update={"max_steps": _un.FIX_MAX_STEPS}),
+    )
+    _merge_pass(result, fix)
+    after = _un.check(p.repo_path, p.prep.base_sha)
+    left = first.found if after.error else after.found
+    p.emit("undefined_names_done", aborted=fix.aborted, error=after.error,
+           left=[f.as_text() for f in left], tool_calls=fix.tool_calls_total)
+    if left:
+        console.print(f"[yellow]· {len(left)} undefined name(s) left[/]")
+        p.report = _un.label_report(p.report, left)
+        p.save_synthesizer()
 
 
 def _cleanup_turn(p: _Pipeline) -> None:

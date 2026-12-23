@@ -584,6 +584,17 @@ STEP_LIMIT_FINISH_TEMPLATE = (
     "complete, stop calling tools and reply with one sentence saying so."
 )
 
+# LUXE_UNDEFINED_NAMES (opt-in, 2026-12-22; luxe/undefnames.py).
+UNDEFINED_NAMES_TEMPLATE = (
+    "You just changed this repository for this goal:\n  {goal}\n\n"
+    "A static check found names your change uses that are never imported or "
+    "defined, so that code fails with NameError when it runs:\n{findings}\n\n"
+    "You have {steps} steps. Fix each one with edit_file: add the missing "
+    "import or definition, or correct the name. Change nothing else. If a "
+    "name is really defined in a way the check cannot see, leave it. Then "
+    "stop calling tools and reply with one sentence."
+)
+
 # LUXE_CONTEXT_PACK (opt-in, 2026-11; luxe/runcontext.py). Pointers gathered
 # deterministically (BM25 on the goal, git history, test naming) before the
 # main pass. Paths and commit subjects only, never file contents; the caveat

@@ -283,6 +283,15 @@ auto-memory.
   (`LUXE_STEP_LIMIT_FINISH=1`, ≤8 steps, shows the model its diff) is
   OPT-IN and unbenched; a finish pass that ends on its own clears the label.
 
+- **Undefined-name check is OPT-IN (2026-12-22; `undefnames.py`,
+  `maintain._undefined_names`).** `LUXE_UNDEFINED_NAMES=1`: after the
+  main/reprompt/finish passes of a write task, ruff F821 (`--isolated`) runs
+  on the changed `.py` files, minus what the base version already had. No
+  finding ⇒ no model call. A finding gets ONE pass of ≤8 steps; what is left
+  is noted at the top of the report. A check that could not run is reported
+  as such, never as clean. Unbenched: 12 of 859 stored SWE-bench patches
+  would have triggered it.
+
 - **A write run with no model report gets a luxe-built one (2026-11-19;
   `abortreport.py`, `maintain._abort_report`).** When the model's final text
   is empty (stuck-loop abort, post-write idle exit, backend error), maintain
