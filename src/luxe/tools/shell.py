@@ -29,6 +29,7 @@ from collections import Counter
 from typing import Any
 
 from luxe.secrets import scrubbed_env
+from luxe.tools import pathguard
 from luxe.tools.base import ToolDef, ToolFn
 from luxe.tools.fs import get_repo_root
 
@@ -342,6 +343,16 @@ def image_exec_calls() -> list[dict[str, Any]]:
     return [dict(c) for c in _image_calls]
 
 
+# Repo-only shell (2026-12-22; tools/pathguard.py, tools.sdd). Set by maintain;
+# the module default and chat stay False = byte-identical.
+_repo_only: bool = False
+
+
+def set_repo_only(on: bool) -> None:
+    global _repo_only
+    _repo_only = bool(on)
+
+
 _CD_PREFIX = re.compile(r"^\s*cd\s+(\S+)\s*&&\s*(\S.*)$", re.DOTALL)
 
 
@@ -559,7 +570,14 @@ def _bash(args: dict[str, Any], *, unrestricted: bool = False,
             return "", (f"Command '{binary}' not in allowlist. "
                         f"Allowed: {sorted(_ALLOWLIST | extra_allow)}")
         timeout = _TIMEOUT
-        if _image_exec is not None and binary in _IMAGE_BINARIES:
+        in_image = _image_exec is not None and binary in _IMAGE_BINARIES
+        if _repo_only:
+            refused = (pathguard.image_leak(command) if in_image else
+                       pathguard.host_refusal(
+                           tokens, repo_root, os.path.join(repo_root, cwd_rel), env))
+            if refused:
+                return "", refused
+        if in_image:
             out, rerr = _run_in_image(command, repo_root, cwd_rel)
             return (note + out if note else out), rerr
 

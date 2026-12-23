@@ -40,7 +40,8 @@ _SWITCHES = ("LUXE_REPROMPT_ON_DOC", "LUXE_STEP_LIMIT_LABEL",
              "LUXE_TOOL_BUDGET_CTX", "LUXE_VALIDATION_MENU",
              "LUXE_CONTEXT_PACK", "LUXE_BASH_NOOP",
              "LUXE_BENCH_PY_PATH", "LUXE_IDLE_NARROW",
-             "LUXE_ABORT_REPORT")
+             "LUXE_ABORT_REPORT", "LUXE_UNDEFINED_NAMES",
+             "LUXE_BASH_REPO_ONLY", "LUXE_SWEBENCH_EXEC", "LUXE_SWEBENCH_BASE")
 
 
 @dataclass
@@ -113,6 +114,8 @@ class Harness:
         from luxe.tools import shell as _shell
         monkeypatch.setattr(_shell, "_bench_venv_path", False)
         monkeypatch.setattr(_shell, "_noop_mode", None)
+        monkeypatch.setattr(_shell, "_repo_only", False)
+        monkeypatch.setattr(_shell, "_image_exec", None)
         monkeypatch.setattr(maintain, "console", Console(
             file=self.buf, width=400, color_system=None, force_terminal=False))
         self._install_stubs()
@@ -610,6 +613,63 @@ def test_reprompt_step_limit_is_labelled_with_its_prefix(h, monkeypatch):
         "reprompt: Max steps reached (30)"
     # No second-pass text: the report is the main pass's, labelled.
     assert t.synthesizer == steplimit.label_report("first")
+
+
+# --- undefined names (opt-in) ---------------------------------------------
+
+_BAD = {"src/calc.py": "def add(a, b):\n    return math.fsum([a, b])\n"}
+_GOOD = {"src/calc.py": "import math\n\n\ndef add(a, b):\n"
+                        "    return math.fsum([a, b])\n"}
+
+
+def test_undefined_names_off_by_default(h):
+    h.script = [Pass(writes=_BAD)]
+    t = h.run()
+    assert len(t.passes) == 1 and "undefined_names_check" not in t.kinds()
+
+
+def test_undefined_names_clean_change_costs_no_pass(h, monkeypatch):
+    monkeypatch.setenv("LUXE_UNDEFINED_NAMES", "1")
+    h.script = [Pass(writes=_GOOD)]
+    t = h.run()
+    assert len(t.passes) == 1
+    ev = t.event("undefined_names_check")
+    assert (ev["files"], ev["found"], ev["error"]) == (1, [], None)
+
+
+def test_undefined_names_gets_one_pass_and_clears(h, monkeypatch):
+    monkeypatch.setenv("LUXE_UNDEFINED_NAMES", "1")
+    h.script = [Pass(text="main", writes=_BAD), Pass(writes=_GOOD)]
+    t = h.run()
+    assert [x["phase"] for x in t.passes][1:] == ["undefined_names_fix"]
+    assert t.passes[1]["max_steps"] == 8
+    assert "src/calc.py:2: `math`" in t.passes[1]["goal"]
+    assert t.event("undefined_names_done")["left"] == []
+    assert "Undefined names" not in t.synthesizer
+
+
+def test_undefined_names_left_over_are_noted_in_the_report(h, monkeypatch):
+    monkeypatch.setenv("LUXE_UNDEFINED_NAMES", "1")
+    h.script = [Pass(text="main", writes=_BAD), Pass()]
+    t = h.run()
+    assert len(t.passes) == 2
+    assert t.event("undefined_names_done")["left"] == ["src/calc.py:2: `math`"]
+    assert t.synthesizer.startswith("> **Undefined names:**")
+
+
+# --- repo-only shell ------------------------------------------------------
+
+@pytest.mark.parametrize("flag,image,on", [
+    (None, False, False), (None, True, True), ("1", False, True), ("0", True, False)])
+def test_repo_only_shell_follows_image_exec(h, monkeypatch, flag, image, on):
+    from luxe.tools import shell
+    if flag is not None:
+        monkeypatch.setenv("LUXE_BASH_REPO_ONLY", flag)
+    if image:
+        monkeypatch.setenv("LUXE_SWEBENCH_EXEC", "img")
+        monkeypatch.setenv("LUXE_SWEBENCH_BASE", h.base_sha)
+    t = h.run()
+    assert shell._repo_only is on and ("bash_repo_only" in t.kinds()) is on
 
 
 # --- cleanup turn ---------------------------------------------------------

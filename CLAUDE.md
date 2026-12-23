@@ -675,6 +675,13 @@ invariants in its `.sdd` you must read before enabling:
   scratch write does not arm the post-write idle exit, 2026-11-21). Bench path only: maintain/chat never set
   `LUXE_SWEBENCH_EXEC`; no host fallback. See `tools.sdd` and
   `acceptance/swebench/image_exec_2026_11/PLAN.md`.
+- **Undefined-name check** (`LUXE_UNDEFINED_NAMES=1`, 2026-12-22, unbenched):
+  ruff F821 on the change before the commit; a finding gets one ≤8-step fix
+  pass. See `luxe.sdd`.
+- **Repo-only shell** (`LUXE_BASH_REPO_ONLY=1`, 2026-12-22): restricted bash
+  refuses paths outside the repo and git network commands. On by itself with
+  SWE-bench image exec (`=0` disables): a run had read the upstream fix from
+  the host's `pip/_vendor`. An argument check, not a sandbox. See `tools.sdd`.
 - **Removed 2026-10-22** (refuted or inert, off by default): cohort priors,
   trajectory-shape and commit-only early_bail, post-write idle repeat
   counting, repeat-read stub, re-read note, `commit_first` — see `agents.sdd`

@@ -380,6 +380,17 @@ module; honesty guards and SpecDD Lever 2 Forbids enforcement live here.
   in acceptance/bash_noop_ab_2026_11 (no regression; outcome-neutral). The
   shell module default stays False (only maintain sets it). Graders' own
   commands (`tests_pass`, the PR test step) never read it.
+- Repo-only shell (`LUXE_BASH_REPO_ONLY`, 2026-12-22, `tools/pathguard.py`,
+  set by maintain via `shell.set_repo_only`): "1" on, "0" off, unset = on
+  exactly when image exec is on. Chat never sets it; off = byte-identical.
+  On: a RESTRICTED host command is refused when an argument names something
+  that exists outside the repo (absolute, `..`, `~`, `$VAR`, glob, symlink,
+  attached option value), and so is any git subcommand that contacts a
+  remote. grep patterns and sed scripts are text, not paths. In the image,
+  commands naming `_vendor` or conda's own packages are refused. Why: a
+  SWE-bench run read the upstream fix from the host pip's vendored
+  `requests`. An argument check, NOT a sandbox: `python` can open any path
+  (`tests/test_bash_repo_only.py`)
 - SWE-bench image exec (`LUXE_SWEBENCH_EXEC=<image>` + `LUXE_SWEBENCH_BASE=
   <sha>`, 2026-11-20, set by maintain via `shell.set_image_exec` on every
   run; unset = off = byte-identical). Exported ONLY by
