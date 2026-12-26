@@ -204,7 +204,8 @@ SCENARIOS: list[Scenario] = [
         ],
     ),
     # Compaction OFF (the elide path), calibration OFF, and a stuck-loop
-    # abort from two consecutive dedup steps.
+    # abort from two consecutive steps made up only of
+    # dedup repeats.
     Scenario(
         name="ablation_stuck_loop",
         env={"LUXE_TIERED_COMPACT": "0", "LUXE_CTX_SERVER_TRUTH": "0",
@@ -213,7 +214,7 @@ SCENARIOS: list[Scenario] = [
         script=[
             _reply("", [_ls("src")]),
             _reply("", [_ls("src")]),
-            _reply("", [_ls("src"), _glob("*.md")]),
+            _reply("", [_ls("src"), _ls("src")]),
             _DONE,
         ],
     ),
