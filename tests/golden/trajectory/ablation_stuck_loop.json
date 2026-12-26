@@ -229,12 +229,11 @@
    "run_id": "golden-ablation_stuck_loop",
    "phase": "main",
    "step": 2,
-   "name": "glob",
-   "key_hash": "3ef01b6c",
-   "duplicate": false,
+   "name": "list_dir",
+   "key_hash": "aa59ee6a",
+   "duplicate": true,
    "cached": false,
-   "bytes_out": 9,
-   "path": null
+   "bytes_out": 0
   },
   {
    "kind": "tool_step_done",
@@ -296,16 +295,16 @@
     "bytes_out": 0
    },
    {
-    "id": "",
-    "name": "glob",
+    "id": "call_2",
+    "name": "list_dir",
     "arguments": {
-     "pattern": "*.md"
+     "path": "src"
     },
-    "result": "README.md",
+    "result": "You already called list_dir with these exact arguments and the result was provided above. Use a different tool, try different arguments, or summarize your findings.",
     "error": null,
-    "cached": false,
-    "duplicate": false,
-    "bytes_out": 9
+    "cached": true,
+    "duplicate": true,
+    "bytes_out": 0
    }
   ]
  }

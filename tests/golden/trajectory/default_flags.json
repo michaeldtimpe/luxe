@@ -1024,7 +1024,7 @@
    "phase": "main",
    "step": 2,
    "step_had_repeat": true,
-   "consecutive_repeat_steps": 1
+   "consecutive_repeat_steps": 0
   },
   {
    "kind": "action_density_sample",

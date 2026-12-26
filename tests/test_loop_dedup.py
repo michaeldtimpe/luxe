@@ -5,6 +5,7 @@ edit changed what it returns. Before, the loop answered "You already called
 
 from __future__ import annotations
 
+import luxe.agents.loop as loop_mod
 from luxe.agents.loop import run_agent
 from luxe.backend import ChatResponse, GenerationTiming, ToolCallResponse
 from luxe.config import RoleConfig
@@ -76,3 +77,57 @@ def test_identical_write_repeated_is_still_deduplicated():
     edit = dict(path="a.py", old_string="a", new_string="b")
     ran, _ = _run([_call(1, "edit_file", **edit), _call(2, "edit_file", **edit)])
     assert ran == ["edit_file"]
+
+
+# --- the stuck-loop abort counts a step only when ALL its calls are repeats
+# (2026-12-25: a run was ended after two steps of 5 to 6 calls holding one
+# repeat each, with four new reads and greps in the last one).
+
+def _step(i, *patterns):
+    return ChatResponse(
+        text="", finish_reason="tool_calls",
+        tool_calls=[ToolCallResponse(id=f"c{i}_{n}", name="grep",
+                                     arguments={"pattern": p})
+                    for n, p in enumerate(patterns)],
+        timing=GenerationTiming(prompt_tokens=10, completion_tokens=10))
+
+
+def _run_steps(script, monkeypatch):
+    ran: list[str] = []
+    events: list[tuple[str, dict]] = []
+    monkeypatch.setattr(loop_mod, "append_event",
+                        lambda run_id, kind, **kw: events.append((kind, kw)))
+    result = run_agent(
+        backend=_ScriptedBackend(script),
+        role_cfg=RoleConfig(model_key="t", num_ctx=8192, max_steps=10,
+                            max_tokens_per_turn=512, temperature=0.0),
+        system_prompt="s", task_prompt="t",
+        tool_defs=[_def("grep", "pattern")],
+        tool_fns={"grep": lambda a: (ran.append(a["pattern"]) or "hits", None)},
+        run_id="t")
+    done = [kw for kind, kw in events if kind == "tool_step_done"]
+    return result, ran, done
+
+
+def test_steps_with_one_repeat_among_new_calls_do_not_abort(monkeypatch):
+    result, ran, done = _run_steps([
+        _step(1, "a"), _step(2, "a", "b"), _step(3, "c", "a"), _step(4, "a", "d")], monkeypatch)
+    assert not result.aborted
+    assert ran == ["a", "b", "c", "d"]          # repeats stay deduplicated
+    assert [d["step_had_repeat"] for d in done] == [False, True, True, True]
+    assert [d["consecutive_repeat_steps"] for d in done] == [0, 0, 0, 0]
+
+
+def test_two_steps_of_only_repeats_still_abort(monkeypatch):
+    result, ran, _ = _run_steps([
+        _step(1, "a", "b"), _step(2, "a", "b"), _step(3, "b"), _step(4, "c")], monkeypatch)
+    assert result.aborted and "Stuck in loop" in result.abort_reason
+    assert ran == ["a", "b"]
+
+
+def test_a_partly_new_step_resets_the_streak(monkeypatch):
+    result, ran, done = _run_steps([
+        _step(1, "a"), _step(2, "a"), _step(3, "a", "b"), _step(4, "a"), _step(5, "c")], monkeypatch)
+    assert not result.aborted
+    assert ran == ["a", "b", "c"]
+    assert [d["consecutive_repeat_steps"] for d in done] == [0, 1, 0, 1, 0]

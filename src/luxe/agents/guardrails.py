@@ -608,7 +608,8 @@ _SPEC_ZERO_CALLS_DECLINE_MESSAGE = (
 
 
 class ConsecutiveRepeatGuard:
-    """Consecutive-repeat (stuck-loop) abort guard.
+    """Consecutive-repeat (stuck-loop) abort guard. The loop counts a step
+    only when every call in it was a dedup repeat (2026-12-25).
 
     NOT a nudge guard: when fired, loop ABORTS (aborted=True) with
     abort_reason="stuck_loop"-shape message. The loop owns the

@@ -1443,8 +1443,8 @@ def _dispatch_one(run: _Run, st: LoopState, result: AgentResult,
                   emit: Callable[..., None]) -> bool:
     """Handle ONE tool call of an acting step: schema-reject it, answer it
     from the dedup short-circuit, or dispatch it, and append its tool
-    message. Returns True when it was a dedup repeat (the step's
-    `step_had_repeat`)."""
+    message. Returns True when it was a dedup repeat (what the step's
+    repeat streak counts)."""
     result.tool_calls_total += 1
     # Normalize the tool name at the loop boundary, not just inside
     # dispatch_tool. Several downstream checks (`_WRITE_TOOLS`,
@@ -1529,10 +1529,12 @@ def _dispatch_one(run: _Run, st: LoopState, result: AgentResult,
 
 
 def _end_of_step(run: _Run, st: LoopState, result: AgentResult,
-                 resp: ChatResponse, step: int, step_had_repeat: bool,
-                 emit: Callable[..., None]) -> bool:
+                 resp: ChatResponse, step: int, emit: Callable[..., None],
+                 *, step_had_repeat: bool, step_all_repeats: bool) -> bool:
     """After an acting step's calls are dispatched: the post-write idle
     exit, then the consecutive-repeat streak (and its stuck-loop abort).
+    Only a step made up ENTIRELY of repeats extends the streak: one repeat
+    next to new calls is still progress, and resets it.
     Returns True when the run ends here (`result` already says how)."""
     pwi_exit = PostWriteIdleExitGuard.should_exit(
         post_write_idle_tools=st.post_write_idle_tools,
@@ -1547,7 +1549,7 @@ def _end_of_step(run: _Run, st: LoopState, result: AgentResult,
         )
         return True
 
-    if step_had_repeat:
+    if step_all_repeats:
         st.consecutive_repeat_steps += 1
         emit(
             "tool_step_done",
@@ -1576,7 +1578,7 @@ def _end_of_step(run: _Run, st: LoopState, result: AgentResult,
         emit(
             "tool_step_done",
             step=step,
-            step_had_repeat=False,
+            step_had_repeat=step_had_repeat,
             consecutive_repeat_steps=0,
         )
     return False
@@ -1850,12 +1852,14 @@ def run_agent(
 
             _append_acting_turn(run, st, result, resp, step)
 
-            step_had_repeat = False
+            repeats = 0
             for tc in tool_calls:
                 if _dispatch_one(run, st, result, tc, step, effective_ctx, emit):
-                    step_had_repeat = True
+                    repeats += 1
 
-            if _end_of_step(run, st, result, resp, step, step_had_repeat, emit):
+            if _end_of_step(run, st, result, resp, step, emit,
+                            step_had_repeat=repeats > 0,
+                            step_all_repeats=repeats == len(tool_calls)):
                 break
         else:
             result.final_text = resp.text if resp else ""
