@@ -86,10 +86,14 @@ def test_no_word_of_an_earlier_attempt_is_left(upstream, tmp_path, monkeypatch):
     (repo / ".git" / "SOMETHING_NEW").write_text("LEAKMARK")
     (repo / "f.py").write_text("LEAKMARK 2")
     _git(repo, "stash")
+    nested = repo / "attempt"
+    nested.mkdir()
+    _git(nested, "init", "-q")
+    _commit(nested, "LEAKMARK")
     _ensure(upstream, tmp_path / "w", monkeypatch)
     left = [f for f in (repo / ".git").rglob("*")
             if f.is_file() and b"LEAKMARK" in f.read_bytes()]
-    assert left == []
+    assert left == [] and not nested.exists()
     assert _git(repo, "status", "--porcelain") == "" == _git(repo, "stash", "list")
 
 

@@ -396,7 +396,7 @@ def main() -> int:
         runtime_wall += elapsed
         runtime_done += 1
 
-        if result.error.startswith(("setup_failed", "backend_failed")):
+        if result.error.startswith(("setup_failed", "backend_failed", "luxe_failed")):
             # Infra (clone/fetch/reset, or the model server), not the model.
             # Recording it as an empty prediction cached it forever and
             # graded it unresolved. Keep a breadcrumb WITHOUT
@@ -465,7 +465,7 @@ def main() -> int:
     print(f"SWE-bench preds-only run: {n_with_patch}/{len(results)} produced a non-empty patch")
     print(f"predictions.json written to {preds_path}")
     if setup_failed:
-        print(f"  {len(setup_failed)} instance(s) failed on SETUP or the model server (infra) and were left "
+        print(f"  {len(setup_failed)} instance(s) failed outside the model (setup, server or luxe itself) and were left "
               f"out — re-run to retry: {setup_failed[:5]}")
         return 1
     print("next: feed predictions.json to the Docker harness for FAIL_TO_PASS scoring")
