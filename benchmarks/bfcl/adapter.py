@@ -373,12 +373,16 @@ def run_problem_agent(
 
     calls = [(tc.name, tc.arguments) for tc in result.tool_calls
              if not tc.duplicate and not tc.error]
+    # run_agent catches a dead server itself, so the `except` above never sees
+    # it; zero calls would then grade as an irrelevance PASS.
+    from luxe.agents.outcomes import is_server_failure
     return BfclInvocationResult(
         problem_id=pid,
         actual_calls=calls,
         wall_s=result.wall_s or (time.monotonic() - t0),
         prompt_tokens=result.prompt_tokens,
         completion_tokens=result.completion_tokens,
+        error=result.abort_reason if is_server_failure(result.abort_reason) else "",
     )
 
 

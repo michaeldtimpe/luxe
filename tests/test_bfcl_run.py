@@ -83,3 +83,21 @@ def test_load_ground_truth_raises_on_missing_file(tmp_path, monkeypatch):
     with pytest.raises(FileNotFoundError):
         adapter.load_ground_truth("multi_turn_base")
     assert adapter.load_ground_truth("irrelevance") == {}
+
+
+def test_dead_server_in_agent_mode_is_an_infra_error(stub, monkeypatch):
+    """The real run_problem_agent: the loop catches the failure itself."""
+    argv, out = stub
+
+    class Dead:
+        def __init__(self, *a, **k):
+            pass
+
+        def chat(self, *a, **k):
+            raise ConnectionError("refused")
+    monkeypatch.setattr(brun, "Backend", Dead)
+    argv("irrelevance", "--mode", "agent")
+    rc = brun.main()
+    totals = json.loads((out / "summary.json").read_text())["totals"]
+    assert (totals["passed"], totals["infra_errors"], totals["n"]) == (0, 1, 0)
+    assert not (out / "irrelevance" / "irrelevance_0.json").exists() and rc != 0

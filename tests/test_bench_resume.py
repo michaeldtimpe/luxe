@@ -914,3 +914,31 @@ def test_run_fixture_records_graded_head_sha_and_diff_patch(tmp_path, monkeypatc
     assert state.head_sha_used == head
     assert FixtureState.from_dict(state.to_dict()).head_sha_used == head
     assert "+y = 2" in (out / "f1" / "diff.patch").read_text()
+
+
+@pytest.mark.parametrize("why,verdict", [
+    ("Backend error: connection refused", "ERROR"),
+    ("Backend error: 'choices'", "ERROR"),
+    ("Backend error: oMLX returned 400: Prompt too long: 33827 tokens", "PASS"),
+    ("Max steps reached (30)", "PASS")])
+def test_a_server_that_died_mid_run_is_error_not_score(tmp_path, monkeypatch, why, verdict):
+    """Eight past fixtures were scored on a cut-off run, one at 4/5
+    (2026-12 audit). A prompt over the window stays the model's outcome."""
+    out = tmp_path / "acc"
+    monkeypatch.setattr(br, "_resolve_repo", lambda fix, wd: (Path("/tmp"), ""))
+    monkeypatch.setattr(br, "_head_sha", lambda repo: "ab" * 20)
+    monkeypatch.setattr(br, "_luxe_maintain",
+                        lambda repo, fix, log_dir, **_: (0, "rDEAD", ""))
+    rd = tmp_path / "fake-luxe-runs" / "rDEAD"
+    rd.mkdir(parents=True)
+    (rd / "events.jsonl").write_text(json.dumps({
+        "kind": "single_mode_done", "wall_s": 40, "prompt_tokens": 9000,
+        "completion_tokens": 300, "aborted": True, "abort_reason": why}) + "\n")
+    monkeypatch.setattr(br, "grade_fixture", lambda *a, **k: FixtureResult(
+        fixture_id="f1", score=4, diff_produced=True))
+    fr, _ = run_fixture(_f(), out, tmp_path / "wd")
+    assert br._verdict(fr) == verdict
+    st = load_state(out, "f1")
+    assert (st.status == FixtureStatus.ERROR) is (verdict == "ERROR")
+    if verdict == "ERROR":
+        assert not st.luxe_run_id            # --retry-errors starts fresh

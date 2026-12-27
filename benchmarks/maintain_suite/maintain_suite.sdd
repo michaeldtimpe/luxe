@@ -108,6 +108,10 @@ single pipeline; new fixtures must declare their per-requirement spec.
   pr_state.json errors the fixture (the grade stays in result.json for
   inspection), and regrade_local reports a branch it cannot find as
   UNREGRADABLE (excluded from totals) instead of grading base_sha
+- A run the model server ended (`outcomes.is_server_failure` on the
+  `single_mode_done` abort reason) is an ERROR, never a score, whatever is on
+  disk. A prompt over the window is the model's outcome and stays a score.
+- An unknown key in a variants YAML is refused, never dropped.
 - A diff luxe never SHIPPED is an ERROR, never a score. If pr_state.json's
   commit step failed with failed_no_mutations_produced while base_sha..HEAD
   differs, the work was committed outside luxe's view. Luxe's commit step now
