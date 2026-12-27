@@ -20,6 +20,7 @@ Workflow per instance:
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -57,6 +58,35 @@ def extract_luxe_run_id(stdout: str) -> str:
     maintain_suite parses). "" when absent (setup failure, crash)."""
     m = re.search(r"run_id=([0-9a-f]{8,})", stdout or "")
     return m.group(1) if m else ""
+
+
+# Server errors the model's own output or prompt caused: the task stays a miss.
+_MODEL_CAUSED = ("prompt too long", "unrecoverable tool call")
+
+
+def backend_failure(run_id: str) -> str:
+    """The server failure that ended this run, "" if none did (or no record).
+
+    The loop turns a dead server into an ordinary end of run, so the empty
+    patch it leaves looked like the model's (2026-12-27 audit)."""
+    from luxe import run_state
+    if not run_id:
+        return ""
+    try:
+        lines = (run_state.run_dir(run_id) / "events.jsonl").read_text().splitlines()
+    except OSError:
+        return ""
+    for ln in lines:
+        if '"single_mode_done"' not in ln:
+            continue
+        try:
+            why = str(json.loads(ln).get("abort_reason") or "")
+        except ValueError:
+            continue
+        if why.startswith("Backend error") and not any(
+                m in why.lower() for m in _MODEL_CAUSED):
+            return why
+    return ""
 
 
 def _run(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None = None,
@@ -571,6 +601,12 @@ def run_instance(
         if image_exec:
             stripped = strip_scratch(repo, instance.base_commit)
     diff = extract_diff(repo, instance.base_commit)
+    if why := backend_failure(extract_luxe_run_id(out)):
+        return SweBenchInvocationResult(
+            instance_id=instance.instance_id, model_patch=diff,
+            wall_s=time.monotonic() - t0, rc=rc, error=f"backend_failed: {why[:300]}",
+            luxe_run_id=extract_luxe_run_id(out),
+        )
     return SweBenchInvocationResult(
         instance_id=instance.instance_id,
         model_patch=diff,
