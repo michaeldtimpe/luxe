@@ -1541,6 +1541,7 @@ def run_fixture(
     # check is critical: a successful single-mode run shows tokens=0/wall=0
     # in the runner because single mode emits no per-stage events — but if
     # it produced a diff or a PR, that's a successful run, not silent.
+    from luxe.agents.outcomes import is_server_failure
     if artefacts.get("push_error"):
         # Environment, not a verdict: the grade is kept in result.json for
         # inspection but the fixture is ERRORED so it is neither a pass nor a
@@ -1559,6 +1560,16 @@ def run_fixture(
                     "differs from base_sha; the graded diff was never shipped")
         (fdir / "result.json").write_text(json.dumps(fr.to_dict(), indent=2))
         state.status = FixtureStatus.ERROR
+        state.last_error = fr.error
+    elif is_server_failure((artefacts.get("single_mode") or {}).get("abort_reason")):
+        # The model server died mid-run: whatever is on disk is a cut-off run,
+        # neither a pass nor a fail (2026-12 audit; 8 past fixtures were
+        # scored, one of them 4/5). A fresh run is needed, not a resume.
+        fr.error = ("infrastructure: "
+                    + artefacts["single_mode"]["abort_reason"][:300])
+        (fdir / "result.json").write_text(json.dumps(fr.to_dict(), indent=2))
+        state.status = FixtureStatus.ERROR
+        state.luxe_run_id = ""
         state.last_error = fr.error
     elif _is_silent_failure(diag, fr):
         notes = _diagnose_silent_failure(diag, fdir)
@@ -1613,6 +1624,12 @@ def _describe_outcome(fixture: Fixture) -> str:
     return f"unknown outcome kind: {kind}"
 
 
+_VARIANT_KEYS = frozenset({
+    "model_label", "model_id", "mode", "system_prompt_id", "task_prompt_id",
+    "task_overlay_id", "temperature", "repeat_penalty", "max_steps",
+})
+
+
 def _load_variants(path: Path) -> list[Variant]:
     """Load a variant matrix from YAML.
 
@@ -1634,6 +1651,12 @@ def _load_variants(path: Path) -> list[Variant]:
     raw = yaml.safe_load(path.read_text()) or {}
     out: list[Variant] = []
     for v in raw.get("variants") or []:
+        # A dropped typo ran a second control arm under the treatment's name.
+        if unknown := sorted(set(v) - _VARIANT_KEYS):
+            raise ValueError(
+                f"{path.name}: unknown key(s) {', '.join(map(str, unknown))} in "
+                f"variant {v.get('model_label', '?')!r}; "
+                f"known: {', '.join(sorted(_VARIANT_KEYS))}")
         mode = str(v.get("mode", "mono")).lower()
         if mode in ("swarm", "micro", "phased"):
             raise ValueError(

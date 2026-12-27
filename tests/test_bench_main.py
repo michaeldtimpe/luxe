@@ -451,3 +451,11 @@ def test_luxe_maintain_keeps_models_loaded(tmp_path, monkeypatch):
     assert seen["cmd"][2:5] == ["luxe.cli", "maintain", str(tmp_path)]
     assert seen["timeout_s"] == 1200.0
     assert seen["env"]["LUXE_WRITE_PRESSURE"] == "1"
+
+
+def test_misspelled_variant_key_is_refused(tmp_path):
+    """It was dropped, so the treatment arm ran as a second control."""
+    v = _variants_yaml(tmp_path, "variants:\n"
+                       "  - {model_label: a, model_id: A, max_step: 60}\n")
+    with pytest.raises(ValueError, match="max_step"):
+        br._load_variants(v)

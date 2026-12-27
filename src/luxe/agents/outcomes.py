@@ -31,6 +31,24 @@ from pathlib import Path
 from typing import Any
 
 
+# "Backend error: ..." endings the model's own prompt or output caused.
+_MODEL_CAUSED_BACKEND = (
+    "context length", "context window", "context_length_exceeded",
+    "maximum context", "prompt too long", "too many tokens",
+    "unrecoverable tool call",
+)
+
+
+def is_server_failure(abort_reason: str | None) -> bool:
+    """True when a run ended because the model server failed (2026-12 audit).
+
+    The loop turns that into an ordinary end of run, so every scorer has to
+    ask: such a run is an infrastructure error, never a pass or a fail."""
+    why = (abort_reason or "").lower()
+    return (why.startswith("backend error")
+            and not any(m in why for m in _MODEL_CAUSED_BACKEND))
+
+
 # --- Outcome enum -----------------------------------------------------------
 #
 # Atoms are mutually exclusive and cover the full success / failure space.

@@ -62,10 +62,6 @@ def extract_luxe_run_id(stdout: str) -> str:
     return m.group(1) if m else ""
 
 
-# Server errors the model's own output or prompt caused: the task stays a miss.
-_MODEL_CAUSED = ("prompt too long", "unrecoverable tool call")
-
-
 def infra_failure(run_id: str, rc: int) -> str:
     """Why this run says nothing about the model, "" when it does.
 
@@ -75,6 +71,7 @@ def infra_failure(run_id: str, rc: int) -> str:
     that was graded as the model's, or, in a review pass, a writer's patch that
     looked approved."""
     from luxe import run_state
+    from luxe.agents.outcomes import is_server_failure
     done = False
     try:
         lines = ((run_state.run_dir(run_id) / "events.jsonl").read_text().splitlines()
@@ -89,8 +86,7 @@ def infra_failure(run_id: str, rc: int) -> str:
         except ValueError:
             continue
         done = True
-        if why.startswith("Backend error") and not any(
-                m in why.lower() for m in _MODEL_CAUSED):
+        if is_server_failure(why):
             return f"backend_failed: {why[:300]}"
     if rc in (1, 2, 3) and not done:
         return f"luxe_failed: exit {rc} before the agent finished"
