@@ -15,6 +15,9 @@
     "swebench_exec_only": {
       "bugfix": "swebench_bugfix_exec"
     },
+    "swebench_review_only": {
+      "bugfix": "swebench_review_exec"
+    },
     "swebench_strict_counterexample_only": {
       "bugfix": "swebench_bugfix_counterexample"
     },
@@ -88,6 +91,12 @@
       "system_sha256": "5bb8a525f8db93ef374724c7b7733e56cfa20f7f03176ca6d97f811ec60b6f23",
       "task_prefix_len": 1667,
       "task_prefix_sha256": "1eef248556f43ce127cf4c1446826e5869ab5f3744b926362e378530bf5fe5a3"
+    },
+    "swebench_review_exec": {
+      "system_len": 972,
+      "system_sha256": "5bb8a525f8db93ef374724c7b7733e56cfa20f7f03176ca6d97f811ec60b6f23",
+      "task_prefix_len": 1794,
+      "task_prefix_sha256": "0788d06c8caa77725276deb285e0726d863bbc562e211a110b88068fcb844365"
     }
   }
 }

@@ -396,7 +396,10 @@ module; honesty guards and SpecDD Lever 2 Forbids enforcement live here.
   run; unset = off = byte-identical). Exported ONLY by
   `benchmarks/swebench/adapter.py` under `run.py --image-exec` (which also
   requires a config whose monolith overlay is `swebench_exec_only`, e.g.
-  configs/single_64gb_swebench_exec.yaml or its 60-step copy). On: after validation
+  configs/single_64gb_swebench_exec.yaml or its 60-step copy; a review pass,
+  `run.py --review-of <predictions.json>`, uses `swebench_review_only`: the
+  writer's patch is applied uncommitted before the run and quoted in the goal,
+  and each result records which patch it reviewed). On: after validation
   and the allowlist, `python`/`pytest`/`pip` run via `_run_in_image` in a
   fresh `--network none` container of the instance's eval image, with the
   files that differ from base_commit (tracked + untracked, index untouched,

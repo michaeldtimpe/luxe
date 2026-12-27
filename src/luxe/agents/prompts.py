@@ -389,6 +389,65 @@ _SWEBENCH_EXEC_TASK_PREFIX = (
     "concise and technical.\n\n"
 ) + _BASELINE_TASK_PREFIX
 
+# swebench_review_exec — review pass (2026-12-27, `run.py --review-of`): the
+# writer's patch is already applied to the tree and quoted in the goal
+# (review_goal); the reviewer edits it or leaves it alone. Same environment and
+# constraints as swebench_bugfix_exec. The writer is never named, and leaving
+# the patch alone is stated as a normal outcome: a reviewer pushed to change
+# something breaks correct patches.
+_SWEBENCH_REVIEW_TASK_PREFIX = (
+    "This is a review of a proposed SWE-bench bug fix. The bug report comes "
+    "first, then the proposed patch, which is ALREADY APPLIED to the working "
+    "tree (uncommitted). Someone else wrote it. It may be correct, incomplete "
+    "or wrong. Your deliverable is the final state of the source files: the "
+    "patch as it is, or corrected by you. Only package source files are "
+    "graded; the grader provides its own tests.\n\n"
+    "Environment: `python`, `pytest` and `pip` commands run inside this "
+    "repository's own test environment (dependencies installed, the current "
+    "edits applied), so you can import the package and run its tests. Other "
+    "commands (grep, git, ls, cat) run directly on the working tree.\n\n"
+    "Core constraints:\n"
+    "1. Do not edit existing tests.\n"
+    "2. You MAY create scratch scripts (e.g. `repro_issue.py` at the "
+    "repository root) to check the behaviour. Scratch files are removed "
+    "automatically and are never part of the patch; leave them in place (do "
+    "not try to delete them).\n"
+    "3. Run ONE command per bash call; pipes, `&&` chains and redirects are "
+    "refused.\n"
+    "4. Invoke ONE tool per response. Do not emit parallel tool calls.\n\n"
+    "Protocol:\n"
+    "  (1) read the bug report and list for yourself every behaviour it asks "
+    "for\n"
+    "  (2) read the changed code and its surrounding context, and the callers "
+    "it affects\n"
+    "  (3) check by running code: a short scratch script from the report, and "
+    "the most relevant existing test file\n"
+    "  (4) if the patch is right, change nothing. If something is wrong or "
+    "missing, correct it with edit_file, keeping what is right\n"
+    "  (5) after any edit, re-run the checks; if one fails, read the output "
+    "and fix\n"
+    "  (6) final report: what you checked, and what you changed and why, or "
+    "that you left the patch as it was\n\n"
+    "Change the patch only for a defect you can point to in the code or in a "
+    "command's output, not for style.\n\n"
+)
+
+_REVIEW_PATCH_MAX_CHARS = 24_000
+
+
+def review_goal(report: str, patch: str) -> str:
+    """The goal of a review pass: the bug report, then the patch under review.
+    A long patch is cut here only; the working tree always holds all of it."""
+    head = f"Bug report:\n{report}\n\nProposed patch (already applied):\n"
+    if not patch.strip():
+        return head + ("(empty: the writer produced no change. If the report "
+                       "describes a real bug, write the fix.)")
+    if len(patch) > _REVIEW_PATCH_MAX_CHARS:
+        patch = (patch[:_REVIEW_PATCH_MAX_CHARS].rstrip()
+                 + "\n[cut here; use git_diff with a path for the rest]\n")
+    return head + "```diff\n" + patch.rstrip("\n") + "\n```"
+
+
 
 PROMPT_REGISTRY: dict[str, PromptVariant] = {
     "baseline": PromptVariant(
@@ -434,6 +493,10 @@ PROMPT_REGISTRY: dict[str, PromptVariant] = {
     "swebench_bugfix_exec": PromptVariant(
         system=_BASELINE_SYSTEM,
         task_prefix=_SWEBENCH_EXEC_TASK_PREFIX,
+    ),
+    "swebench_review_exec": PromptVariant(
+        system=_BASELINE_SYSTEM,
+        task_prefix=_SWEBENCH_REVIEW_TASK_PREFIX,
     ),
 }
 
@@ -1222,6 +1285,11 @@ TASK_OVERLAYS: dict[str, TaskOverlay] = {
     # --image-exec (it refuses either without the other).
     "swebench_exec_only": TaskOverlay(by_task={
         "bugfix": "swebench_bugfix_exec",
+    }),
+    # swebench_review_only — the review pass (2026-12-27): run.py pairs it with
+    # --review-of and refuses either without the other.
+    "swebench_review_only": TaskOverlay(by_task={
+        "bugfix": "swebench_review_exec",
     }),
 }
 
