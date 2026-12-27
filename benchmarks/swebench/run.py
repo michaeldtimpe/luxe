@@ -396,10 +396,10 @@ def main() -> int:
         runtime_wall += elapsed
         runtime_done += 1
 
-        if result.error.startswith("setup_failed"):
-            # Infra (clone/fetch/reset), not the model: no patch was ever
-            # attempted. Recording it as an empty prediction cached it
-            # forever and graded it unresolved. Keep a breadcrumb WITHOUT
+        if result.error.startswith(("setup_failed", "backend_failed")):
+            # Infra (clone/fetch/reset, or the model server), not the model.
+            # Recording it as an empty prediction cached it forever and
+            # graded it unresolved. Keep a breadcrumb WITHOUT
             # `model_patch` (so the next run retries it) and leave it out of
             # predictions.json.
             setup_failed.append(result.instance_id)
@@ -464,7 +464,7 @@ def main() -> int:
     print(f"SWE-bench preds-only run: {n_with_patch}/{len(results)} produced a non-empty patch")
     print(f"predictions.json written to {preds_path}")
     if setup_failed:
-        print(f"  {len(setup_failed)} instance(s) failed SETUP (infra) and were left "
+        print(f"  {len(setup_failed)} instance(s) failed on SETUP or the model server (infra) and were left "
               f"out — re-run to retry: {setup_failed[:5]}")
         return 1
     print("next: feed predictions.json to the Docker harness for FAIL_TO_PASS scoring")
