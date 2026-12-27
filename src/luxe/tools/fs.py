@@ -1089,6 +1089,22 @@ def _write_file(args: dict[str, Any], *, prose_exempt: bool = False,
     return f"Wrote {len(content)} bytes to {rel}", None
 
 
+_NEWLINE = re.compile(r"\r\n|\r|\n")
+
+
+def _replace_keeping_newlines(raw: str, old: str, new: str, count: int) -> str:
+    """Replace `old` in a file with CR or CRLF line ends without touching the
+    line ends of any other line. Inserted lines take the ending the replaced
+    text had, or else the file's first one. `old`/`new` use plain \\n."""
+    pattern = r"(?:\r\n|\r|\n)".join(re.escape(p) for p in old.split("\n"))
+    first = _NEWLINE.search(raw)
+
+    def repl(m: re.Match[str]) -> str:
+        nl = _NEWLINE.search(m.group(0)) or first
+        return new.replace("\n", nl.group(0) if nl else "\n")
+    return re.sub(pattern, repl, raw, count=count)
+
+
 def _edit_file(args: dict[str, Any], *, prose_exempt: bool = False,
                ) -> tuple[str, str | None]:
     rel = args["path"]
@@ -1119,9 +1135,13 @@ def _edit_file(args: dict[str, Any], *, prose_exempt: bool = False,
                     f"existing text. Use write_file to create or overwrite "
                     f"{rel}.")
     try:
-        text = path.read_text()
+        with path.open(newline="") as f:
+            raw = f.read()
     except Exception as e:
         return "", str(e)
+    text = raw
+    if "\r" in raw:   # the model saw this file with plain \n (read_file)
+        text, old, new = (_NEWLINE.sub("\n", s) for s in (raw, old, new))
 
     # Block placeholder text from sneaking in via edits.
     if not (prose_exempt and _is_prose_path(canon)):
@@ -1138,7 +1158,11 @@ def _edit_file(args: dict[str, Any], *, prose_exempt: bool = False,
     if (err := _check_mass_deletion(text, new_text, rel)):
         return "", err
 
-    path.write_text(new_text)
+    if "\r" in raw:
+        new_text = _replace_keeping_newlines(raw, old, new,
+                                             0 if args.get("replace_all") else 1)
+    with path.open("w", newline="") as f:
+        f.write(new_text)
     return f"Edited {rel} ({count} replacement{'s' if count > 1 else ''})", None
 
 
