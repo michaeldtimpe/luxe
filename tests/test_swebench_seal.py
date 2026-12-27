@@ -75,6 +75,44 @@ def test_an_earlier_attempt_is_gone_on_reuse(upstream, tmp_path, monkeypatch):
     assert _git(repo, "rev-parse", "HEAD") == upstream["base"]
 
 
+def test_no_word_of_an_earlier_attempt_is_left(upstream, tmp_path, monkeypatch):
+    """The last run's commit body stayed in .git/COMMIT_EDITMSG and 15 of 450
+    runs read it (2026-12-27)."""
+    repo = _ensure(upstream, tmp_path / "w", monkeypatch)
+    _git(repo, "config", "core.logAllRefUpdates", "true")
+    _git(repo, "checkout", "-q", "-b", "luxe/attempt")
+    (repo / "f.py").write_text("LEAKMARK")
+    _git(repo, "commit", "-qam", "LEAKMARK report")
+    (repo / ".git" / "SOMETHING_NEW").write_text("LEAKMARK")
+    (repo / "f.py").write_text("LEAKMARK 2")
+    _git(repo, "stash")
+    _ensure(upstream, tmp_path / "w", monkeypatch)
+    left = [f for f in (repo / ".git").rglob("*")
+            if f.is_file() and b"LEAKMARK" in f.read_bytes()]
+    assert left == []
+    assert _git(repo, "status", "--porcelain") == "" == _git(repo, "stash", "list")
+
+
+@pytest.mark.parametrize("later,want,left", [
+    (None, "fixed", "restored"), ("another fix", "another fix", "ignored")])
+def test_a_fix_left_in_the_stash_is_submitted(upstream, tmp_path, monkeypatch,
+                                              later, want, left):
+    def agent(inst, repo, *a, **k):
+        (repo / "f.py").write_text("fixed\n")
+        _git(repo, "stash")
+        if later:
+            (repo / "f.py").write_text(later + "\n")
+        return 5, "", ""
+    monkeypatch.setattr(adapter_mod, "invoke_luxe_maintain", agent)
+    repo = _ensure(upstream, tmp_path / "w", monkeypatch)
+    _git(repo, "config", "user.name", "t")
+    _git(repo, "config", "user.email", "t@example.com")
+    inst = SweBenchInstance(instance_id="a__b-1", repo="a/b",
+                            base_commit=upstream["base"], problem_statement="p")
+    res = adapter_mod.run_instance(inst, tmp_path / "w")
+    assert f"+{want}" in res.model_patch and res.stash_left == left
+
+
 def test_a_commit_that_survives_is_an_error(upstream, tmp_path, monkeypatch):
     real = adapter_mod._run
 

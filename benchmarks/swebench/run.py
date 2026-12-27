@@ -429,6 +429,7 @@ def main() -> int:
             "luxe_run_id": result.luxe_run_id,
             "image_exec": args.image_exec,
             "scratch_stripped": list(result.scratch_stripped),
+            "stash_left": result.stash_left,
             **({} if writer is None else {
                 "review_of_sha": want,
                 "review_changed": result.review_changed,
