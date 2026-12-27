@@ -895,6 +895,14 @@ reintroduce any of them without new evidence.
   repeated. No flag. Runs that repeat one call next to new ones now end at
   `max_steps` or on their own, so benches from before this date are not
   step-for-step comparable where the guard fired.
+- **A bash call that ran a git command changing the working tree clears the
+  dedup keys, edits included** (2026-12-27, `_changes_tree`): stash (not `list` /
+  `show`), checkout, restore, reset, switch, apply, am, revert, cherry-pick,
+  merge, rebase, pull, clean, rm, mv. Before, `git stash apply` was refused as a
+  repeat and the idle exit ended the run with the fix still stashed (1 of 450
+  SWE-bench runs). The command's own key stays, so an immediate identical repeat
+  is still refused; a refused command or exit 126/127 clears nothing. A model
+  alternating two such commands is bounded by `max_steps` only. No flag.
 
 ### Prefix-cache accounting + the two cache experiments (2026-10-15)
 

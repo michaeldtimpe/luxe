@@ -1253,6 +1253,29 @@ def _narrow_idle_spares(executed: ToolCall, wide: bool = False) -> str | None:
     return "refusal" if wide else None
 
 
+# A git subcommand that can change the files in the working tree. Global
+# options (`-C dir`, `-c k=v`, `--no-pager`) may come first; `stash list` and
+# `stash show` only read.
+_GIT_TREE_CHANGE_RE = re.compile(
+    r"(?:^|[;&|(\n])\s*git\s+(?:-[Cc]\s+\S+\s+|-\S+\s+)*"
+    r"(?:stash(?!\s+(?:list|show)\b)|checkout|restore|reset|switch|apply|am|"
+    r"revert|cherry-pick|merge|rebase|pull|clean|rm|mv)(?![\w-])")
+
+
+def _changes_tree(command: object) -> bool:
+    """True when a bash command holds a git command that changes files."""
+    return isinstance(command, str) and bool(_GIT_TREE_CHANGE_RE.search(command))
+
+
+def _ran(executed: ToolCall) -> bool:
+    """The command ran, whatever its exit status (`git stash pop` with a
+    conflict exits 1 and still changes files)."""
+    if not executed.error:
+        return True
+    m = _EXIT_CODE_RE.fullmatch(executed.error.strip())
+    return bool(m) and int(m.group(1)) not in _DID_NOT_RUN_EXIT
+
+
 def _track_dispatched(run: _Run, st: LoopState, tc: ToolCallResponse,
                       executed: ToolCall, key: str, path: str | None,
                       step: int, emit: Callable[..., None]) -> None:
@@ -1266,6 +1289,14 @@ def _track_dispatched(run: _Run, st: LoopState, tc: ToolCallResponse,
     if not executed.error:
         st.actual_tool_calls.append((tc.name, tc.arguments))
     st.seen_calls.add(key)
+    # `_track_write`'s rule for git: after a stash, checkout or reset every
+    # earlier answer may be stale, and an earlier edit may be gone. Refusing
+    # `git stash apply` as a repeat left a finished fix in the stash
+    # (2026-12-27). The command's own key stays, so running it again with
+    # nothing in between is still a duplicate.
+    if (tc.name == "bash" and _changes_tree(tc.arguments.get("command"))
+            and _ran(executed)):
+        st.seen_calls = {key}
     # v1.10 — append to tool_history for the convergence score.
     # Bounded to the last TOOL_HISTORY_MAX entries; only
     # successfully-dispatched calls (errors don't represent observed

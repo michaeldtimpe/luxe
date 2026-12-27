@@ -131,3 +131,78 @@ def test_a_partly_new_step_resets_the_streak(monkeypatch):
     assert not result.aborted
     assert ran == ["a", "b", "c"]
     assert [d["consecutive_repeat_steps"] for d in done] == [0, 1, 0, 1, 0]
+
+
+# --- a git command that changes the working tree invalidates the seen calls
+# (2026-12-27: a fix was stashed for a baseline run, `git stash apply` was
+# refused as a duplicate of an earlier one, and the run ended without it).
+
+def _run_git(script, bash_result=("Saved working directory", None)):
+    ran: list[str] = []
+
+    def bash(a):
+        ran.append(a["command"])
+        return bash_result
+    backend = _ScriptedBackend(script)
+    run_agent(backend=backend,
+              role_cfg=RoleConfig(model_key="t", num_ctx=8192, max_steps=12,
+                                  max_tokens_per_turn=512, temperature=0.0),
+              system_prompt="s", task_prompt="t",
+              tool_defs=[_def("bash", "command"),
+                         _def("edit_file", "path", "old_string", "new_string")],
+              tool_fns={"bash": bash,
+                        "edit_file": lambda a: (ran.append("edit") or "ok", None)})
+    return ran
+
+
+def _bash(i, command):
+    return _call(i, "bash", command=command)
+
+
+def test_stash_apply_runs_again_after_a_second_stash():
+    cmds = ["git stash push -- a.py", "pytest -q", "git stash apply stash@{0}",
+            "git stash push -m two -- a.py", "pytest -q", "git stash apply stash@{0}"]
+    assert _run_git([_bash(i, c) for i, c in enumerate(cmds)]) == cmds
+
+
+def test_edit_can_be_redone_after_git_checkout():
+    edit = dict(path="a.py", old_string="a", new_string="b")
+    ran = _run_git([_call(1, "edit_file", **edit), _bash(2, "git checkout -- a.py"),
+                    _call(3, "edit_file", **edit)])
+    assert ran == ["edit", "git checkout -- a.py", "edit"]
+
+
+def test_immediate_repeat_of_a_git_command_is_still_deduplicated():
+    ran = _run_git([_bash(1, "git stash pop"), _bash(2, "git stash pop")])
+    assert ran == ["git stash pop"]
+
+
+def test_git_commands_that_only_read_do_not_invalidate():
+    for c in ("git stash list", "git stash show -p", "git status", "git diff",
+              "git log --grep=stash", "git log -- reset.py"):
+        assert _run_git([_bash(1, "pytest -q"), _bash(2, c), _bash(3, "pytest -q")]) \
+            == ["pytest -q", c], c
+
+
+def test_a_refused_git_command_does_not_invalidate():
+    for err in ("command not allowed", "exit code 127"):
+        ran = _run_git([_bash(1, "pytest -q"), _bash(2, "git stash"),
+                        _bash(3, "pytest -q")], bash_result=("", err))
+        assert ran == ["pytest -q", "git stash"], err
+
+
+def test_a_git_command_that_ran_and_failed_does_invalidate():
+    # `git stash pop` with a conflict exits 1 and still changes files.
+    ran = _run_git([_bash(1, "pytest -q"), _bash(2, "git stash pop"),
+                    _bash(3, "pytest -q")], bash_result=("CONFLICT", "exit code 1"))
+    assert ran == ["pytest -q", "git stash pop", "pytest -q"]
+
+
+def test_changes_tree_reads_the_subcommand():
+    for c in ("git stash", "git -C sub stash pop", "git -c a.b=c checkout -- x",
+              "cd sub && git restore x", "git status; git reset --hard",
+              "git --no-pager stash apply", "git apply fix.patch"):
+        assert loop_mod._changes_tree(c), c
+    for c in ("git stash list", "git show stash@{0}", "grep 'git' x",
+              "git log checkout", "git diff --stat", "legit stash", ""):
+        assert not loop_mod._changes_tree(c), c
