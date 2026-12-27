@@ -48,6 +48,8 @@ class SweBenchInvocationResult:
     luxe_run_id: str = ""
     # --image-exec only: scratch files removed before diff extraction.
     scratch_stripped: tuple[str, ...] = ()
+    # --review-of only: whether the reviewer left a different patch.
+    review_changed: bool | None = None
 
 
 def extract_luxe_run_id(stdout: str) -> str:
@@ -353,6 +355,31 @@ def extract_diff(repo: Path, base_commit: str) -> str:
     return out
 
 
+def apply_patch(repo: Path, patch: str) -> None:
+    """Put a writer's patch in the working tree, uncommitted, and prove it is
+    the same change. Raises RuntimeError: a review of a patch that is not
+    there would be graded as the reviewer's own work."""
+    if not patch.strip():
+        return
+    p = subprocess.run(["git", "apply", "--whitespace=nowarn", "-"], cwd=repo,
+                       input=patch, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(f"writer patch does not apply: {p.stderr.strip()[:300]}")
+    rc, _, _ = _run(["git", "add", "-N", "."], cwd=repo)
+    _, now, _ = _run(["git", "diff", "HEAD", "--no-color"], cwd=repo)
+    # Back to plain untracked files: `git stash` refuses intent-to-add entries.
+    _run(["git", "reset", "-q"], cwd=repo)
+    if rc != 0 or not same_patch(now, patch):
+        raise RuntimeError("writer patch applied differently from what was stored")
+
+
+def same_patch(a: str, b: str) -> bool:
+    """Equal changes, ignoring blob ids (their length varies with the repo)."""
+    def norm(s: str) -> list[str]:
+        return [ln for ln in s.strip().split("\n") if not ln.startswith("index ")]
+    return norm(a) == norm(b)
+
+
 def invoke_luxe_maintain(
     instance: SweBenchInstance,
     repo: Path,
@@ -361,6 +388,7 @@ def invoke_luxe_maintain(
     config: Path | None = None,
     extra_env: dict[str, str] | None = None,
     timeout_s: float | None = 1800.0,
+    review_patch: str | None = None,
 ) -> tuple[int, str, str]:
     """Spawn `luxe maintain` for one SWE-bench instance.
 
@@ -369,6 +397,9 @@ def invoke_luxe_maintain(
     """
     log_dir.mkdir(parents=True, exist_ok=True)
     goal = instance.goal_prompt(max_chars=3000)
+    if review_patch is not None:
+        from luxe.agents.prompts import review_goal
+        goal = review_goal(goal, review_patch)
     cmd = [
         sys.executable, "-m", "luxe.cli", "maintain",
         str(repo), goal,
@@ -419,6 +450,7 @@ def run_instance(
     tiered_compact_phase_thresholds: str | None = None,
     save_messages: bool = True,
     image_exec: bool = False,
+    review_patch: str | None = None,
 ) -> SweBenchInvocationResult:
     """End-to-end per-instance run: ensure repo → inject .sdd → invoke luxe → strip .sdd → extract diff.
 
@@ -457,12 +489,18 @@ def run_instance(
     is non-Pareto per v1.9 Phase D evidence; the v1.10 score restores
     Pareto-correctness by making fires context-aware. See
     luxe.agents.convergence for the score primitives.
+
+    `review_patch` (default None, 2026-12-27) makes this a review pass: the
+    writer's patch is applied before the agent starts and quoted in its goal.
+    "" is a writer that produced nothing.
     """
     inst_dir = work_dir / instance.instance_id
     log_dir = inst_dir / "log"
     t0 = time.monotonic()
     try:
         repo = ensure_repo(instance, work_dir)
+        if review_patch is not None:
+            apply_patch(repo, review_patch)
     except RuntimeError as e:
         return SweBenchInvocationResult(
             instance_id=instance.instance_id,
@@ -525,6 +563,7 @@ def run_instance(
         rc, out, err = invoke_luxe_maintain(
             instance, repo, log_dir,
             config=config, extra_env=extra_env, timeout_s=timeout_s,
+            **({} if review_patch is None else {"review_patch": review_patch}),
         )
     finally:
         if inject_sdd:
@@ -541,6 +580,8 @@ def run_instance(
         stderr_log=str(log_dir / "stderr.log"),
         luxe_run_id=extract_luxe_run_id(out),
         scratch_stripped=tuple(stripped),
+        review_changed=(None if review_patch is None
+                        else not same_patch(diff, review_patch)),
     )
 
 

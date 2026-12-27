@@ -120,19 +120,46 @@ def _preflight_check_venv_pollution() -> int:
 
 
 EXEC_OVERLAY = "swebench_exec_only"
+REVIEW_OVERLAY = "swebench_review_only"
 
 
-def is_exec_config(path: Path) -> bool:
-    """True iff the config routes the monolith to the image-exec prompt
-    overlay. Keyed on the overlay, not the file name, so step-budget copies
-    (single_64gb_swebench_exec_60.yaml) pair with --image-exec too. An
-    unreadable config is not an exec config (main fails on it later)."""
+def load_writer_patches(path: Path, ids: list[str]) -> dict[str, str]:
+    """The patches a review pass starts from: a finished run's
+    predictions.json. ValueError if an instance has no row, or two: a missing
+    writer result must not turn into a review of nothing."""
+    rows = json.loads(Path(path).read_text())
+    out: dict[str, str] = {}
+    for r in rows:
+        if r["instance_id"] in out:
+            raise ValueError(f"{path}: two rows for {r['instance_id']}")
+        out[r["instance_id"]] = r.get("model_patch") or ""
+    missing = [i for i in ids if i not in out]
+    if missing:
+        raise ValueError(f"{path}: no row for {len(missing)} instance(s): {missing[:5]}")
+    return {i: out[i] for i in ids}
+
+
+def patch_sha(patch: str) -> str:
+    import hashlib
+    return hashlib.sha256(patch.encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def config_overlay(path: Path) -> str:
+    """The monolith's task_overlay_id; "" when unset or unreadable."""
     import yaml
     try:
         cfg = yaml.safe_load(Path(path).read_text()) or {}
-        return cfg["roles"]["monolith"].get("task_overlay_id") == EXEC_OVERLAY
+        return cfg["roles"]["monolith"].get("task_overlay_id") or ""
     except (OSError, KeyError, TypeError, AttributeError, yaml.YAMLError):
-        return False
+        return ""
+
+
+def is_exec_config(path: Path) -> bool:
+    """True iff the config routes the monolith to an image-exec prompt
+    overlay (writing or review). Keyed on the overlay, not the file name, so step-budget copies
+    (single_64gb_swebench_exec_60.yaml) pair with --image-exec too. An
+    unreadable config is not an exec config (main fails on it later)."""
+    return config_overlay(path) in (EXEC_OVERLAY, REVIEW_OVERLAY)
 
 
 def main() -> int:
@@ -212,6 +239,12 @@ def main() -> int:
                         "single_64gb_swebench_exec.yaml), and such a config "
                         "requires this flag. Preflight refuses to start if any "
                         "instance image is missing.")
+    p.add_argument("--review-of", type=Path, default=None, metavar="PREDICTIONS",
+                   help="Review pass (2026-12-27): start each instance from the "
+                        "patch in this predictions.json, already applied, and let "
+                        "the model correct it or leave it. Requires --image-exec and "
+                        "a config with task_overlay_id: swebench_review_only, and "
+                        "such a config requires this flag.")
     args = p.parse_args()
 
     # The exec prompt variant promises an environment only --image-exec
@@ -223,6 +256,13 @@ def main() -> int:
               "%s, e.g. configs/single_64gb_swebench_exec.yaml) go together "
               "(got image_exec=%s, config=%s)"
               % (EXEC_OVERLAY, args.image_exec, args.config), file=sys.stderr)
+        return 2
+
+    review_cfg = config_overlay(args.config) == REVIEW_OVERLAY
+    if (args.review_of is not None) != review_cfg:
+        print(f"  --review-of and a review config (task_overlay_id: {REVIEW_OVERLAY}) "
+              f"go together (got review_of={args.review_of}, config={args.config})",
+              file=sys.stderr)
         return 2
 
     if not args.dataset.is_file():
@@ -250,6 +290,15 @@ def main() -> int:
         if missing:
             print(f"  --image-exec: no local eval image for {len(missing)} "
                   f"instance(s): {', '.join(missing)}", file=sys.stderr)
+            return 2
+
+    writer: dict[str, str] | None = None
+    if args.review_of is not None:
+        try:
+            writer = load_writer_patches(args.review_of,
+                                         [x.instance_id for x in instances])
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print(f"  --review-of: {e}", file=sys.stderr)
             return 2
 
     args.output.mkdir(parents=True, exist_ok=True)
@@ -291,6 +340,12 @@ def main() -> int:
                     cached = None
             except (json.JSONDecodeError, OSError):
                 cached = None
+
+        want = patch_sha(writer[instance.instance_id]) if writer is not None else None
+        if cached is not None and cached.get("review_of_sha") != want:
+            print(f"  {inst_summary_path}: a result for another writer patch is "
+                  f"already there; use a fresh --output", file=sys.stderr)
+            return 2
 
         if cached is not None:
             result = SweBenchInvocationResult(
@@ -334,6 +389,8 @@ def main() -> int:
             tiered_compact_phase_thresholds=args.tiered_compact_phase_thresholds,
             save_messages=not args.no_save_messages,
             image_exec=args.image_exec,
+            **({} if writer is None
+               else {"review_patch": writer[instance.instance_id]}),
         )
         elapsed = time.time() - t0
         runtime_wall += elapsed
@@ -372,6 +429,10 @@ def main() -> int:
             "luxe_run_id": result.luxe_run_id,
             "image_exec": args.image_exec,
             "scratch_stripped": list(result.scratch_stripped),
+            **({} if writer is None else {
+                "review_of_sha": want,
+                "review_changed": result.review_changed,
+            }),
         }, indent=2))
 
         wall = time.time() - t0
@@ -393,6 +454,7 @@ def main() -> int:
         "setup_failed": setup_failed,
         "total_wall_s": sum(r.wall_s for r in results),
         "model_name": args.model_name,
+        **({} if args.review_of is None else {"review_of": str(args.review_of)}),
         "started_at": started,
         "finished_at": time.time(),
     }
