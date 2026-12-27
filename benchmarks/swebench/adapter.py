@@ -51,6 +51,8 @@ class SweBenchInvocationResult:
     scratch_stripped: tuple[str, ...] = ()
     # --review-of only: whether the reviewer left a different patch.
     review_changed: bool | None = None
+    # What restore_stash did, "" when the run left no stash.
+    stash_left: str = ""
 
 
 def extract_luxe_run_id(stdout: str) -> str:
@@ -143,6 +145,10 @@ def ensure_repo(instance: SweBenchInstance, work_dir: Path) -> Path:
     return repo_dir
 
 
+_GIT_FILES = frozenset({"HEAD", "config", "index", "packed-refs", "description",
+                        "shallow"})
+
+
 def seal_repo(repo: Path, base: str) -> None:
     """Leave nothing in the clone that is newer than `base`.
 
@@ -176,8 +182,12 @@ def seal_repo(repo: Path, base: str) -> None:
     git("update-ref", f"refs/remotes/origin/{branch}", base)
     git("symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{branch}")
     git("remote", "set-url", "origin", "https://sealed.invalid/upstream/repo.git", check=False)
-    for f in ("FETCH_HEAD", "ORIG_HEAD"):
-        (repo / ".git" / f).unlink(missing_ok=True)
+    # Every other top-level file goes: COMMIT_EDITMSG held the previous run's
+    # report on this very task, and 15 of 450 runs read it (2026-12-27).
+    for f in (repo / ".git").iterdir():
+        if f.is_file() and f.name not in _GIT_FILES:
+            f.unlink()
+    shutil.rmtree(repo / ".git" / "logs", ignore_errors=True)
     git("reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all")
     git("prune", "--expire=now")
     if leaked():
@@ -374,6 +384,25 @@ def remove_swebench_sdd(repo: Path) -> None:
     sdd = repo / f"{repo.name}.sdd"
     if sdd.is_file():
         sdd.unlink()
+
+
+def restore_stash(repo: Path, base_commit: str) -> str:
+    """Bring back a change the run left in `git stash`: "" no stash,
+    "restored", "ignored" (tracked files already differ from base, so the run
+    went on without it) or "conflict".
+
+    The clone starts without a stash, so an entry is the run's own. A run that
+    stashed its fix to test the original code and then hit the step limit
+    submitted an empty patch (matplotlib-14623, 2026-12)."""
+    rc, out, _ = _run(["git", "stash", "list"], cwd=repo)
+    if rc != 0 or not out.strip():
+        return ""
+    if _run(["git", "diff", "--quiet", base_commit], cwd=repo)[0] != 0:
+        return "ignored"
+    if _run(["git", "stash", "apply"], cwd=repo)[0] == 0:
+        return "restored"
+    _run(["git", "reset", "-q", "--hard"], cwd=repo)
+    return "conflict"
 
 
 def extract_diff(repo: Path, base_commit: str) -> str:
@@ -589,6 +618,7 @@ def run_instance(
                      "LUXE_SWEBENCH_BASE": instance.base_commit,
                      "DOCKER_HOST": docker_env()["DOCKER_HOST"]}
     stripped: list[str] = []
+    stash_left = ""
     try:
         rc, out, err = invoke_luxe_maintain(
             instance, repo, log_dir,
@@ -598,6 +628,7 @@ def run_instance(
     finally:
         if inject_sdd:
             remove_swebench_sdd(repo)
+        stash_left = restore_stash(repo, instance.base_commit)
         if image_exec:
             stripped = strip_scratch(repo, instance.base_commit)
     diff = extract_diff(repo, instance.base_commit)
@@ -616,6 +647,7 @@ def run_instance(
         stderr_log=str(log_dir / "stderr.log"),
         luxe_run_id=extract_luxe_run_id(out),
         scratch_stripped=tuple(stripped),
+        stash_left=stash_left,
         review_changed=(None if review_patch is None
                         else not same_patch(diff, review_patch)),
     )
