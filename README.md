@@ -184,21 +184,28 @@ override with `LUXE_HOME`):
 
 | Command | Substrate (`loop.py`) | Prompt / SpecDD | Config |
 |---|---|---|---|
-| `luxe`      | tiered-compaction on only *(shipped default)* | `manage_strict_only` overlay | `configs/chat.yaml` |
+| `luxe`      | default-ON levers only *(shipped default)* | `manage_strict_only` overlay | `configs/chat.yaml` |
 | `luxe-bare` | **all interventions off** | baseline prompts, **no SDD** | `configs/chat_bare.yaml` |
 | `luxe-full` | **all validated levers on** | `manage_strict_only` overlay | `configs/chat.yaml` |
 
-- **`luxe-bare`** is the "plain Claude-CLI clone" — the raw champion. It exports
-  `LUXE_TIERED_COMPACT=0 LUXE_REFLECT=0 LUXE_ADAPTIVE_POLICY=0
-  LUXE_WRITE_PRESSURE=0 LUXE_EARLY_BAIL=0 LUXE_PROSE_BURST=0
-  LUXE_ACTION_DENSITY_GATE=0 LUXE_CONVERGENCE_GATE=0 LUXE_REPROMPT_ON_DOC=0`
-  and points `chat` at `configs/chat_bare.yaml` (identical to `chat.yaml` minus
+- **`luxe-bare`** is the "plain Claude-CLI clone" — the raw champion. It sets
+  every loop lever to `0`, the same list as `luxe compare` mode-1's "bare
+  champion" side (`_BARE_SUBSTRATE_ENV` in `src/luxe/compare/run_pair.py`):
+  <!-- bare-env -->`LUXE_TIERED_COMPACT` `LUXE_TRUNCATED_TURN_RETRY`
+  `LUXE_EMPTY_TURN_RETRY` `LUXE_CTX_SERVER_TRUTH` `LUXE_CTX_CAL_TOOLS`
+  `LUXE_COMPACT_CACHE_FRIENDLY` `LUXE_ADAPTIVE_NO_WRITE`
+  `LUXE_ADAPTIVE_SCORE_TREND` `LUXE_ADAPTIVE_POLICY` `LUXE_WRITE_PRESSURE`
+  `LUXE_EARLY_BAIL` `LUXE_ACTION_DENSITY_GATE` `LUXE_CONVERGENCE_GATE`
+  `LUXE_CTX_CAL_DAMP` `LUXE_TOOL_RESULT_CLAMP` `LUXE_REASONING_ROUNDTRIP`
+  `LUXE_IDLE_NARROW` `LUXE_FAILED_OUTPUT` `LUXE_REFLECT`<!-- /bare-env -->.
+  It points `chat` at `configs/chat_bare.yaml` (identical to `chat.yaml` minus
   the `task_overlay_id: manage_strict_only` line → `RoleConfig` baseline
-  prompts). Equivalent to `luxe compare` mode-1's "bare champion" side.
-- **`luxe-full`** flips every *validated* lever to `1`. The three default-OFF
-  *refuted* experimental flags it used to leave off (`LUXE_RESPOND_TERMINAL`,
-  `LUXE_EARLY_BAIL_TRAJECTORY_SHAPE`, `LUXE_EARLY_BAIL_COMMIT_ONLY`) have all
-  been removed from the code; exporting them does nothing.
+  prompts). One limit stays on: file reads still scale with the context window
+  (`LUXE_TOOL_BUDGET_CTX`), because chat hung without it.
+- **`luxe-full`** adds the opt-in levers that act in chat: adaptive policy,
+  write pressure, early bail, action density and convergence. `LUXE_REFLECT`
+  (BFCL only) and `LUXE_REPROMPT_ON_DOC` (`luxe maintain` only) do nothing
+  there, so it does not set them.
 - The model weights never change — bare vs full is purely harness scaffolding.
 - chat starts read-only; type `/write` in the REPL to enable edits + `bash`.
 

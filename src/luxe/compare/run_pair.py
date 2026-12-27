@@ -16,6 +16,7 @@ from pathlib import Path
 
 from benchmarks.maintain_suite.run import Variant, make_overlay
 from luxe.config import load_config
+from luxe.mcp.server import make_read_only_role
 
 # Env that disables the luxe substrate for the "bare champion" side of mode 1.
 # BOTH kinds of lever: the opt-in ones (forced off in case the operator's
@@ -155,7 +156,10 @@ def _role_for_side(side: CompareSide):
     with tempfile.TemporaryDirectory(prefix="luxe_cmp_") as d:
         overlay_path = make_overlay(side.variant, Path(d))
         cfg = load_config(overlay_path)
-        return cfg.role("monolith")
+        # Both sides are read-only: the comparison is of two answers. With
+        # write tools side B started from the files side A had changed, and
+        # `/compare` edited the repo in a chat where /write was off.
+        return make_read_only_role(cfg.role("monolith"))
 
 
 def run_compare(
@@ -270,7 +274,7 @@ def interactive_compare(task, cfg, repo_path, languages, *, console, reader=None
         prompt_a=prompt_a, prompt_b=prompt_b,
     )
     task_type = _infer(task)
-    console.print("[dim]· running side A, then side B (sequential)…[/]")
+    console.print("[dim]· running side A, then side B (sequential, read-only)…[/]")
     result = run_compare(
         side_a, side_b,
         task=task, task_type=task_type, languages=languages,

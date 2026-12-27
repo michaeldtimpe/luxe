@@ -246,3 +246,30 @@ def test_prompt_vote_skip():
     store.save(result)
     console = _console()
     assert present.prompt_vote(console, result, reader=lambda p: "skip") is None
+
+
+def test_both_sides_are_read_only():
+    """`/compare` edited the repo with /write off, and side B started from
+    side A's files (2026-12 audit)."""
+    from luxe.roles import MUTATION_TOOL_NAMES
+    roles = []
+
+    def fake(backend, role_cfg, **kw):
+        roles.append(role_cfg)
+        return FakeResult()
+    a, b = run_pair.build_sides(3, model_id="M", model_b="N")
+    run_pair.run_compare(a, b, task="fix the bug", task_type="bugfix",
+                         languages=frozenset(), backend_factory=FakeBackend,
+                         run_single_fn=fake)
+    assert len(roles) == 2
+    for r in roles:
+        assert "read_file" in r.tools and not set(r.tools) & MUTATION_TOOL_NAMES
+
+
+def test_readme_bare_list_is_the_real_one():
+    """luxe-bare was documented as "all interventions off" with five on."""
+    import re
+    from pathlib import Path
+    text = (Path(__file__).parents[1] / "README.md").read_text()
+    block = text.split("<!-- bare-env -->")[1].split("<!-- /bare-env -->")[0]
+    assert set(re.findall(r"LUXE_\w+", block)) == set(run_pair._BARE_SUBSTRATE_ENV)

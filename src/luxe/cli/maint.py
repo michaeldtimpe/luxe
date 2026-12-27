@@ -87,7 +87,8 @@ def compare_group():
 @compare_group.command(name="run")
 @click.argument("task")
 @click.option("--repo", default=".", help="Repo to work in (default: cwd)")
-@click.option("--config", "config_path", default=None, help="Config YAML (default: chat.yaml)")
+@click.option("--config", "config_path", default=None, help="Config YAML for the model and server (default: chat.yaml). "
+                                                              "Step and context limits come from single_64gb.yaml.")
 @click.option("--mode", type=click.Choice(["1", "2", "3"]), default="1",
               help="1=luxe-vs-bare 2=two-prompts 3=vs-another-model")
 @click.option("--model-b", default=None, help="Second model id (mode 3)")
@@ -96,7 +97,9 @@ def compare_group():
 @click.option("--blind", is_flag=True, help="Hide which side is which before voting")
 @click.option("--keep-loaded", is_flag=True, default=False)
 def compare_run_cmd(task, repo, config_path, mode, model_b, prompt_a, prompt_b, blind, keep_loaded):
-    """Run TASK through two configurations and present them side by side."""
+    """Run TASK through two configurations and present them side by side.
+
+    Both sides are read-only: neither can edit files or run commands."""
     from luxe.compare import build_sides, run_compare
     from luxe.compare import present, store
     from luxe.tools.fs import set_repo_root
@@ -118,7 +121,7 @@ def compare_run_cmd(task, repo, config_path, mode, model_b, prompt_a, prompt_b, 
         prompt_a=prompt_a, prompt_b=prompt_b,
     )
     try:
-        console.print("[dim]· running side A, then side B (sequential)…[/]")
+        console.print("[dim]· running side A, then side B (sequential, read-only)…[/]")
         result = run_compare(
             side_a, side_b,
             task=task, task_type=_infer_task_type(task), languages=languages,

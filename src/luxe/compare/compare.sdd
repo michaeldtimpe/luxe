@@ -30,6 +30,10 @@ benchmark `Variant`/`make_overlay` machinery and `run_single`.
   re-votes); a reader powers `/compare review` and `luxe compare review <id>`
   so the file is never write-only
 
+- Both sides run on a read-only role (`make_read_only_role`), from the CLI and
+  from chat: side B must start from the tree side A saw, and `/compare` must
+  not get around the `/write` gate
+
 ## Must not
 - Run the two sides concurrently / hold two model weight-sets resident at once
 - Present single-task deltas as statistically meaningful
