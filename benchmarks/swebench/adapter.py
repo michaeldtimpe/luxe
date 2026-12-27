@@ -66,18 +66,21 @@ def extract_luxe_run_id(stdout: str) -> str:
 _MODEL_CAUSED = ("prompt too long", "unrecoverable tool call")
 
 
-def backend_failure(run_id: str) -> str:
-    """The server failure that ended this run, "" if none did (or no record).
+def infra_failure(run_id: str, rc: int) -> str:
+    """Why this run says nothing about the model, "" when it does.
 
-    The loop turns a dead server into an ordinary end of run, so the empty
-    patch it leaves looked like the model's (2026-12-27 audit)."""
+    Two cases (2026-12-27 audit): the model server failed, which the loop turns
+    into an ordinary end of run; and luxe exited before the agent finished
+    (rc 1 to 3: a crash, preflight, a held lock). Both left an empty patch
+    that was graded as the model's, or, in a review pass, a writer's patch that
+    looked approved."""
     from luxe import run_state
-    if not run_id:
-        return ""
+    done = False
     try:
-        lines = (run_state.run_dir(run_id) / "events.jsonl").read_text().splitlines()
+        lines = ((run_state.run_dir(run_id) / "events.jsonl").read_text().splitlines()
+                 if run_id else [])
     except OSError:
-        return ""
+        lines = []
     for ln in lines:
         if '"single_mode_done"' not in ln:
             continue
@@ -85,9 +88,12 @@ def backend_failure(run_id: str) -> str:
             why = str(json.loads(ln).get("abort_reason") or "")
         except ValueError:
             continue
+        done = True
         if why.startswith("Backend error") and not any(
                 m in why.lower() for m in _MODEL_CAUSED):
-            return why
+            return f"backend_failed: {why[:300]}"
+    if rc in (1, 2, 3) and not done:
+        return f"luxe_failed: exit {rc} before the agent finished"
     return ""
 
 
@@ -140,7 +146,9 @@ def ensure_repo(instance: SweBenchInstance, work_dir: Path) -> Path:
     rc, out, err = _run(["git", "reset", "--hard", instance.base_commit], cwd=repo_dir)
     if rc != 0:
         raise RuntimeError(f"reset failed for {instance.instance_id}: {err.strip()}")
-    rc, _, _ = _run(["git", "clean", "-fdx"], cwd=repo_dir)
+    # -ff: a single -f skips a directory that is itself a git repository, and
+    # models do run `git init` in scratch directories.
+    rc, _, _ = _run(["git", "clean", "-ffdx"], cwd=repo_dir)
     seal_repo(repo_dir, instance.base_commit)
     return repo_dir
 
@@ -632,10 +640,10 @@ def run_instance(
         if image_exec:
             stripped = strip_scratch(repo, instance.base_commit)
     diff = extract_diff(repo, instance.base_commit)
-    if why := backend_failure(extract_luxe_run_id(out)):
+    if why := infra_failure(extract_luxe_run_id(out), rc):
         return SweBenchInvocationResult(
             instance_id=instance.instance_id, model_patch=diff,
-            wall_s=time.monotonic() - t0, rc=rc, error=f"backend_failed: {why[:300]}",
+            wall_s=time.monotonic() - t0, rc=rc, error=why,
             luxe_run_id=extract_luxe_run_id(out),
         )
     return SweBenchInvocationResult(

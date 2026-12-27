@@ -42,6 +42,9 @@ def test_outage_is_retried_and_never_predicted(tmp_path, monkeypatch, why, infra
     assert len(rows) == (0 if infra else 1)
 
 
-def test_no_record_is_not_a_failure(tmp_path, monkeypatch):
+@pytest.mark.parametrize("rc,infra", [(0, False), (5, False), (124, False),
+                                      (1, True), (2, True), (3, True)])
+def test_luxe_that_never_ran_the_agent_is_not_a_result(tmp_path, monkeypatch, rc, infra):
     monkeypatch.setattr(run_state, "run_dir", lambda rid: tmp_path / rid)
-    assert adapter.backend_failure(RID) == "" == adapter.backend_failure("")
+    assert bool(adapter.infra_failure(RID, rc)) is infra
+    assert bool(adapter.infra_failure("", rc)) is infra
