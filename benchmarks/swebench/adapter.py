@@ -51,6 +51,11 @@ class SweBenchInvocationResult:
     scratch_stripped: tuple[str, ...] = ()
     # --review-of only: whether the reviewer left a different patch.
     review_changed: bool | None = None
+    # --compare-of only: the patch the model picked (1 or 2; None = no pick) and
+    # where that was read: "report" (its CHOICE line) or "tree" (no such line,
+    # but exactly that patch left applied).
+    choice: int | None = None
+    choice_from: str = ""
     # What restore_stash did, "" when the run left no stash.
     stash_left: str = ""
 
@@ -443,6 +448,41 @@ def same_patch(a: str, b: str) -> bool:
     return norm(a) == norm(b)
 
 
+def write_candidates(repo: Path, patches: tuple[str, str]) -> None:
+    """Put both patches at the repo root, ignored by git, each checked to apply
+    on its own. The tree stays at base."""
+    from luxe.agents.prompts import COMPARE_FILES
+    ex = repo / ".git" / "info" / "exclude"
+    ex.parent.mkdir(parents=True, exist_ok=True)
+    ex.write_text("".join(f"/{n}\n" for n in COMPARE_FILES), encoding="utf-8")
+    for name, patch in zip(COMPARE_FILES, patches):
+        if not patch.strip():
+            raise RuntimeError(f"{name}: empty patch, nothing to compare")
+        (repo / name).write_bytes(patch.encode("utf-8", "surrogateescape"))
+        rc, _, err = _run(["git", "apply", "--check", name], cwd=repo)
+        if rc != 0:
+            raise RuntimeError(f"{name} does not apply: {err.strip()[:300]}")
+
+
+_CHOICE = re.compile(r"^[\s*_`>#-]*CHOICE:[\s*_`]*([12])[\s*_`.]*$", re.M | re.I)
+
+
+def read_choice(report: str, diff: str, patches: tuple[str, str]) -> tuple[int | None, str]:
+    """(pick, source). The report's last CHOICE line wins; without one, a tree
+    left holding exactly one of the patches counts."""
+    if found := _CHOICE.findall(report):
+        return int(found[-1]), "report"
+    same = [n for n, p in enumerate(patches, 1) if same_patch(diff, p)]
+    return (same[0], "tree") if len(same) == 1 else (None, "")
+
+
+def final_report(run_id: str) -> str:
+    """The run's final text; "" when there is none."""
+    from luxe.run_state import run_dir
+    f = run_dir(run_id) / "synthesizer.md" if run_id else None
+    return f.read_text(encoding="utf-8", errors="replace") if f and f.is_file() else ""
+
+
 def invoke_luxe_maintain(
     instance: SweBenchInstance,
     repo: Path,
@@ -452,6 +492,7 @@ def invoke_luxe_maintain(
     extra_env: dict[str, str] | None = None,
     timeout_s: float | None = 1800.0,
     review_patch: str | None = None,
+    compare_patches: tuple[str, str] | None = None,
 ) -> tuple[int, str, str]:
     """Spawn `luxe maintain` for one SWE-bench instance.
 
@@ -463,6 +504,9 @@ def invoke_luxe_maintain(
     if review_patch is not None:
         from luxe.agents.prompts import review_goal
         goal = review_goal(goal, review_patch)
+    if compare_patches is not None:
+        from luxe.agents.prompts import compare_goal
+        goal = compare_goal(goal, compare_patches)
     cmd = [
         sys.executable, "-m", "luxe.cli", "maintain",
         str(repo), goal,
@@ -514,6 +558,7 @@ def run_instance(
     save_messages: bool = True,
     image_exec: bool = False,
     review_patch: str | None = None,
+    compare_patches: tuple[str, str] | None = None,
 ) -> SweBenchInvocationResult:
     """End-to-end per-instance run: ensure repo → inject .sdd → invoke luxe → strip .sdd → extract diff.
 
@@ -556,6 +601,10 @@ def run_instance(
     `review_patch` (default None, 2026-12-27) makes this a review pass: the
     writer's patch is applied before the agent starts and quoted in its goal.
     "" is a writer that produced nothing.
+
+    `compare_patches` (default None, 2026-12-28) makes this a compare pass: both
+    patches are files at the repo root, the tree stays at base, and the result
+    carries the pick (`choice`) instead of a patch of the model's own.
     """
     inst_dir = work_dir / instance.instance_id
     log_dir = inst_dir / "log"
@@ -564,6 +613,8 @@ def run_instance(
         repo = ensure_repo(instance, work_dir)
         if review_patch is not None:
             apply_patch(repo, review_patch)
+        if compare_patches is not None:
+            write_candidates(repo, compare_patches)
     except RuntimeError as e:
         return SweBenchInvocationResult(
             instance_id=instance.instance_id,
@@ -628,6 +679,7 @@ def run_instance(
             instance, repo, log_dir,
             config=config, extra_env=extra_env, timeout_s=timeout_s,
             **({} if review_patch is None else {"review_patch": review_patch}),
+            **({} if compare_patches is None else {"compare_patches": compare_patches}),
         )
     finally:
         if inject_sdd:
@@ -642,6 +694,11 @@ def run_instance(
             wall_s=time.monotonic() - t0, rc=rc, error=why,
             luxe_run_id=extract_luxe_run_id(out),
         )
+    choice, choice_from = None, ""
+    if compare_patches is not None:
+        choice, choice_from = read_choice(
+            final_report(extract_luxe_run_id(out)), diff, compare_patches)
+        diff = compare_patches[choice - 1] if choice else ""
     return SweBenchInvocationResult(
         instance_id=instance.instance_id,
         model_patch=diff,
@@ -654,6 +711,7 @@ def run_instance(
         stash_left=stash_left,
         review_changed=(None if review_patch is None
                         else not same_patch(diff, review_patch)),
+        choice=choice, choice_from=choice_from,
     )
 
 
