@@ -399,7 +399,10 @@ module; honesty guards and SpecDD Lever 2 Forbids enforcement live here.
   configs/single_64gb_swebench_exec.yaml or its 60-step copy; a review pass,
   `run.py --review-of <predictions.json>`, uses `swebench_review_only`: the
   writer's patch is applied uncommitted before the run and quoted in the goal,
-  and each result records which patch it reviewed). On: after validation
+  and each result records which patch it reviewed; a compare pass,
+  `run.py --compare-of <pairs.json>`, uses `swebench_compare_only`: both patches
+  are git-ignored files at the repo root, the tree stays at base, and the result
+  is the picked patch, never an edit of the model's own). On: after validation
   and the allowlist, `python`/`pytest`/`pip` run via `_run_in_image` in a
   fresh `--network none` container of the instance's eval image, with the
   files that differ from base_commit (tracked + untracked, index untouched,

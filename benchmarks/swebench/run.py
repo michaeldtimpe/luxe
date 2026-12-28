@@ -121,6 +121,7 @@ def _preflight_check_venv_pollution() -> int:
 
 EXEC_OVERLAY = "swebench_exec_only"
 REVIEW_OVERLAY = "swebench_review_only"
+COMPARE_OVERLAY = "swebench_compare_only"
 
 
 def load_writer_patches(path: Path, ids: list[str]) -> dict[str, str]:
@@ -137,6 +138,22 @@ def load_writer_patches(path: Path, ids: list[str]) -> dict[str, str]:
     if missing:
         raise ValueError(f"{path}: no row for {len(missing)} instance(s): {missing[:5]}")
     return {i: out[i] for i in ids}
+
+
+def load_pairs(path: Path, ids: list[str]) -> dict[str, tuple[str, str]]:
+    """The two patches a compare pass chooses between, in the order the model
+    sees them: {instance_id: [patch 1, patch 2]}. ValueError on a missing or
+    malformed pair, an empty patch or two equal ones."""
+    from .adapter import same_patch
+    rows = json.loads(Path(path).read_text())
+    for i in ids:
+        pair = rows.get(i)
+        if not (isinstance(pair, list) and len(pair) == 2
+                and all(isinstance(p, str) and p.strip() for p in pair)):
+            raise ValueError(f"{path}: {i} needs two non-empty patches")
+        if same_patch(*pair):
+            raise ValueError(f"{path}: {i} has the same patch twice")
+    return {i: (rows[i][0], rows[i][1]) for i in ids}
 
 
 def patch_sha(patch: str) -> str:
@@ -156,10 +173,10 @@ def config_overlay(path: Path) -> str:
 
 def is_exec_config(path: Path) -> bool:
     """True iff the config routes the monolith to an image-exec prompt
-    overlay (writing or review). Keyed on the overlay, not the file name, so step-budget copies
+    overlay (writing, review or compare). Keyed on the overlay, not the file name, so step-budget copies
     (single_64gb_swebench_exec_60.yaml) pair with --image-exec too. An
     unreadable config is not an exec config (main fails on it later)."""
-    return config_overlay(path) in (EXEC_OVERLAY, REVIEW_OVERLAY)
+    return config_overlay(path) in (EXEC_OVERLAY, REVIEW_OVERLAY, COMPARE_OVERLAY)
 
 
 def main() -> int:
@@ -245,6 +262,12 @@ def main() -> int:
                         "the model correct it or leave it. Requires --image-exec and "
                         "a config with task_overlay_id: swebench_review_only, and "
                         "such a config requires this flag.")
+    p.add_argument("--compare-of", type=Path, default=None, metavar="PAIRS",
+                   help="Compare pass (2026-12-28): for each instance the model "
+                        "picks one of two stored patches ({instance_id: [patch 1, "
+                        "patch 2]}) and edits nothing. Requires --image-exec and a "
+                        "config with task_overlay_id: swebench_compare_only, and "
+                        "such a config requires this flag.")
     args = p.parse_args()
 
     # The exec prompt variant promises an environment only --image-exec
@@ -262,6 +285,13 @@ def main() -> int:
     if (args.review_of is not None) != review_cfg:
         print(f"  --review-of and a review config (task_overlay_id: {REVIEW_OVERLAY}) "
               f"go together (got review_of={args.review_of}, config={args.config})",
+              file=sys.stderr)
+        return 2
+
+    compare_cfg = config_overlay(args.config) == COMPARE_OVERLAY
+    if (args.compare_of is not None) != compare_cfg:
+        print(f"  --compare-of and a compare config (task_overlay_id: {COMPARE_OVERLAY}) "
+              f"go together (got compare_of={args.compare_of}, config={args.config})",
               file=sys.stderr)
         return 2
 
@@ -299,6 +329,13 @@ def main() -> int:
                                          [x.instance_id for x in instances])
         except (OSError, ValueError, KeyError, TypeError) as e:
             print(f"  --review-of: {e}", file=sys.stderr)
+            return 2
+    pairs: dict[str, tuple[str, str]] | None = None
+    if args.compare_of is not None:
+        try:
+            pairs = load_pairs(args.compare_of, [x.instance_id for x in instances])
+        except (OSError, ValueError, AttributeError) as e:
+            print(f"  --compare-of: {e}", file=sys.stderr)
             return 2
 
     args.output.mkdir(parents=True, exist_ok=True)
@@ -346,6 +383,12 @@ def main() -> int:
             print(f"  {inst_summary_path}: a result for another writer patch is "
                   f"already there; use a fresh --output", file=sys.stderr)
             return 2
+        pair = pairs[instance.instance_id] if pairs is not None else None
+        pair_sha = [patch_sha(x) for x in pair] if pair else None
+        if cached is not None and cached.get("compare_of_sha") != pair_sha:
+            print(f"  {inst_summary_path}: a result for another pair is already "
+                  f"there; use a fresh --output", file=sys.stderr)
+            return 2
 
         if cached is not None:
             result = SweBenchInvocationResult(
@@ -391,6 +434,7 @@ def main() -> int:
             image_exec=args.image_exec,
             **({} if writer is None
                else {"review_patch": writer[instance.instance_id]}),
+            **({} if pair is None else {"compare_patches": pair}),
         )
         elapsed = time.time() - t0
         runtime_wall += elapsed
@@ -434,6 +478,11 @@ def main() -> int:
                 "review_of_sha": want,
                 "review_changed": result.review_changed,
             }),
+            **({} if pair is None else {
+                "compare_of_sha": pair_sha,
+                "choice": result.choice,
+                "choice_from": result.choice_from,
+            }),
         }, indent=2))
 
         wall = time.time() - t0
@@ -456,6 +505,7 @@ def main() -> int:
         "total_wall_s": sum(r.wall_s for r in results),
         "model_name": args.model_name,
         **({} if args.review_of is None else {"review_of": str(args.review_of)}),
+        **({} if args.compare_of is None else {"compare_of": str(args.compare_of)}),
         "started_at": started,
         "finished_at": time.time(),
     }

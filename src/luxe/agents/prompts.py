@@ -467,6 +467,59 @@ _SWEBENCH_REVIEW_TASK_PREFIX = (
 
 _REVIEW_PATCH_MAX_CHARS = 24_000
 
+# swebench_compare_exec — compare pass (2026-12-28, `run.py --compare-of`): two
+# patches written separately for the same report; the model picks one and edits
+# nothing. The tree starts at the original code, so neither patch is the
+# default. It is not told who wrote them (one may be its own).
+COMPARE_FILES = ("candidate_1.patch", "candidate_2.patch")
+_SWEBENCH_COMPARE_TASK_PREFIX = (
+    "Two people independently wrote a patch for the same SWE-bench bug report. "
+    "Your job is to decide which patch is right. The bug report comes first, "
+    "then both patches. The working tree holds the ORIGINAL code; the patches "
+    f"are saved at the repository root as `{COMPARE_FILES[0]}` and "
+    f"`{COMPARE_FILES[1]}`. The graders run hidden tests for the behaviour the "
+    "report asks for, plus the existing tests; you want the patch that passes "
+    "them. Usually exactly one does.\n\n"
+    "Environment: `python`, `pytest` and `pip` commands run inside this "
+    "repository's own test environment (dependencies installed, the current "
+    "edits applied), so you can import the package and run its tests. Other "
+    "commands (grep, git, ls, cat) run directly on the working tree.\n\n"
+    "Core constraints:\n"
+    "1. Do not edit source files or existing tests, and do not write a patch of "
+    "your own: you choose, you do not fix.\n"
+    "2. You MAY create scratch scripts (e.g. `repro_issue.py` at the "
+    "repository root) to check the behaviour.\n"
+    f"3. To try a patch: `git apply {COMPARE_FILES[0]}`. To take it out again: "
+    f"`git apply -R {COMPARE_FILES[0]}`. Have at most one applied at a time.\n"
+    "4. Run ONE command per bash call; pipes, `&&` chains and redirects are "
+    "refused.\n"
+    "5. Invoke ONE tool per response. Do not emit parallel tool calls.\n\n"
+    "Protocol:\n"
+    "  (1) read the bug report and list for yourself every behaviour it asks "
+    "for, and what the maintainers would test\n"
+    "  (2) read the code both patches touch, and find where the patches would "
+    "behave differently\n"
+    "  (3) write a scratch script that shows those differences, and run it with "
+    "each patch applied in turn; run the most relevant existing test file with "
+    "each as well\n"
+    "  (4) judge each difference against the report\n"
+    "  (5) final report: the differences you found, what you ran, and why the "
+    "one you chose is right. Its last line must be exactly `CHOICE: 1` or "
+    "`CHOICE: 2`\n\n"
+)
+
+
+def compare_goal(report: str, patches: tuple[str, str]) -> str:
+    """The goal of a compare pass: the bug report, then both patches. A long
+    patch is cut here only; the candidate files always hold all of it."""
+    out = f"Bug report:\n{report}\n"
+    for n, (name, patch) in enumerate(zip(COMPARE_FILES, patches), 1):
+        if len(patch) > _REVIEW_PATCH_MAX_CHARS:
+            patch = (patch[:_REVIEW_PATCH_MAX_CHARS].rstrip()
+                     + f"\n[cut here; the rest is in {name}]\n")
+        out += f"\nPatch {n} ({name}):\n```diff\n" + patch.rstrip("\n") + "\n```\n"
+    return out
+
 
 def review_goal(report: str, patch: str) -> str:
     """The goal of a review pass: the bug report, then the patch under review.
@@ -530,6 +583,10 @@ PROMPT_REGISTRY: dict[str, PromptVariant] = {
     "swebench_review_exec": PromptVariant(
         system=_BASELINE_SYSTEM,
         task_prefix=_SWEBENCH_REVIEW_TASK_PREFIX,
+    ),
+    "swebench_compare_exec": PromptVariant(
+        system=_BASELINE_SYSTEM,
+        task_prefix=_SWEBENCH_COMPARE_TASK_PREFIX,
     ),
 }
 
@@ -1375,6 +1432,10 @@ TASK_OVERLAYS: dict[str, TaskOverlay] = {
     # --review-of and refuses either without the other.
     "swebench_review_only": TaskOverlay(by_task={
         "bugfix": "swebench_review_exec",
+    }),
+    # swebench_compare_only — the compare pass (2026-12-28), with --compare-of.
+    "swebench_compare_only": TaskOverlay(by_task={
+        "bugfix": "swebench_compare_exec",
     }),
 }
 
