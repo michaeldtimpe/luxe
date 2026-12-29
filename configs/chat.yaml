@@ -126,9 +126,6 @@ hosts:
     # what a session needs when the main will not load.
     fallback: "Qwen3.6-35B-A3B-6bit"
     keep:
-      # Second model, by hand via /model: better than Glimmer on wide changes
-      # that touch many tools at once (the mcproute job), weaker elsewhere.
-      - "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222"
       # The fallback until 2026-12-28 (thinkingcap_27b_2026_10), and the one
       # before it.
       - "ThinkingCap-Qwen3.6-27B-mlx-6Bit"
@@ -137,26 +134,21 @@ hosts:
       # turns where depth beats speed. Opt-in per session via /model —
       # never a main/fallback, never routed to by default.
       - "GLM-4.5-Air-4bit"
-    # Glimmer and NemoChonk run the way they were benched: a 128K window, up
-    # to 150 steps, their own reasoning sent back between steps, and the output
+    # Glimmer runs the way it was benched: a 128K window, up to 150 steps,
+    # its own reasoning sent back between steps, and the output
     # of failed commands shown. Reasoning effort, sampling and Glimmer's
     # drafter are oMLX model settings on m5, not luxe's.
     num_ctx:
       "Muse-Glimmer-1.5-30B-6bit": 131072
-      "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222": 131072
     max_steps:
       "Muse-Glimmer-1.5-30B-6bit": 150
-      "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222": 150
     reasoning_roundtrip:
       - "Muse-Glimmer-1.5-30B-6bit"
-      - "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222"
     failed_output:
       - "Muse-Glimmer-1.5-30B-6bit"
-      - "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222"
     ctx_max:
-      # Glimmer and NemoChonk: the largest window tested, not a hard limit.
+      # Glimmer: the largest window tested, not a hard limit.
       "Muse-Glimmer-1.5-30B-6bit": 131072
-      "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222": 131072
       # Native window cap (GLM-4.5-Air is a 128K model; the monolith role's
       # 262144 /ctx ceiling would overshoot it). Not a RAM cap — 4bit weights
       # are ~60 GB, leaving ample KV headroom on 128 GB.
@@ -225,7 +217,6 @@ trusted_publishers:
 visible_models:
   - Muse-Glimmer-1.5-30B-6bit         # m5 main (2026-12-28)
   - Qwen3.6-35B-A3B-6bit              # bench champion · m5 fallback
-  - NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222  # m5 keep: second model, by hand
   - ThinkingCap-Qwen3.6-27B-mlx-6Bit  # m5 keep: fallback until 2026-12-28
   - Qwen3.6-27B-6bit                  # m5 keep: older fallback
   - Qwen3.6-35B-A3B-4bit              # m1 main (MoE — fast on vlm engine)
