@@ -614,7 +614,7 @@ never touches this module.
 - Context % is one metric end-to-end (C2): `AgentResult.final_context_pressure`
   (last per-step instantaneous, via the chat-only `on_progress` callback) drives
   both the live and between-turn status bar, matching the `[token-progress]` line;
-  the footer shows `ctx(peak)` separately. `huge` (256K) is the new `/ctx` ceiling,
+  the footer shows `ctx(peak)` separately. 256K is the `/ctx` ceiling for local weights,
   clamped by `num_ctx_max`; the startup banner shows the git build via
   `buildinfo.version_string()`, and `luxe chat` gains
   `--verbose/--show-reasoning/--no-terse/--debug/--theme` startup flags
@@ -1028,7 +1028,14 @@ never touches this module.
   PR/checks/issue work doesn't require `/bash` unrestricted; the hint extends
   the explicit-ask rule to gh's remote mutations (view freely; never
   create/merge/close via gh unasked)
-- `/ctx <tier|size>` sets a per-session `num_ctx` override; it is CHAT-ONLY
+- `/ctx` sizes are 32K/64K/128K/256K/384K/512K/768K/1M (2026-12-19, replacing
+  small…huge, which `resolve_ctx` still accepts for old wrapper scripts but
+  nothing offers). Bare `/ctx` in the TUI is a slider (`tui.CtxScreen`, seam
+  `CommandContext.pick_ctx`): ←/→, Enter, esc; sizes past `ctx_ceiling` are
+  greyed out and cannot be reached, which for local weights means nothing above
+  256K. The line REPL prints the list. A size within 10% of the ceiling counts
+  as reachable (`ctx_step_fits`): catalogs quote 1M as 1,000,000.
+- `/ctx <size>` sets a per-session `num_ctx` override; it is CHAT-ONLY
   and always clamped to `SlotManager.ctx_ceiling`, so a request can never
   exceed what the box/model pair holds. `num_ctx_max: 0` (default) forbids any
   expansion. Resize is never silent — high context pressure only *suggests*
@@ -1042,7 +1049,7 @@ never touches this module.
   peak figure is an extrapolated estimate of a request that was never
   accepted), and when the next tier's `CTX_TIER_MIN_RAM_GB` floor is past this
   host — luxe must not RECOMMEND a window it knows will run the box out of
-  memory, though `/ctx huge` typed by hand still warns and proceeds. That RAM
+  memory, though `/ctx 256K` typed by hand still warns and proceeds. That RAM
   floor is a statement about the machine holding the KV cache, so every caller
   gates it on local weights (`cmd_toggles._ctx_on_local_ram`,
   `ctx_suggestion(local_weights=…)`). An ABORTED turn also gets
@@ -1068,8 +1075,8 @@ never touches this module.
   step of every turn. `/ctx`'s help line says so on such a backend instead of
   the KV-cache-RAM framing, which is spent on nobody's machine there.
   (c) `/ctx` TAKES ABSOLUTE SIZES on any backend — `500k`, `1m`, `32768`,
-  case-insensitive, decimal multipliers (`session.parse_ctx_size`) — because
-  the named ladder stops at 256K. Named tiers keep working, and the clamp
+  case-insensitive, decimal multipliers (`session.parse_ctx_size`) unless it
+  is a ladder size (`1m` = 1,048,576). The clamp
   message names which limit bound the request.
   The per-tier RAM warnings are SUPPRESSED when the model's origin is
   `remote`: they are local-KV arithmetic and would tell a user their machine
@@ -1083,10 +1090,10 @@ never touches this module.
   field stops — the golden request is untouched.
   **`num_ctx_max` is a MODEL limit; `CTX_TIER_MIN_RAM_GB` is the HOST limit**
   (2026-08-11). `num_ctx_max: 262144` is Qwen3.6's native
-  `max_position_embeddings`, so the clamp above never fires for `huge` even on
+  `max_position_embeddings`, so the clamp above never fires for 256K even on
   a box that cannot hold it: the KV cache is ~80 KiB/token here (40 layers x 2
   KV heads x 256 head_dim x 2 for K+V x 2 bytes; turboquant KV off), making a
-  filled 256K window ~20 GiB on top of 21-28 GB of weights. `/ctx huge` on a
+  filled 256K window ~20 GiB on top of 21-28 GB of weights. `/ctx 256K` on a
   host under 96 GB therefore prints a WARNING and proceeds — MLX grows the KV
   cache lazily, so the tier is a ceiling and the failure lands mid-session when
   it fills, not at selection. `host_ram_gb()` returning None means "couldn't
@@ -1220,12 +1227,27 @@ never touches this module.
   prompt needs a typed answer + Enter, never one key: it can open mid-typing.
   Not covered: write_file/edit_file (repo-confined, visible in git) and the
   `/git*` commands' own runs. The benchmark/maintain path never sees it.
+- `/mcp off|ask|all` (2026-12-19, `session.mcp_mode`, default `off`; never
+  persisted, no startup flag; only the user's typed command sets it).
+  Mutating MCP tools need BOTH `/write` and `ask`/`all`; with either gate off
+  their names hold refusal stubs that name the missing command. `ask` prompts
+  for every such call, under `--approve off` too. `all` answers every prompt of
+  the approval layer yes, BASH INCLUDED (user decision: hosted models work
+  unattended in luxe-infra); it does not turn on `/write` or `/bash`, still
+  logs each call, still refuses after a cancel, and has no size limit (nobody
+  reads the request). Guard rules refuse in every mode. The status bar shows
+  the mode when a server is attached, and always for `all`. With `/write` on,
+  `all` also injects `prompts.MCP_ALL_HINT` (finish a requested change, don't
+  propose and wait); the mode is part of `carry_frame`, so switching re-folds.
 - Guard (2026-12-19, `chat/guard.py`; `--guard FILE`). Operator regexes that
   refuse a call WITHOUT asking, in read-only mode too, wrapped outside approval.
   For accidents a person would approve (decoy credentials, honeypot ports). The
   file may be a pipe; unparsable or empty stops startup. The model sees the
   rule's label, never its pattern, and neither does debug.log. Covers the
   extra-tool seam only, not the repo-confined native read tools.
+  A rule with `"in_file_text": false` skips ONLY `write_file` `content` and
+  `edit_file` `old_string`/`new_string`, so notes can name a command the rule
+  stops from running; the path and every other tool still match in full.
 - Reference folders (2026-12-19, `chat/refs.py`; `--ref PATH`, repeatable).
   Read-only access to folders outside the repo root through `ref_list` /
   `ref_read` / `ref_grep`, WITHOUT widening `tools/fs.py`'s single root. Paths
@@ -1251,7 +1273,8 @@ never touches this module.
   information, not clutter). `web_answer` (Brave Answers, 2026-08-03) is a
   separate feature from `web_search` on a separate key
   (`BRAVE_ANSWERS_API_KEY`) — see web.sdd.
-- `--ctx <tier>` (chat/code startup flag) = `/ctx` before the first turn: sets
+- `--frontier` (chat/code startup flag) = `/frontier on` before the first turn.
+- `--ctx <size>` (chat/code startup flag) = `/ctx` before the first turn: sets
   `session.num_ctx_override`, clamped per-turn to the box/model ceiling exactly
   as `/ctx` is. Benchmark/maintain unaffected.
 - `/steps [n|default]`, `/maxtokens [n|default]` (alias `/max-tokens`),

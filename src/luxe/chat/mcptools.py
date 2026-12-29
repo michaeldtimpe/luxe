@@ -8,7 +8,7 @@ front-end signatures.
 
 Write gating: `always_defs` ride every turn; `gated_defs` (the server's
 `gate_tools` matches — mutating remote operations) are appended only when the
-session is in write mode. The FNS follow the same gate (`fns_for`): the loop
+session is in write mode AND `/mcp` is `ask` or `all` (default off). The FNS follow the same gate (`fns_for`): the loop
 dispatches on registered fns, not offered defs, so registering a gated fn
 while read-only let a model that named the tool anyway (from history, a guess,
 or injected page text) run a mutating remote operation with `/write` off. The benchmark/maintain path never touches this
@@ -31,26 +31,29 @@ class MCPSurface:
     # MCPClientManager.server_status — for /tools, /status, /doctor.
     status_fn: Callable[[], list[dict[str, Any]]] | None = None
 
-    def fns_for(self, write_on: bool) -> dict[str, ToolFn]:
-        """The fns to register this turn. Read-only: every gated name maps to
+    def fns_for(self, write_on: bool, mcp_on: bool) -> dict[str, ToolFn]:
+        """The fns to register this turn. Either gate off: every gated name maps to
         a stub that explains the gate (same wording contract as
         `tools.fs.make_write_gated_fns`) and never reaches the server."""
-        if write_on:
+        if write_on and mcp_on:
             return dict(self.fns)
         gated = {d.name for d in self.gated_defs}
         out = {k: v for k, v in self.fns.items() if k not in gated}
-        out.update({name: _gated_stub(name) for name in gated})
+        out.update({name: _gated_stub(name, write_on, mcp_on) for name in gated})
         return out
 
 
-def _gated_stub(name: str) -> ToolFn:
+def _gated_stub(name: str, write_on: bool, mcp_on: bool) -> ToolFn:
+    need = " and ".join(
+        ([] if write_on else ["/write"])
+        + ([] if mcp_on else ["/mcp ask (or /mcp all)"]))
+
     def _gated(args: dict[str, Any]) -> tuple[str, str | None]:
         return "", (
-            f"{name} is DISABLED: this session is read-only, and this MCP tool "
-            f"performs a mutating remote operation. The tool exists — it is "
+            f"{name} is DISABLED: this MCP tool performs a mutating remote "
+            f"operation, and that is switched off in this session. The tool exists — it is "
             f"gated, not missing. Nothing was sent to the server. Do not retry "
-            f"this call; tell the user to run /write to enable write mode, "
-            f"then continue."
+            f"this call; tell the user to run {need}, then continue."
         )
     return _gated
 

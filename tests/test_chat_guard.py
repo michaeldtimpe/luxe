@@ -37,7 +37,9 @@ def test_match_is_refused_in_any_argument_and_names_only_the_label(load):
 @pytest.mark.parametrize("bad", ["", "{}", '{"rules": []}', "[1]",
                                  {"rules": [{"pattern": "(", "why": "x"}]},
                                  {"rules": [{"pattern": "", "why": "x"}]},
-                                 {"rules": [{"pattern": "secret-path"}]}])
+                                 {"rules": [{"pattern": "secret-path"}]},
+                                 {"rules": [{"pattern": "secret-path", "why": "x",
+                                             "in_file_text": "false"}]}])
 def test_a_guard_that_would_not_guard_stops_startup(load, bad):
     with pytest.raises(ValueError) as e:
         load(bad)
@@ -78,3 +80,27 @@ def test_guard_covers_read_only_tools_and_runs_before_approval(
     assert "tripwire" in tools(True)["write_file"](
         {"path": "x.sh", "content": "cat decoys/aws"})[1]
     assert asked == []
+
+
+def test_a_rule_can_skip_file_text_but_nothing_else(load):
+    load({"rules": [*RULES["rules"],
+                    {"pattern": r"unlock-it", "why": "by hand only",
+                     "in_file_text": False}]})
+    # Notes may mention the command...
+    assert guard.check("write_file", {"path": "n.md", "content": "(unlock-it a)"}) is None
+    assert guard.check("edit_file", {"path": "n.md", "old_string": "unlock-it a",
+                                     "new_string": "`unlock-it b`"}) is None
+    # ...but the path, and every other tool, is still matched in full.
+    for name, args in (
+            ("write_file", {"path": "unlock-it", "content": "x"}),
+            ("edit_file", {"path": "unlock-it", "old_string": "a", "new_string": "b"}),
+            ("bash", {"command": "unlock-it a"}),
+            ("bash", {"command": "cat > n.md <<'E'\n(unlock-it a)\nE"}),
+            ("mcp__nas__run", {"command": "unlock-it a"}),
+            ("mcp__nas__write_file", {"path": "n", "content": "unlock-it a"})):
+        assert "by hand only" in (guard.check(name, args) or ""), name
+    # A rule without the key still covers file text.
+    for args in ({"path": "x", "content": "decoys/aws"},):
+        assert "tripwire" in guard.check("write_file", args)
+    assert "tripwire" in guard.check(
+        "edit_file", {"path": "x", "old_string": "a", "new_string": "decoys/aws"})

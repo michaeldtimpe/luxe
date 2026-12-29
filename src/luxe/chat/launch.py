@@ -118,6 +118,13 @@ def _resolve_theme_name(flag: str | None) -> str:
         return "auto"
 
 
+def _check_ctx(_ctx, _param, value: str | None) -> str | None:
+    from luxe.chat.session import resolve_ctx
+    if value is not None and resolve_ctx(value) is None:
+        raise click.BadParameter(f"{value!r} is not a size like 256K or 1M")
+    return value
+
+
 def _shared_chat_options(f):
     """Click options shared by `luxe chat` and `luxe code`. One list, two
     commands: the postures differ (project requirement, write default), the
@@ -174,14 +181,18 @@ def _shared_chat_options(f):
                      help="Curated luxe color palette: auto|cool|warm|mono "
                           "(default: auto)."),
         click.option("--ctx", "ctx_tier", default=None,
-                     type=click.Choice(["small", "medium", "large", "xlarge",
-                                        "huge"]),
-                     help="Start with this /ctx tier (clamped per-turn to the "
-                          "box/model ceiling, same as /ctx)."),
+                     callback=_check_ctx, metavar="SIZE",
+                     help="Start with this context window: 32K, 64K, 128K, "
+                          "256K, 384K, 512K, 768K, 1M or a token count "
+                          "(clamped per-turn to the box/model ceiling, same "
+                          "as /ctx)."),
+        click.option("--frontier", "frontier", is_flag=True, default=False,
+                     help="Start with /frontier on: 500 steps, 16k output "
+                          "tokens per call, loop guard off."),
         click.option("--mcp", "mcp_servers", multiple=True,
                      help="Connect this MCP server from the MCP config at "
                           "startup (repeatable). Chat-only; tools matching the "
-                          "server's `gate_tools` need /write."),
+                          "server's `gate_tools` need /write and /mcp ask|all."),
         click.option("--mcp-config", "mcp_config_path", default=None,
                      help="Path to the MCP config YAML for --mcp "
                           "(default: configs/mcp.yaml)."),
@@ -193,7 +204,8 @@ def _shared_chat_options(f):
                      help="Ask before each mutating call: `gated` (default) = "
                           "write-gated MCP tools and unrestricted bash; `all` "
                           "= every bash call too; `off` = never ask. With no "
-                          "terminal to ask on, the call is refused."),
+                          "terminal to ask on, the call is refused. `/mcp all` "
+                          "answers every prompt yes for the session."),
         click.option("--ref", "refs", multiple=True,
                      help="Attach this folder read-only as reference material "
                           "(repeatable): ref_list / ref_read / ref_grep."),
@@ -223,6 +235,7 @@ def _run_interactive(
     startup_no_terse: bool, startup_debug: bool, startup_compact: bool,
     theme_name: str | None,
     ctx_tier: str | None = None,
+    frontier: bool = False,
     mcp_servers: tuple[str, ...] = (),
     mcp_config_path: str | None = None,
     mcp_read_only: bool = False,
@@ -293,7 +306,7 @@ def _run_interactive(
         start_web=start_web, start_write=start_write, verbose=startup_verbose,
         show_reasoning=startup_show_reasoning, no_terse=startup_no_terse,
         debug=startup_debug, compact=startup_compact, ctx_tier=ctx_tier,
-        approve=approve)
+        frontier=frontier, approve=approve)
     try:
         if run_app is not None:
             run_app(cfg, repo_path, languages, flags=flags,

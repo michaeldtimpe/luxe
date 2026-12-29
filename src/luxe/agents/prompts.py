@@ -568,6 +568,17 @@ PLANEPROXY_HINT = (
 )
 
 
+# Chat-only (2026-12-19): injected while `/mcp all` AND write mode are on, so the
+# model does not stop for an approval the user already gave.
+MCP_ALL_HINT = (
+    "The user has set `/mcp all`: tool calls run without asking them. When they "
+    "ask for something to be fixed or changed, carry it through to a verified "
+    "result in this turn instead of proposing it and waiting. Stay within what "
+    "they asked for; a question or a review is still answered without changing "
+    "anything. Their other rules still apply, and a refused call stays refused."
+)
+
+
 # Chat-only (2026-08-05): injected when the session's project is a git repo
 # AND write mode is on — the only state where the model can actually run git
 # (bash is withheld read-only; `git` is on the restricted allowlist). The

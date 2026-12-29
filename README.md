@@ -233,8 +233,9 @@ first): `luxe chat --verbose diff|full`, `--show-reasoning`, `--no-terse`,
 palettes). The shipped **default palette is `cool`**, resolved `--theme` flag →
 `LUXE_THEME` env → `cool`; set `LUXE_THEME=auto` (or `--theme auto`) to track your
 terminal/YASL theme instead. The banner shows the build's git short-SHA so a run
-is traceable to a commit. `/ctx huge` reaches a 256K window where the box's
-`num_ctx_max` allows it (default window stays 32K).
+is traceable to a commit. `/ctx` opens a ←/→ slider from 32K
+to 1M (or `/ctx 256K` directly); sizes past the model's ceiling are greyed out, so
+local models stop at 256K or lower. `--ctx SIZE` and `--frontier` set both at start.
 
 **Web (`/web`, default OFF):** `web_fetch` retrieves a page over HTTP(S) and
 returns readable markdown (HTML stripped to prose/headings/code/links; JSON and
@@ -263,6 +264,10 @@ patterns, e.g. `docs.python.org,*.github.com`) adds deny-by-default host
 filtering on top; unset means any public host. The web tools are chat-only and
 never reach the benchmark/maintain surface: a reproducible eval cannot depend on
 the live internet.
+
+**`/mcp off|ask|all`:** `off` (default) refuses MCP tools that change something,
+`ask` asks before each such call, `all` answers every approval prompt yes, bash
+included (`--guard` rules still refuse). These tools also need `/write`.
 
 **Approval prompts:** in chat, every write-gated MCP call and every unrestricted
 bash call (`/bash`, `--dev`) asks first; type `y` to run it once, or `a` to allow
@@ -410,7 +415,7 @@ luxe chat --mcp pdf --mcp-config <config with a pdf entry>
 `configs/mcp.yaml` carries a commented `pdf` stanza to copy. Tools arrive
 namespaced `mcp__pdf__<tool>`:
 
-| read-only | mutating (needs `/write`) |
+| read-only | mutating (needs `/write` and `/mcp ask` or `all`) |
 |---|---|
 | `pdf_info`, `pdf_text`, `pdf_form_fields`, `pdf_printers` | `pdf_unlock`, `pdf_fill`, `pdf_overlay`, `pdf_merge`, `pdf_split`, `pdf_rotate`, `pdf_to_images`, `images_to_pdf`, `pdf_print` |
 

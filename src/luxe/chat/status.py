@@ -455,6 +455,19 @@ def _gate_segments(session) -> list[Segment]:
             for label, on in gates]
 
 
+def _mcp_segment(session) -> Segment | None:
+    """mcp off/ask/all (`/mcp`): shown when a server is attached, and always
+    for `all`, which also silences the bash prompt. `all` is priority 1 and in
+    the warning colour: the user must see that nothing asks."""
+    from luxe.chat import mcptools
+    mode = getattr(session, "mcp_mode", "off")
+    if mcptools.active() is None and mode != "all":
+        return None
+    role = {"off": "muted", "ask": "success", "all": "warning"}[mode]
+    return Segment([_S("mcp ", _DEFAULT), _S(mode, theme_mod.styles_for(role))],
+                   priority=1 if mode == "all" else 3)
+
+
 def _ephemeral_segment() -> Segment | None:
     """ephemeral — shown ONLY when on, unlike write/bash/web. Those three are
     gates whose "off" state is the safe default worth confirming; this one is
@@ -579,6 +592,7 @@ def fields(session, slots, repo: str, state: StatusState, *,
         _start_segment(state),
         _last_segment(),
         *_gate_segments(session),
+        _mcp_segment(session),
         _ephemeral_segment(),
         _limits_segment(session),
         _backend_segment(slots),

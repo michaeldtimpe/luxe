@@ -47,7 +47,13 @@ from luxe.chat.render import (
     rainbow_banner,
     raise_if_cancelled,
 )
-from luxe.chat.session import CTX_TIERS, ChatSession, aborted_ctx_line, ctx_suggestion
+from luxe.chat.session import (
+    ChatSession,
+    aborted_ctx_line,
+    apply_frontier,
+    ctx_suggestion,
+    resolve_ctx,
+)
 from luxe.chat.status import StatusState
 
 # The /goal and /plan supervisors live in chat/supervisor.py (2026-10); the
@@ -371,7 +377,8 @@ class StartupFlags:
     no_terse: bool = False             # --no-terse
     debug: bool = False                # --debug = verbose full + reasoning
     compact: bool = False              # --compact
-    ctx_tier: str | None = None        # --ctx <tier>
+    ctx_tier: str | None = None        # --ctx <size>
+    frontier: bool = False             # --frontier
     approve: str = approval.DEFAULT_MODE   # --approve gated|all|off
 
 
@@ -399,10 +406,12 @@ def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
         session.terse = False
     if flags.compact:
         session.compact = True
-    if flags.ctx_tier and flags.ctx_tier in CTX_TIERS:
-        # `--ctx <tier>` = /ctx before the first turn; the per-turn clamp to
+    if flags.frontier:
+        apply_frontier(session)
+    if flags.ctx_tier:
+        # `--ctx <size>` = /ctx before the first turn; the per-turn clamp to
         # the box/model ceiling applies exactly as it does for /ctx.
-        session.num_ctx_override = CTX_TIERS[flags.ctx_tier]
+        session.num_ctx_override = resolve_ctx(flags.ctx_tier)
 
 
 # -- the controller ----------------------------------------------------------
@@ -423,7 +432,7 @@ class ChatController:
         self.status = status
         self.cancel = cancel or CancelToken()
         self.keep_loaded = keep_loaded
-        self.approve = approve     # fixed for the session: no slash command
+        self.approve = approve     # fixed; `/mcp` sits on top of it
         self.dbglog = dbglog
         # The front-end's logger: debug.log names which front-end ran the
         # session exactly as it did when each one logged its own start/end.
@@ -541,12 +550,14 @@ class ChatController:
 
     def command_context(self, console, *, reader: Callable[[str], str],
                         run_external: Callable[[list[str]], int] | None = None,
+                        pick_ctx: Callable[[int, int], str] | None = None,
                         on_project=None) -> cmd.CommandContext:
         """Build (and keep, as `self.ctx`) the CommandContext both front-ends
         dispatch through: the session, slots and status, the debug-log handle
         `/ephemeral` detaches, and the hooks above wired to `console` and
         `reader`. `run_external` runs an interactive program (`/memory edit`)
-        — the TUI suspends itself for it; None = a plain subprocess."""
+        — the TUI suspends itself for it; None = a plain subprocess.
+        `pick_ctx` is the TUI's `/ctx` slider; None = `/ctx` prints the sizes."""
         session = self.session
         self.ctx = cmd.CommandContext(
             console=console,
@@ -561,6 +572,7 @@ class ChatController:
             status=self.status,
             session_log=self.dbglog,
             run_external=run_external,
+            pick_ctx=pick_ctx,
         )
         return self.ctx
 

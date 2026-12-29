@@ -48,6 +48,7 @@ def _status(args, ctx: CommandContext) -> CommandResult:
                     f" (ceiling {sm.ctx_ceiling('chat')})"),
         ("mode", f"write {'on' if s.write_enabled else 'off'} · "
                  f"bash {'unrestricted' if s.unrestricted_bash else 'allowlisted'} · "
+                 f"mcp {s.mcp_mode} · "
                  f"terse {'on' if s.terse else 'off'} · "
                  f"verbose {s.verbose_level}"),
         ("limits", f"steps {s.max_steps_override or sm.role_for('chat').max_steps} · "
@@ -160,17 +161,21 @@ def _tools(args, ctx: CommandContext) -> CommandResult:
     for d in refs.tools()[0]:
         ctx.console.print(f"  [green]·[/] {d.name}  [dim](read-only --ref folder)[/]")
     # MCP tools (cli --mcp): the inspection surface is always on; tools the
-    # server config marks mutating (`gate_tools`) follow the /write gate.
+    # server config marks mutating (`gate_tools`) need /write and /mcp ask|all.
     from luxe.chat import mcptools
     surf = mcptools.active()
     if surf is not None:
-        mcp_active = list(surf.always_defs) + (list(surf.gated_defs) if write_on else [])
-        mcp_gated = [] if write_on else list(surf.gated_defs)
+        mcp_on = ctx.session.mcp_mode != "off"
+        gate_open = write_on and mcp_on
+        mcp_active = list(surf.always_defs) + (list(surf.gated_defs) if gate_open else [])
+        mcp_gated = [] if gate_open else list(surf.gated_defs)
         ctx.console.print(f"[bold]MCP tools[/] [dim]({len(mcp_active)} active)[/]")
         for d in mcp_active:
             ctx.console.print(f"  [green]·[/] {d.name}")
         if mcp_gated:
-            ctx.console.print(f"[bold]MCP gated by read-only mode[/] [dim](/write "
+            need = " + ".join(([] if write_on else ["/write"])
+                              + ([] if mcp_on else ["/mcp ask"]))
+            ctx.console.print(f"[bold]MCP tools switched off[/] [dim]({need} "
                               f"enables {len(mcp_gated)})[/]")
             for d in mcp_gated:
                 ctx.console.print(f"  [yellow]·[/] {d.name}")

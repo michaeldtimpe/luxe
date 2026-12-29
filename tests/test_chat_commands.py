@@ -99,15 +99,15 @@ def test_is_command_pasted_path_is_a_message(tmp_path):
 
 
 class TestStrayLeadingCharacter:
-    """2026-08-24: a user pasted `` `/ctx xlarge `` (leading backtick, copied
+    """2026-08-24: a user pasted `` `/ctx 128K `` (leading backtick, copied
     from docs) mid-failure; `startswith("/")` sent it to the model as prose
     and the turn re-ran at the old window. A stray backtick — leading,
     trailing, or both — must not eat a command, but a REAL fenced code block
     (3+ backticks) must never be swallowed as one."""
 
     @pytest.mark.parametrize("line", [
-        "`/ctx xlarge",
-        "`/ctx xlarge`",
+        "`/ctx 128K",
+        "`/ctx 128K`",
         " /quit",
     ])
     def test_wrapped_or_stray_prefixed_commands_are_recognized(self, line):
@@ -133,7 +133,7 @@ class TestStrayLeadingCharacter:
     def test_leading_and_trailing_backtick_ctx_command_dispatches(self, tmp_path,
                                                                     monkeypatch):
         c = _ctx_with_ceiling(tmp_path, monkeypatch, num_ctx_max=131072)
-        cmd.dispatch("`/ctx xlarge`", c)
+        cmd.dispatch("`/ctx 128K`", c)
         assert c.session.num_ctx_override == 131072
 
 
@@ -353,19 +353,19 @@ def test_ctx_show_lists_tiers_and_current(ctx):
     cmd.dispatch("/ctx", ctx)
     out = _text(ctx)
     assert "context window" in out
-    assert "small" in out and "xlarge" in out
+    assert "32K" in out and "1M" in out and "small" not in out
 
 
 def test_ctx_set_within_ceiling_no_clamp(tmp_path, monkeypatch):
     c = _ctx_with_ceiling(tmp_path, monkeypatch, num_ctx_max=131072)
-    cmd.dispatch("/ctx large", c)
+    cmd.dispatch("/ctx 64K", c)
     assert c.session.num_ctx_override == 65536
     assert "clamped" not in c._out.getvalue()
 
 
 def test_ctx_set_above_ceiling_warns_and_clamps(tmp_path, monkeypatch):
     c = _ctx_with_ceiling(tmp_path, monkeypatch, num_ctx_max=8192)
-    cmd.dispatch("/ctx xlarge", c)
+    cmd.dispatch("/ctx 128K", c)
     # Stored unclamped; the per-turn apply (repl) clamps to the ceiling.
     assert c.session.num_ctx_override == 131072
     out = c._out.getvalue()
@@ -393,6 +393,22 @@ def test_bash_mode_warns_when_read_only(ctx):
     assert ctx.session.write_enabled is False
     cmd.dispatch("/bash", ctx)
     assert "/write" in _text(ctx)
+
+
+def test_mcp_mode_sets_shows_and_rejects(ctx):
+    assert ctx.session.mcp_mode == "off"
+    cmd.dispatch("/mcp ALL", ctx)
+    assert ctx.session.mcp_mode == "all"
+    assert "/write" in _text(ctx)               # still read-only, and says so
+    assert ctx.session.write_enabled is False
+    for bad in ("/mcp", "/mcp on", "/mcp ask please"):
+        cmd.dispatch(bad, ctx)
+        assert ctx.session.mcp_mode == "all"
+    assert "Usage: /mcp" in _text(ctx)
+    cmd.dispatch("/mcp ask", ctx)
+    assert ctx.session.mcp_mode == "ask"
+    cmd.dispatch("/mcp off", ctx)
+    assert ctx.session.mcp_mode == "off"
 
 
 def test_compare_hook_invoked(ctx):
@@ -1324,8 +1340,8 @@ def test_usage_is_registered_and_listed_in_help(ctx):
 class TestCtxAbsoluteSizes:
     """`/ctx` takes a raw token count on ANY backend (2026-08-17).
 
-    The named ladder stops at 256K, which was fine while every model was
-    local; a hosted model can serve 1,048,576. Named tiers keep working.
+    Ladder sizes win over the decimal parser; the pre-2026-12-19 names still
+    resolve for old wrapper scripts.
     """
 
     def test_a_plain_token_count_is_accepted(self, tmp_path, monkeypatch):
@@ -1346,7 +1362,7 @@ class TestCtxAbsoluteSizes:
         for junk in ("", "  ", "humongous", "-5", "0", "1g", "k", "12kk"):
             assert parse_ctx_size(junk) is None, junk
 
-    def test_a_named_tier_still_wins_over_the_parser(self, tmp_path, monkeypatch):
+    def test_an_old_name_still_resolves(self, tmp_path, monkeypatch):
         c = _ctx_with_ceiling(tmp_path, monkeypatch, num_ctx_max=131072)
         cmd.dispatch("/ctx large", c)
         assert c.session.num_ctx_override == 65536
@@ -1355,8 +1371,27 @@ class TestCtxAbsoluteSizes:
             self, tmp_path, monkeypatch):
         c = _ctx_with_ceiling(tmp_path, monkeypatch, num_ctx_max=8192)
         cmd.dispatch("/ctx 1m", c)
-        assert c.session.num_ctx_override == 1_000_000
+        assert c.session.num_ctx_override == 1_048_576
         assert "clamped to 8192" in c._out.getvalue()
+
+    def test_ladder_sizes_are_binary_and_fit_decimal_ceilings(self):
+        from luxe.chat.session import CTX_TIERS, ctx_step_fits, resolve_ctx
+        for name, n in CTX_TIERS.items():
+            assert resolve_ctx(name) == resolve_ctx(name.lower()) == n
+        assert resolve_ctx("500k") == 500_000 and resolve_ctx("big") is None
+        assert ctx_step_fits(CTX_TIERS["1M"], 1_000_000)
+        assert not ctx_step_fits(CTX_TIERS["256K"], 200_000)
+
+    def test_the_picker_sets_or_keeps(self, tmp_path, monkeypatch):
+        c = _ctx_with_ceiling(tmp_path, monkeypatch, num_ctx_max=131072)
+        seen = []
+        c.pick_ctx = lambda *a: (seen.append(a), "64K")[1]
+        cmd.dispatch("/ctx", c)
+        assert seen == [(32768, 131072)]
+        assert c.session.num_ctx_override == 65536
+        c.pick_ctx = lambda *a: ""
+        cmd.dispatch("/ctx", c)
+        assert c.session.num_ctx_override == 65536
 
     def test_the_unknown_size_message_names_both_forms(self, ctx):
         cmd.dispatch("/ctx humongous", ctx)

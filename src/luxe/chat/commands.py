@@ -53,6 +53,9 @@ class CommandContext:
     # subprocess fights the alternate screen for the tty. None = plain
     # `subprocess.call` (the line REPL owns a normal terminal).
     run_external: Callable[[list[str]], int] | None = None
+    # `/ctx` with no size: (active window, ceiling) -> chosen label, "" = keep.
+    # The TUI's slider; None (line REPL) = print the sizes instead.
+    pick_ctx: Callable[[int, int], str] | None = None
 
 
 # (command, args, description) — rendered into an auto-aligned table by _help()
@@ -81,7 +84,7 @@ _HELP_ROWS: list[tuple[str, str, str]] = [
     ("/export", "[path]", "write the conversation to markdown"),
     ("/full", "", "re-show the last answer without the display cap"),
     ("/copy", "", "copy the last answer to the system clipboard"),
-    ("/ctx", "[small|medium|large|xlarge|huge]", "show or set context window size"),
+    ("/ctx", "[32K…1M]", "context window: a ←/→ slider, or set a size directly"),
     ("/steps", "[n|default]", "max agent steps per turn (config default 30)"),
     ("/maxtokens", "[n|default]", "output-token cap per model call (incl. reasoning)"),
     ("/loopguard", "[on|off]", "abort a turn that repeats the same tool calls (default on)"),
@@ -91,6 +94,8 @@ _HELP_ROWS: list[tuple[str, str, str]] = [
     ("/bash", "", "toggle unrestricted shell (default: allowlisted)"),
     ("/web", "", "toggle web tools: web_fetch (+render), web_search/web_answer, and the "
                  "interactive browser web_page (needs Chromium) — default off; `--web` at startup"),
+    ("/mcp", "[off|ask|all]", "MCP tools that change something: refused (default), ask each "
+                              "call, or run everything without asking, bash included"),
     ("/ephemeral", "[on|off]", "write nothing to disk: no transcript/log/notes (purges this session's)"),
     ("/verbose", "[diff|full|off]", "show full tool I/O (diffs, file contents, results)"),
     ("/reasoning", "[low|medium|high|off|default|show|hide]",
@@ -246,6 +251,7 @@ def _build_handlers() -> dict:
         "/write": cmd_toggles._write,
         "/bash": cmd_toggles._bash_mode,
         "/web": cmd_toggles._web_mode,
+        "/mcp": cmd_toggles._mcp,
         "/ephemeral": cmd_toggles._ephemeral,
         "/verbose": cmd_toggles._verbose,
         "/reasoning": cmd_toggles._reasoning,
