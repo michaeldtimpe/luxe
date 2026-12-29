@@ -175,7 +175,7 @@ class _Backend:
         return self._responses.pop(0)
 
 
-def _run_roundtrip(monkeypatch, flag: str | None):
+def _run_roundtrip(monkeypatch, flag: str | None, **role):
     if flag is None:
         monkeypatch.delenv("LUXE_REASONING_ROUNDTRIP", raising=False)
     else:
@@ -193,7 +193,7 @@ def _run_roundtrip(monkeypatch, flag: str | None):
     result = run_agent(
         backend=backend,
         role_cfg=RoleConfig(model_key="t", num_ctx=10_000, max_steps=4,
-                            max_tokens_per_turn=256, temperature=0.0),
+                            max_tokens_per_turn=256, temperature=0.0, **role),
         system_prompt="sys", task_prompt="task",
         tool_defs=[ToolDef(name="read_file", description="read", parameters={
             "type": "object", "properties": {"path": {"type": "string"}},
@@ -212,6 +212,13 @@ def test_reasoning_is_not_sent_back_by_default(monkeypatch):
 def test_reasoning_roundtrip_sends_it_back(monkeypatch):
     msg, _ = _run_roundtrip(monkeypatch, "1")
     assert msg["reasoning_content"] == "I should read a.py"
+
+
+@pytest.mark.parametrize("flag,sent", [(None, True), ("1", True), ("0", False)])
+def test_a_role_can_ask_for_the_roundtrip(monkeypatch, flag, sent):
+    """The chat host manifest turns it on per model; exactly "0" still wins."""
+    msg, _ = _run_roundtrip(monkeypatch, flag, reasoning_roundtrip=True)
+    assert ("reasoning_content" in msg) is sent
 
 
 def test_loop_sums_the_servers_cache_accounting(monkeypatch):

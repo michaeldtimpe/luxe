@@ -485,6 +485,12 @@ strings; the registry pattern keeps variant cells coupled to runtime.
 
 ### Failed-command output (LUXE_FAILED_OUTPUT, opt-in exact "1", 2026-11-19, being A/B'd)
 
+- 2026-12-28: a role can also ask for this and for the reasoning roundtrip
+  (`RoleConfig.failed_output` / `.reasoning_roundtrip`, set per model by the
+  chat host manifest, never by a benchmark config). `RunFlags.for_role` turns
+  them on; the env var set to exactly "0" wins; a role that asks for nothing
+  leaves the flags object as it was.
+
 - `_dispatch_one` sends `executed.error or executed.result`, so a tool that
   returns BOTH (bash on a non-zero exit: `exit code N` + stdout/stderr) has
   shown the model only the error line since v1.0; the failing pytest/npm/

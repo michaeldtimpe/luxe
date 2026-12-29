@@ -320,6 +320,11 @@ class RoleConfig(BaseModel):
     # behaviour). Small values (1.02-1.10) discourage repeated tokens; too
     # aggressive corrupts code-gen by forcing identifier divergence.
     repeat_penalty: float | None = None
+    # Loop switches a MODEL needs, set per model by the host manifest (chat
+    # only). True turns on the matching opt-in, LUXE_REASONING_ROUNDTRIP /
+    # LUXE_FAILED_OUTPUT; the env var set to exactly "0" still turns it off.
+    reasoning_roundtrip: bool = False
+    failed_output: bool = False
 
 
 class SlotConfig(BaseModel):
@@ -383,6 +388,15 @@ class HostManifest(BaseModel):
     # 2/2 at 40 on one fixture, 2026-12-19), and raising the shared role would
     # move every host. Absent entry = the role's limit; `/steps` still wins.
     max_steps: dict[str, int] = Field(default_factory=dict)
+    # Per-MODEL default window (tokens), same keying. `/ctx` still wins and
+    # both are clamped by the ceiling. For a model benched at a larger window
+    # than the shared role's (Glimmer 1.5 at 128K, m5_quality_2026_12).
+    num_ctx: dict[str, int] = Field(default_factory=dict)
+    # Models whose own reasoning is sent back to them between steps, and
+    # models that see a failed command's output (see RoleConfig). Both are
+    # part of how a model was benched, so they follow the model.
+    reasoning_roundtrip: list[str] = Field(default_factory=list)
+    failed_output: list[str] = Field(default_factory=list)
     # Optional main for `luxe code` sessions only (2026-10-17, m5max_moe_r2:
     # on m1 the 4-bit MoE main is 23/30 hand-verified on code fixtures, the
     # 4-bit dense fallback 30/30). Empty = code sessions use `main` like chat.

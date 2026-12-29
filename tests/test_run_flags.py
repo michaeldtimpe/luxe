@@ -60,6 +60,20 @@ def test_from_env_defaults_to_the_process_environment(monkeypatch):
     assert RunFlags.from_env().early_bail is True
 
 
+def test_for_role_adds_only_what_the_role_asks_for():
+    from luxe.config import RoleConfig
+
+    base = RunFlags.from_env({})
+    assert base.for_role(RoleConfig(model_key="m"), {}) is base   # bench path
+    role = RoleConfig(model_key="m", reasoning_roundtrip=True, failed_output=True)
+    on = base.for_role(role, {})
+    assert on.reasoning_roundtrip and on.failed_output
+    assert not base.reasoning_roundtrip
+    off = base.for_role(role, {"LUXE_REASONING_ROUNDTRIP": "0",
+                               "LUXE_FAILED_OUTPUT": "0"})
+    assert off == base
+
+
 def test_the_record_is_frozen():
     with pytest.raises(Exception):
         RunFlags.from_env({}).early_bail = True          # type: ignore[misc]

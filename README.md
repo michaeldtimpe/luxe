@@ -175,8 +175,8 @@ tool surface stays byte-identical.
 > line-based REPL is the automatic **fallback** for non-TTY environments or when
 > Textual isn't installed; the commands and behavior below apply to both.
 
-`luxe chat` is the same champion (`Qwen3.6-35B-A3B-6bit`) wrapped in the
-agentic loop. How much luxe *harness* sits on top of the model is a spectrum
+`luxe chat` wraps this host's main model (`hosts:` in `configs/chat.yaml`; with
+no entry, the champion `Qwen3.6-35B-A3B-6bit`) in the agentic loop. How much luxe *harness* sits on top of the model is a spectrum
 controlled by the `LUXE_*` substrate flags (`src/luxe/agents/loop.py`) and the
 role's prompt overlay. Three shortcuts pin the useful points (the wrappers live
 in `~/dotfiles/bin`, synced across hosts; they assume luxe at `~/Downloads/luxe`,

@@ -116,21 +116,47 @@ turn_carry_max_fraction: 0.5
 # read this block. neo (8 GB) is deliberately absent — it doesn't hunt.
 hosts:
   m5:                                  # M5 Max, 128 GB
-    main: "Qwen3.6-35B-A3B-6bit"
-    # ThinkingCap (2026-10-23, thinkingcap_27b_2026_10): bottlecapai's
-    # thinking-trim fine-tune of the same dense 27B, template byte-identical.
-    # maintain_suite 10x3: 30/30 hand-verified REAL vs the 27B-6bit's 30/30,
-    # -21% output tokens, -24% wall. No vision weights, so oMLX serves it on
-    # the llm engine (cache reuse) rather than the slow vlm path.
-    fallback: "ThinkingCap-Qwen3.6-27B-mlx-6Bit"
+    # Glimmer 1.5 (2026-12-28, m5_quality_2026_12): SWE-bench 75 x 3 it solved
+    # 167 of 225 against NemoChonk's 151, and 5 of 6 real-repo changes were
+    # mergeable as they came (the champion: 0 of 6). A review pass or a second
+    # model picking between two patches added too little to pay for itself.
+    # NOT the benchmark champion: single_64gb.yaml still pins Qwen.
+    main: "Muse-Glimmer-1.5-30B-6bit"
+    # The champion stays as the fallback: fast, light and well known, which is
+    # what a session needs when the main will not load.
+    fallback: "Qwen3.6-35B-A3B-6bit"
     keep:
-      # The previous fallback, kept on disk for a one-line revert.
+      # Second model, by hand via /model: better than Glimmer on wide changes
+      # that touch many tools at once (the mcproute job), weaker elsewhere.
+      - "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222"
+      # The fallback until 2026-12-28 (thinkingcap_27b_2026_10), and the one
+      # before it.
+      - "ThinkingCap-Qwen3.6-27B-mlx-6Bit"
       - "Qwen3.6-27B-6bit"
       # Capacity experiment (2026-08-03): bake-off-validated big MoE for
       # turns where depth beats speed. Opt-in per session via /model —
       # never a main/fallback, never routed to by default.
       - "GLM-4.5-Air-4bit"
+    # Glimmer and NemoChonk run the way they were benched: a 128K window, up
+    # to 150 steps, their own reasoning sent back between steps, and the output
+    # of failed commands shown. Reasoning effort, sampling and Glimmer's
+    # drafter are oMLX model settings on m5, not luxe's.
+    num_ctx:
+      "Muse-Glimmer-1.5-30B-6bit": 131072
+      "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222": 131072
+    max_steps:
+      "Muse-Glimmer-1.5-30B-6bit": 150
+      "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222": 150
+    reasoning_roundtrip:
+      - "Muse-Glimmer-1.5-30B-6bit"
+      - "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222"
+    failed_output:
+      - "Muse-Glimmer-1.5-30B-6bit"
+      - "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222"
     ctx_max:
+      # Glimmer and NemoChonk: the largest window tested, not a hard limit.
+      "Muse-Glimmer-1.5-30B-6bit": 131072
+      "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222": 131072
       # Native window cap (GLM-4.5-Air is a 128K model; the monolith role's
       # 262144 /ctx ceiling would overshoot it). Not a RAM cap — 4bit weights
       # are ~60 GB, leaving ample KV headroom on 128 GB.
@@ -197,9 +223,11 @@ trusted_publishers:
 # a conversation-only model. Empty list = show everything the server reports.
 # Benchmark/maintain ignore this key.
 visible_models:
-  - Qwen3.6-35B-A3B-6bit              # bench champion · m5 main
-  - ThinkingCap-Qwen3.6-27B-mlx-6Bit  # m5 fallback (2026-10-23)
-  - Qwen3.6-27B-6bit                  # m5 keep: previous fallback
+  - Muse-Glimmer-1.5-30B-6bit         # m5 main (2026-12-28)
+  - Qwen3.6-35B-A3B-6bit              # bench champion · m5 fallback
+  - NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222  # m5 keep: second model, by hand
+  - ThinkingCap-Qwen3.6-27B-mlx-6Bit  # m5 keep: fallback until 2026-12-28
+  - Qwen3.6-27B-6bit                  # m5 keep: older fallback
   - Qwen3.6-35B-A3B-4bit              # m1 main (MoE — fast on vlm engine)
   - Qwen3.6-27B-4bit                  # m1 fallback + `luxe code` main (dense — slow prefill)
   # Capacity model (2026-08-03): 106B-A12B MoE, 10/10 on the m5max_moe
