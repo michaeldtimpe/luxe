@@ -335,6 +335,29 @@ def test_strip_scratch_removes_new_top_level_dirs_but_not_new_packages(repo):
     assert "test_repro" not in diff and "pylint_test" not in diff
 
 
+def test_strip_scratch_removes_a_scratch_project_that_holds_a_package(repo):
+    """A reproducer project with a package inside: the strip deleted the .py
+    files by name and left its index.rst in the patch (seen on sphinx-10614,
+    2026-12-28), because the package's own scratch `__init__.py` made the
+    folder look like a real one. The package must sort after index.rst: files
+    go in sorted order, and once the `__init__.py` is gone the bug hides."""
+    from benchmarks.swebench.adapter import extract_diff, strip_scratch
+    r, base = repo
+    (r / "pkg" / "mod.py").write_text("x = 2\n")
+    for p in ("repro_proj/conf.py", "repro_proj/index.rst",
+              "repro_proj/mypkg/__init__.py", "repro_proj/mypkg/core.py",
+              "newpkg/__init__.py", "newpkg/data.txt"):
+        (r / p).parent.mkdir(parents=True, exist_ok=True)
+        (r / p).write_text("x\n")
+    removed = strip_scratch(r, base)
+    assert removed == ["repro_proj/conf.py", "repro_proj/index.rst",
+                       "repro_proj/mypkg/__init__.py", "repro_proj/mypkg/core.py"]
+    assert not (r / "repro_proj").exists()
+    diff = extract_diff(r, base)
+    assert "repro_proj" not in diff
+    assert "pkg/mod.py" in diff and "newpkg/data.txt" in diff
+
+
 def _idle_run(repo_root, write_path, image_exec, monkeypatch):
     import luxe.agents.loop as loop_mod
     from luxe.agents.loop import run_agent

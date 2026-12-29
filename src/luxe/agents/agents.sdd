@@ -474,7 +474,7 @@ strings; the registry pattern keeps variant cells coupled to runtime.
   The two are equal unless SWE-bench image exec is on (`shell.image_exec_base()`
   non-None), where a write whose repo-relative path is scratch per
   `luxe.scratch.is_scratch_at` (name globs, a new root-level `*.py`, or a file
-  under a top-level dir absent at base_commit with no `__init__.py`) does not
+  under a top-level dir absent at base_commit with no non-scratch `__init__.py`) does not
   count and emits `scratch_write` (step, path). It still resets the idle streak.
 - Why: under image exec the model often writes a reproducer first; the exit
   then ended the run before any source edit (empty patches: all 6 in the

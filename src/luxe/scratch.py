@@ -13,7 +13,10 @@ Rules, for a path the run ADDED (never a tracked file the model edited):
    the repo root (`is_scratch`);
 2. it lives under a top-level directory that does not exist at base_commit and
    holds no `__init__.py` (`test_repro/`, `tmp/pylint_test/`, `.a/`; the
-   image_exec follow-up found 5 such predictions, all pylint-6528).
+   image_exec follow-up found 5 such predictions, all pylint-6528). An
+   `__init__.py` that rule 1 already calls scratch does not count, so a
+   reproducer project with a package inside (`repro_proj/ext/__init__.py`)
+   goes as a whole.
 """
 from __future__ import annotations
 
@@ -46,7 +49,7 @@ def _top_dir_in_base(repo: Path, base_commit: str, top: str) -> bool:
 
 
 def in_new_top_dir(path: str, repo: Path | str, base_commit: str) -> bool:
-    """Rule 2: under a top-level dir absent at base_commit, with no package."""
+    """Rule 2: under a top-level dir absent at base_commit, with no (non-scratch) package."""
     if "/" not in path:
         return False
     repo = Path(repo)
@@ -55,9 +58,11 @@ def in_new_top_dir(path: str, repo: Path | str, base_commit: str) -> bool:
         return False
     d = repo / top
     if d.is_dir():
-        for _, _, files in os.walk(d):
+        for here, _, files in os.walk(d):
             if "__init__.py" in files:
-                return False
+                init = (Path(here) / "__init__.py").relative_to(repo).as_posix()
+                if not is_scratch(init):
+                    return False
     return True
 
 
