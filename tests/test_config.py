@@ -166,14 +166,15 @@ def test_chat_yaml_default_follows_host_manifest(monkeypatch):
 
 def test_chat_yaml_manifests_declare_fallbacks():
     """Every fleet host's manifest has a non-empty fallback distinct from its
-    main (the auto-degrade contract needs both), and m1 keeps the benchmark
-    champion on disk (the bench exception)."""
+    main (the auto-degrade contract needs both), and the benchmark champion is
+    protected on m5, where the benches run (it left m1 2026-12-29)."""
     chat_cfg = Path(__file__).parent.parent / "configs" / "chat.yaml"
     cfg = load_config(chat_cfg)
     assert set(cfg.hosts) == {"m1", "m5"}   # m4 retired 2026-10
     for name, m in cfg.hosts.items():
         assert m.main and m.fallback and m.fallback != m.main, name
-    assert "Qwen3.6-35B-A3B-6bit" in cfg.hosts["m1"].keep
+    assert "Qwen3.6-35B-A3B-6bit" in cfg.hosts["m5"].all_models()
+    assert "Qwen3.6-35B-A3B-6bit" not in cfg.hosts["m1"].all_models()
     # m5's fallback is the champion, and its main runs as it was benched.
     m5, glimmer = cfg.hosts["m5"], "Muse-Glimmer-1.5-30B-6bit"
     champ_id = "Qwen3.6-35B-A3B-6bit"
@@ -185,10 +186,9 @@ def test_chat_yaml_manifests_declare_fallbacks():
         assert champ_id not in per_model
         assert set(per_model) <= set(m5.all_models())   # no typo'd model id
     # Per-model /ctx clamps (2026-07-30 KV audit): dense-27B is capped at the
-    # 32K default on the small hosts (64 KB/token KV + ~65 tok/s prefill);
-    # the m1 bench champion clamps at 128K (28.4 GiB weights leave ~7.6 GiB).
+    # 32K default on the small hosts (64 KB/token KV + ~65 tok/s prefill).
     assert cfg.hosts["m1"].ctx_max["Qwen3.6-27B-4bit"] == 32768
-    assert cfg.hosts["m1"].ctx_max["Qwen3.6-35B-A3B-6bit"] == 131072
+    assert set(cfg.hosts["m1"].ctx_max) <= set(cfg.hosts["m1"].all_models())
     assert "Qwen3.6-35B-A3B-4bit" not in cfg.hosts["m1"].ctx_max  # MoE uncapped
 
 
@@ -204,7 +204,7 @@ def test_luxe_code_posture_puts_dense_first_on_m1(monkeypatch):
     cfg.apply_code_posture()
     m1 = cfg.hosts["m1"]
     assert (m1.main, m1.fallback) == ("Qwen3.6-27B-4bit", "Qwen3.6-35B-A3B-4bit")
-    assert "Qwen3.6-35B-A3B-6bit" in m1.keep
+    assert m1.keep == ["Muse-Glimmer-1.5-30B-4bit"]
     assert cfg.hosts["m5"] == m5_before
     monkeypatch.setattr(config_mod, "short_hostname", lambda: "m1")
     for slot in ("chat", "plan", "code"):

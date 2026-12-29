@@ -56,8 +56,9 @@ benchmark/maintain path (luxe.sdd):
 (b) **per-host manifests** (`hosts:` in chat.yaml, 2026-07-30 fallback-kit
 pivot): each fleet host declares an interactive main + fallback pair sized to
 its RAM — m5 (128 GB) = **Muse-Glimmer-1.5-30B-6bit + the champion as fallback**
-(2026-12-28, m5_quality_2026_12; ThinkingCap and the plain
-27B-6bit are in m5's `keep:`; NemoChonk was benched beside it and dropped;
+(2026-12-28, m5_quality_2026_12; NemoChonk was benched beside it and dropped;
+since 2026-12-29 hosts keep only in-use models, so ThinkingCap and the 27B-6bit
+are gone from m5;
 Glimmer needs its per-model `num_ctx`,
 `max_steps`, `reasoning_roundtrip` and `failed_output` entries); m1 (64 GB) =
 35B-A3B-4bit main + 27B-4bit fallback, **but `luxe code` on m1 starts on the
@@ -66,8 +67,8 @@ m5max_moe_r2: 30/30 vs 23/30 hand-verified, ~3.5× the wall; m4 retired 2026-10)
 is multimodal so oMLX runs it on the slow vlm engine — dense-27B prefills at
 ~65 tok/s with no cache reuse; the MoE holds ~10s turns). **The interactive
 default on m1 is deliberately NOT the champion** — do not "restore" it. The champion pin is a benchmark pin:
-`single_64gb.yaml` still selects it and m1 keeps its weights via the
-manifest's `keep:` list. A host with no `hosts:` entry behaves exactly as
+`single_64gb.yaml` still selects it, and its weights are on m5 only
+(removed from m1 2026-12-29: benches run on m5). A host with no `hosts:` entry behaves exactly as
 before (champion everywhere). (c) **The m5-only capacity model**
 (2026-08-03/04): `GLM-4.5-Air-4bit` (106B-A12B, bake-off-passing) lives in
 m5's `keep:` + `visible_models` for capacity-over-speed sessions — opt-in
