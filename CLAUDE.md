@@ -281,7 +281,7 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   `/doctor` preflights and prints a fix per warning.
 - **MCP attaches at STARTUP only via `--mcp` (chat-only; `--mcp-config`,
   default configs/mcp.yaml).** No mid-session attach. Namespaced
-  `mcp__<server>__<tool>`; `gate_tools` follows `/write`; `--mcp-read-only`
+  `mcp__<server>__<tool>`; `gate_tools` needs `/write` + `/mcp ask|all`; `--mcp-read-only`
   drops them. **Servers ISOLATED per connection (2026-07-31): one task +
   `AsyncExitStack` each — don't reintroduce a shared stack; catch
   `BaseException` at any anyio connect boundary** (lessons.md 2026-07-31,
@@ -305,7 +305,7 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
 - **Read-only default ≠ missing capability.** Full mutation surface
   (`write_file`/`edit_file`/`bash`) exists; `make_read_only_role` strips it
   until `/write`. The agent honestly reports the gate.
-- **`/ctx <small|medium|large|xlarge>`** clamped to the role's `num_ctx_max`
+- **`/ctx [32K…1M]` (slider in the TUI)** clamped to the role's `num_ctx_max`
   (`0` = no expansion); NOT dynamic. Benchmark/maintain ignore it.
 - **`/bash` toggles unrestricted shell (chat-only; default OFF = hardened
   allowlist).** ON + write → `make_bash_fn(unrestricted=True)`. The default

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 from luxe.agents.prompts import (
     GIT_WORKFLOW_HINT,
+    MCP_ALL_HINT,
     NO_PROJECT_CHAT_HINT,
     NO_TOOLS_MODEL_HINT,
     PLANEPROXY_HINT,
@@ -28,20 +29,44 @@ from luxe.agents.prompts import (
 from luxe.chat.summarize import SUMMARIZER_VERSION, fold_history
 from luxe.memory import project as project_mem
 
-# Context-window size tiers for the `/ctx` flag (chat-only). The actual window
-# applied each turn is clamped to the role's `num_ctx_max` (config.py) so a tier
-# request can never exceed what the box/model can hold. medium = the shipped
-# default (configs/chat.yaml num_ctx). xlarge = the BFCL-proven 128K window.
-# huge (256K, C4) is the new ceiling — reachable where the config raises
-# num_ctx_max to ≥262144; load-test before relying on it (RAM/KV + gen latency
-# scale with the window, and iter-4 128K runs sat at only 5–20% pressure).
+# Context-window sizes for `/ctx` and its slider (chat-only). The window applied
+# each turn is clamped to the model's ceiling (`SlotManager.ctx_ceiling`): 256K
+# or less for local weights, the catalog's own figure (up to 1M) for a hosted
+# model. 32K = the shipped default (configs/chat.yaml num_ctx); 128K is
+# BFCL-proven.
 CTX_TIERS: dict[str, int] = {
-    "small": 8192,
-    "medium": 32768,
-    "large": 65536,
-    "xlarge": 131072,
-    "huge": 262144,
+    "32K": 32768,
+    "64K": 65536,
+    "128K": 131072,
+    "256K": 262144,
+    "384K": 393216,
+    "512K": 524288,
+    "768K": 786432,
+    "1M": 1048576,
 }
+
+#: The names used before 2026-12-19. Not offered anywhere; still resolved
+#: because fleet wrapper scripts pass them to `--ctx`.
+_OLD_CTX_NAMES = {"small": 8192, "medium": 32768, "large": 65536,
+                  "xlarge": 131072, "huge": 262144}
+
+
+def resolve_ctx(text: str) -> int | None:
+    """A `/ctx` or `--ctx` argument as tokens: a ladder size (`256K`), an
+    absolute size (`500k`, `300000`), or None."""
+    t = (text or "").strip().lower()
+    for name, n in CTX_TIERS.items():
+        if t == name.lower():
+            return n
+    return _OLD_CTX_NAMES.get(t) or parse_ctx_size(t)
+
+
+def ctx_step_fits(n: int, ceiling: int) -> bool:
+    """Whether a ladder size is selectable under `ceiling`. Catalogs quote
+    decimal sizes (a "1M" model is often 1,000,000), so a step within 10% of
+    the ceiling counts; the per-turn clamp gives it the real figure."""
+    return n * 0.9 <= ceiling
+
 
 # Suggest bumping the window up once a turn's peak context pressure crosses this.
 CTX_SUGGEST_PRESSURE = 0.85
@@ -62,11 +87,10 @@ _CTX_SIZE_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([km]?)$")
 def parse_ctx_size(text: str) -> int | None:
     """A `/ctx` argument as a token count, or None when it isn't one.
 
-    Named tiers are resolved by the caller against `CTX_TIERS`; this covers
-    the absolute form, which exists because the tier ladder tops out at 256K
-    and a hosted model can offer 1M. `k`/`m` are the decimal multipliers the
+    Ladder sizes are resolved first (`resolve_ctx`); this covers the absolute
+    form for anything between them. `k`/`m` are the decimal multipliers the
     provider catalogs quote in, NOT the binary ones `_ctx_size()` renders with
-    — `/ctx 1m` asks for 1,000,000 and the ceiling clamp then reports what it
+    — `/ctx 500k` asks for 500,000 and the ceiling clamp then reports what it
     actually got. Zero and negatives are not sizes.
     """
     m = _CTX_SIZE_RE.match((text or "").strip().lower())
@@ -89,13 +113,13 @@ def parse_ctx_size(text: str) -> int | None:
 #: `acceptance/chat_bigread_2026_08_24/PLAN.md` 1.4 — harmless on a 128 GB box,
 #: wrong reasoning to leave unstated).
 #:
-#: `huge` (256K) is the model's NATIVE limit, not this machine's:
+#: 256K is the model's NATIVE limit, not this machine's:
 #: the Qwen3.6 KV cache runs ~80 KiB/token (40 layers x 2 KV heads x 256
 #: head_dim x 2 for K+V x 2 bytes, and turboquant KV is off), so 256K is ~20
 #: GiB of cache on top of 21-28 GB of weights. That clears a 128 GB box and
 #: collides with the 36 GB wired cap on a 64 GB one. `num_ctx_max` is set from
 #: what the MODEL supports; this is what the HOST supports. Measured 2026-08-11.
-CTX_TIER_MIN_RAM_GB: dict[str, int] = {"huge": 96}
+CTX_TIER_MIN_RAM_GB: dict[str, int] = {"256K": 96}
 
 
 def host_ram_gb() -> float | None:
@@ -314,6 +338,13 @@ FRONTIER_STEPS = 500
 FRONTIER_MAX_TOKENS = 16384
 
 
+def apply_frontier(session) -> None:
+    """The `/frontier on` / `--frontier` preset."""
+    session.max_steps_override = FRONTIER_STEPS
+    session.max_tokens_override = FRONTIER_MAX_TOKENS
+    session.loop_guard = False
+
+
 def frontier_active(session) -> bool:
     """True when the session's limits are exactly the `/frontier` preset."""
     return (getattr(session, "max_steps_override", None) == FRONTIER_STEPS
@@ -363,6 +394,9 @@ class ChatSession:
     # egress from a tool is opt-in per session, independent of write mode
     # (reading a web page mutates nothing locally).
     web_enabled: bool = False
+    # set by /mcp (approval.MCP_MODES): off = mutating MCP tools refused, ask =
+    # each call asks, all = every approval prompt is answered yes, bash too.
+    mcp_mode: str = "off"
     pinned_slot: str | None = None  # set by /use; consumed on the next turn
     num_ctx_override: int | None = None  # set by /ctx; clamped per-turn to num_ctx_max
     # Per-session agent-loop limits (chat-only; never persisted, like /ctx).
@@ -499,6 +533,8 @@ class ChatSession:
             # actually run git; carry the user's workflow discipline (one
             # command per call, rebase not merge, no unrequested pushes).
             mode_hints.append(GIT_WORKFLOW_HINT)
+        if self.write_enabled and self.mcp_mode == "all":
+            mode_hints.append(MCP_ALL_HINT)
         if self.planeproxy_present:
             # This machine runs the user's SSH-tunnel tool: point the model
             # at planeproxy_diag (and its no-CA/no-bypass doctrine) up front.
@@ -572,7 +608,7 @@ class ChatSession:
         frame = [
             self.repo_path, self.project_kind, self.tools_withheld,
             self.write_enabled, self.unrestricted_bash, self.web_enabled,
-            self.planeproxy_present, self.terse, list(self.system_constraints),
+            self.mcp_mode, self.planeproxy_present, self.terse, list(self.system_constraints),
             memory_block, self.goal_active,
             self.plan_text if self.goal_active else "",
             [str(x) for x in extra],

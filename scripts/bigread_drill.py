@@ -76,8 +76,8 @@ VERIFY_SESSION = "168f1825a1fd"
 VERIFY_TURN_RUN = "168f1825a1fd-2"
 VERIFY_SESSION_CASE2 = "eb0b2923a3eb"
 
-WINDOWS = (32768, 131072)  # medium, xlarge — CTX_TIERS in chat/session.py
-_CTX_TIER_FOR_WINDOW = {32768: "medium", 131072: "xlarge"}
+WINDOWS = (32768, 131072)  # CTX_TIERS in chat/session.py
+_CTX_TIER_FOR_WINDOW = {32768: "32K", 131072: "128K"}
 ARMS = ("off", "on")  # LUXE_TOOL_BUDGET_CTX unset vs "1"
 
 _DRIVE_MESSAGE = (

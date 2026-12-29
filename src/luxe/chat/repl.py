@@ -286,7 +286,7 @@ class LineSink:
         if not (self.console.is_terminal and sys.stdin.isatty()):
             self.console.print(
                 f"[yellow]· {_escape(request.tool)} refused: no terminal to ask "
-                "on (`--approve off` runs without asking)[/]")
+                "on (`/mcp all` runs without asking)[/]")
             return ""
         live, self._live = self._live, None
         if live is not None:

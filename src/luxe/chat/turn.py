@@ -350,14 +350,15 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
 
     # MCP tools (cli `--mcp`, chat-only): inspection tools ride every turn;
     # tools matching the server's `gate_tools` (mutating remote operations)
-    # follow the same /write gate as the native mutation surface. Withheld
+    # need /write, like the native mutation surface, and `/mcp ask|all`. Withheld
     # entirely for a model whose template can't call tools.
     mcp_surface = mcptools.active()
     if mcp_surface is not None and caps.usable:
         extra_tool_defs.extend(mcp_surface.always_defs)
-        if write_on:
+        mcp_on = session.mcp_mode != "off"
+        if write_on and mcp_on:
             extra_tool_defs.extend(mcp_surface.gated_defs)
-        extra_tool_fns.update(mcp_surface.fns_for(write_on))
+        extra_tool_fns.update(mcp_surface.fns_for(write_on, mcp_on))
 
     # `--ref` folders: read-only, so they ride every turn.
     if caps.usable:
@@ -371,7 +372,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         extra_tool_fns = approver.wrap(
             extra_tool_fns,
             gated_defs=mcp_surface.gated_defs if mcp_surface is not None else [],
-            unrestricted_bash=session.unrestricted_bash)
+            unrestricted_bash=session.unrestricted_bash,
+            mcp_mode=session.mcp_mode)
     # Outermost: a guarded call is refused without asking anybody.
     extra_tool_fns = guard.wrap(extra_tool_fns)
 

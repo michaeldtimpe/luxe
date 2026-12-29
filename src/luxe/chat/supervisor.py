@@ -178,7 +178,7 @@ def run_goal_loop(ctl: ChatController, sink: TurnSink, *,
     if eff_ctx and eff_ctx <= _GOAL_LOW_CTX:
         sink.print(
             f"[yellow]· note: {eff_ctx // 1024}K context is below the practical "
-            f"minimum for build tasks — `/ctx large` reduces stuck/incomplete rounds.[/]")
+            f"minimum for build tasks — `/ctx 64K` reduces stuck/incomplete rounds.[/]")
 
     while session.goal_active:
         if session.goal_round >= session.goal_max_rounds:

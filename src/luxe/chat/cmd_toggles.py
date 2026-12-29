@@ -1,6 +1,6 @@
 """Session switches: `/theme` `/use` `/ctx` and the on/off toggles.
 
-`/write` `/bash` `/web` `/verbose` `/reasoning` `/debug` `/terse` `/compact`.
+`/write` `/bash` `/web` `/mcp` `/verbose` `/reasoning` `/debug` `/terse` `/compact`.
 Split out of `commands.py` 2026-08-04 (behavior unchanged); the five handlers
 that were the same eight lines with different words now come from `_toggle`,
 which reproduces their output byte for byte.
@@ -19,8 +19,11 @@ from luxe.chat.session import (
     CTX_TIERS,
     FRONTIER_MAX_TOKENS,
     FRONTIER_STEPS,
+    apply_frontier,
+    ctx_step_fits,
     ctx_tier_ram_warning,
     parse_ctx_size,
+    resolve_ctx,
     tier_label,
 )
 
@@ -163,7 +166,7 @@ def _ctx(args, ctx: CommandContext) -> CommandResult:
     def _tiers_line() -> str:
         bits = []
         for name, n in CTX_TIERS.items():
-            if n > ceiling:
+            if not ctx_step_fits(n, ceiling):
                 mark = "[dim](>max)[/]"
             elif local_ram and ctx_tier_ram_warning(name):
                 # Inside the model's ceiling, past this HOST's RAM.
@@ -173,13 +176,19 @@ def _ctx(args, ctx: CommandContext) -> CommandResult:
             bits.append(f"{name} [dim]{n}[/]{mark}")
         return "  ".join(bits)
 
+    if not args and ctx.pick_ctx is not None:
+        picked = ctx.pick_ctx(min(active, ceiling), ceiling)
+        if not picked:
+            ctx.console.print("[dim]· context unchanged[/]")
+            return CommandResult(handled=True)
+        args = [picked]
     if not args:
         eff = min(active, ceiling)
         clamp = f" [dim](clamped from {active})[/]" if eff != active else ""
         ctx.console.print(
             f"context window: [cyan]{tier_label(eff)}[/] [dim]num_ctx {eff}[/]{clamp}"
             f"  [dim]· max {ceiling}[/]")
-        ctx.console.print(f"[dim]tiers:[/] {_tiers_line()}")
+        ctx.console.print(f"[dim]sizes:[/] {_tiers_line()}")
         if billable:
             # The cost framing replaces the RAM framing: nothing here is spent
             # on this machine's memory, and what the window really buys is how
@@ -187,36 +196,28 @@ def _ctx(args, ctx: CommandContext) -> CommandResult:
             ctx.console.print(
                 "[dim]Bigger windows carry more billable prompt tokens (the "
                 "window sets how much history each step re-sends). Set with "
-                "/ctx <tier> or an absolute size: /ctx 500k, /ctx 1m.[/]")
+                "/ctx <size>, e.g. /ctx 512K, /ctx 1M.[/]")
         else:
             ctx.console.print("[dim]Bigger windows hold more code but cost "
-                              "KV-cache RAM and tokens. Set with /ctx <tier> "
-                              "or an absolute size: /ctx 65536, /ctx 128k.[/]")
+                              "KV-cache RAM and tokens. Set with "
+                              "/ctx <size>, e.g. /ctx 128K.[/]")
         return CommandResult(handled=True)
 
-    tier = args[0].lower()
-    # A named tier, else an absolute size (`500k`, `1m`, `32768`) — the ladder
-    # tops out at 256K and a hosted model can serve 1M.
-    if tier in CTX_TIERS:
-        requested = CTX_TIERS[tier]
-        label = tier
-    else:
-        requested = parse_ctx_size(tier)
-        if requested is None:
-            ctx.console.print(
-                f"[yellow]Unknown size {tier!r}; expected "
-                f"{'|'.join(CTX_TIERS)}, or a token count like 65536, 500k, "
-                "1m.[/]")
-            return CommandResult(handled=True)
-        label = tier_label(requested)
+    requested = resolve_ctx(args[0])
+    if requested is None:
+        ctx.console.print(
+            f"[yellow]Unknown size {args[0]!r}; expected "
+            f"{'|'.join(CTX_TIERS)}, or a token count like 65536, 500k.[/]")
+        return CommandResult(handled=True)
+    label = tier_label(requested)
 
     ctx.session.num_ctx_override = requested
     eff = min(requested, ceiling)
     # Host-RAM warning, separate from the ceiling clamp above it: that ceiling
-    # comes from what the MODEL supports, and on this box `huge` is inside it
+    # comes from what the MODEL supports, and on this box 256K is inside it
     # while being past what the hardware can actually hold. Skipped entirely
     # when the weights aren't on this machine's RAM.
-    ram_warning = ctx_tier_ram_warning(tier) if local_ram else None
+    ram_warning = ctx_tier_ram_warning(label) if local_ram else None
     if ram_warning and eff == requested:
         ctx.console.print(f"[yellow]⚠[/] {ram_warning}")
     if eff != requested:
@@ -326,9 +327,7 @@ def _frontier(args, ctx: CommandContext) -> CommandResult:
     arg = args[0].lower() if args else "on"
     s = ctx.session
     if arg == "on":
-        s.max_steps_override = FRONTIER_STEPS
-        s.max_tokens_override = FRONTIER_MAX_TOKENS
-        s.loop_guard = False
+        apply_frontier(s)
         ctx.console.print(
             f"frontier: [yellow]ON[/] [dim](steps {FRONTIER_STEPS} · maxtokens "
             f"{FRONTIER_MAX_TOKENS} · loopguard off; applies next turn — "
@@ -650,6 +649,38 @@ def _resume_session_records(ctx: CommandContext) -> None:
     if getattr(ctx, "session_log", None) is not None:
         debuglog.reinstall(ctx.session_log,
                            session_store.session_dir(s.session_id))
+
+
+_MCP_HINTS = {
+    "off": ("green", "MCP tools that change something are refused; "
+                     "inspection tools still work"),
+    "ask": ("yellow", "each MCP call that changes something asks first"),
+    "all": ("red", "NOTHING asks: MCP calls and bash run as if you typed y; "
+                   "--guard rules still refuse"),
+}
+
+
+def _mcp(args, ctx: CommandContext) -> CommandResult:
+    """`/mcp [off|ask|all]` — show or set `session.mcp_mode` (approval.py)."""
+    from luxe.chat import mcptools
+    from luxe.chat.commands import _usage
+
+    s = ctx.session
+    if args:
+        mode = args[0].lower()
+        if len(args) > 1 or mode not in _MCP_HINTS:
+            return _usage(ctx, "/mcp")
+        s.mcp_mode = mode
+    style, hint = _MCP_HINTS[s.mcp_mode]
+    ctx.console.print(f"mcp: [{style}]{s.mcp_mode.upper()}[/] [dim]({hint})[/]")
+    if s.mcp_mode != "off":
+        if not s.write_enabled:
+            ctx.console.print("[dim]· still read-only: /write to enable these "
+                              "tools and bash[/]")
+        if mcptools.active() is None:
+            ctx.console.print("[dim]· no MCP server attached (startup only: "
+                              "--mcp <name>)[/]")
+    return CommandResult(handled=True)
 
 
 def _web_mode(args, ctx: CommandContext) -> CommandResult:

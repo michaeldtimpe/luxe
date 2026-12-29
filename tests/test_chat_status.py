@@ -381,7 +381,7 @@ class TestCtxSuggestionGate:
         that is genuinely too small."""
         r = _Result(peak_context_pressure=0.9,
                     tool_calls=[_Call(bytes_out=4000) for _ in range(20)])
-        assert ctx_suggestion(r, K32, K128) == ("large", 65536)
+        assert ctx_suggestion(r, K32, K128) == ("64K", 65536)
 
     def test_below_the_threshold_is_silent(self):
         assert CTX_SUGGEST_PRESSURE == 0.85          # unchanged by this work
@@ -414,14 +414,14 @@ class TestCtxSuggestionGate:
                     abort_reason="Backend error: oMLX returned 400: Prompt too "
                                  "long: 45264 tokens exceeds max context "
                                  "window of 32768")
-        assert ctx_suggestion(r, K32, K128) == ("large", 65536)
+        assert ctx_suggestion(r, K32, K128) == ("64K", 65536)
 
     def test_no_tier_left_is_silent(self):
         r = _Result(peak_context_pressure=0.95)
         assert ctx_suggestion(r, K128, K128) is None
 
     def test_a_tier_this_host_cannot_hold_is_not_recommended(self, monkeypatch):
-        """`/ctx huge` typed by hand warns and proceeds — an explicit request is
+        """`/ctx 256K` typed by hand warns and proceeds — an explicit request is
         an instruction. An unprompted suggestion luxe already knows will run the
         box out of memory mid-session is just bad advice."""
         import luxe.chat.session as sess
@@ -429,9 +429,9 @@ class TestCtxSuggestionGate:
         monkeypatch.setattr(sess, "host_ram_gb", lambda: 64.0)
         r = _Result(peak_context_pressure=0.95)
         assert ctx_suggestion(r, K128, 262144) is None
-        # …and the same host reaches `huge` for weights it is not holding.
+        # …and the same host reaches 256K for weights it is not holding.
         assert ctx_suggestion(r, K128, 262144,
-                              local_weights=False) == ("huge", 262144)
+                              local_weights=False) == ("256K", 262144)
 
 
 # --- fields() characterization ------------------------------------------------
@@ -782,6 +782,17 @@ class TestFieldsCharacterization:
         labels = [d[2][0][0] for d in _dump(segs)]
         assert labels[2:] == ["write ", "bash ", "web ", "eph ", "limits ",
                               "backend ", "mode ", "chat", "m"]
+
+    def test_mcp_chip(self, pinned, monkeypatch):
+        from luxe.chat import mcptools
+
+        def chip(mode):
+            return _seg(fields(ChatSession(mcp_mode=mode), _Slots(), "",
+                               StatusState()), "mcp ")
+        assert chip("off") is None and chip("ask") is None   # no server
+        assert chip("all")[0] == 1                # silences bash too: shown
+        monkeypatch.setattr(mcptools, "_active", mcptools.MCPSurface())
+        assert chip("off")[2][1][0] == "off" and chip("ask")[2][1][0] == "ask"
 
     # --- model --------------------------------------------------------------
 

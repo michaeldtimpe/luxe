@@ -147,25 +147,25 @@ def test_precedence_order_memory_then_history_then_current(repo: Path):
 
 
 def test_ctx_tier_label_exact_and_custom():
-    assert tier_label(CTX_TIERS["medium"]) == "medium"
-    assert tier_label(32768) == "medium"
+    assert tier_label(CTX_TIERS["128K"]) == "128K"
+    assert tier_label(32768) == "32K"
     assert tier_label(40000) == "custom(40000)"
 
 
 def test_next_tier_up_respects_ceiling():
-    # From medium with a 128K ceiling → large is the next step up.
-    assert next_tier_up(32768, 131072) == ("large", 65536)
-    # From medium with only an 8K ceiling → nothing fits.
+    # From 32K with a 128K ceiling → 64K is the next step up.
+    assert next_tier_up(32768, 131072) == ("64K", 65536)
+    # From 32K with only an 8K ceiling → nothing fits.
     assert next_tier_up(32768, 8192) is None
     # Already at the top tier.
     assert next_tier_up(131072, 131072) is None
 
 
 class TestCtxTierRamWarning:
-    """`/ctx huge` is inside `num_ctx_max` and past what most boxes hold.
+    """`/ctx 256K` is inside `num_ctx_max` and past what most boxes hold.
 
     `num_ctx_max: 262144` is the MODEL's native limit (Qwen3.6's
-    `max_position_embeddings`), so the existing clamp never fires for `huge` —
+    `max_position_embeddings`), so the existing clamp never fires for 256K —
     it is the HOST that can't hold it. The KV cache is ~80 KiB/token here (40
     layers x 2 KV heads x 256 head_dim x 2 for K+V x 2 bytes, turboquant KV
     off), so a filled 256K window is ~20 GiB on top of 21-28 GB of weights:
@@ -174,18 +174,18 @@ class TestCtxTierRamWarning:
 
     def test_huge_warns_on_a_small_box(self, monkeypatch):
         monkeypatch.setattr(session_mod, "host_ram_gb", lambda: 64.0)
-        warning = ctx_tier_ram_warning("huge")
+        warning = ctx_tier_ram_warning("256K")
         assert warning is not None
         assert "96+ GB" in warning
         assert "64 GB" in warning
 
     def test_huge_is_silent_on_a_big_box(self, monkeypatch):
         monkeypatch.setattr(session_mod, "host_ram_gb", lambda: 128.0)
-        assert ctx_tier_ram_warning("huge") is None
+        assert ctx_tier_ram_warning("256K") is None
 
-    @pytest.mark.parametrize("tier", ["small", "medium", "large", "xlarge"])
+    @pytest.mark.parametrize("tier", ["32K", "64K", "128K", "1M"])
     def test_the_other_tiers_never_warn(self, tier, monkeypatch):
-        """Only `huge` carries a floor; xlarge is BFCL-proven on a 64 GB box."""
+        """Only 256K carries a floor; 128K is BFCL-proven on a 64 GB box."""
         monkeypatch.setattr(session_mod, "host_ram_gb", lambda: 8.0)
         assert ctx_tier_ram_warning(tier) is None
 
@@ -193,12 +193,12 @@ class TestCtxTierRamWarning:
         """None means "couldn't tell", not "too small" — a warning nobody can
         act on is worse than none."""
         monkeypatch.setattr(session_mod, "host_ram_gb", lambda: None)
-        assert ctx_tier_ram_warning("huge") is None
+        assert ctx_tier_ram_warning("256K") is None
 
     def test_the_warning_names_the_cache_cost(self, monkeypatch):
         """It has to say WHY, or the number reads as arbitrary."""
         monkeypatch.setattr(session_mod, "host_ram_gb", lambda: 64.0)
-        warning = ctx_tier_ram_warning("huge")
+        warning = ctx_tier_ram_warning("256K")
         assert "80 KiB/token" in warning
         assert "20 GiB" in warning
 
@@ -206,7 +206,7 @@ class TestCtxTierRamWarning:
         """The window is a ceiling and MLX grows the KV cache lazily, so
         selecting the tier succeeds and the box dies later. Say so."""
         monkeypatch.setattr(session_mod, "host_ram_gb", lambda: 64.0)
-        assert "mid-session" in ctx_tier_ram_warning("huge")
+        assert "mid-session" in ctx_tier_ram_warning("256K")
 
     def test_every_floor_names_a_real_tier(self):
         assert set(CTX_TIER_MIN_RAM_GB) <= set(CTX_TIERS)
@@ -229,3 +229,15 @@ def test_unpromoted_facts_do_not_leak_into_context(repo: Path):
     ctx, _ = s.build_extra_context("hello")
     assert "secret auto fact" not in ctx
     assert ctx == ""  # nothing injected
+
+
+def test_mcp_all_hint_needs_write_mode_and_changes_the_frame():
+    from luxe.agents.prompts import MCP_ALL_HINT
+    s = ChatSession()
+    frames = set()
+    for write, mode in ((False, "all"), (True, "ask"), (True, "all")):
+        s.write_enabled, s.mcp_mode = write, mode
+        ctx, _ = s.build_extra_context("fix it")
+        assert (MCP_ALL_HINT in ctx) is (write and mode == "all")
+        frames.add(s.carry_frame(memory=""))
+    assert len(frames) == 3

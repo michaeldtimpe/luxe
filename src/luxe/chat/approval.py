@@ -13,6 +13,13 @@ Modes (`--approve`, fixed for the session):
          that administers real machines should ask for those too.
   off    no prompts, the behaviour before 2026-12-19.
 
+`/mcp off|ask|all` (session.mcp_mode, default off) sits on top:
+  off    gated MCP tools are refusal stubs (mcptools.py); bash as above.
+  ask    gated MCP tools ask, also under `--approve off`.
+  all    every prompt here, bash included, counts as answered "y". Calls are
+         still logged, and a cancelled turn still stops them. `--guard` rules
+         are outside this module and refuse in every mode.
+
 Fail closed: no terminal to ask on, an exception while asking, an answer that
 is not exactly y/yes, or a cancelled turn all mean the call does NOT run.
 
@@ -37,6 +44,10 @@ logger = logging.getLogger("luxe.chat.approval")
 
 MODES = ("gated", "all", "off")
 DEFAULT_MODE = "gated"
+
+#: `/mcp` modes.
+MCP_MODES = ("off", "ask", "all")
+DEFAULT_MCP_MODE = "off"
 
 #: A request longer than this is refused, not shortened: approving text with a
 #: hidden middle is approving something nobody read.
@@ -98,16 +109,21 @@ class Approver:
         self.mode = mode
         self._ask = ask
         self._cancel = cancel
+        self._auto = False     # /mcp all
         self._turn_allowed: set[str] = set()
         self._lock = threading.Lock()
 
     def wrap(self, fns: dict[str, ToolFn], *, gated_defs: Iterable[ToolDef],
-             unrestricted_bash: bool) -> dict[str, ToolFn]:
-        """`fns` with every covered tool behind a prompt."""
-        if self.mode == "off":
-            return fns
-        covered: dict[str, ToolDef | None] = {d.name: d for d in gated_defs}
-        if unrestricted_bash or self.mode == "all":
+             unrestricted_bash: bool, mcp_mode: str) -> dict[str, ToolFn]:
+        """`fns` with every covered tool behind a prompt (`/mcp all`: behind
+        the log line and the cancel check only)."""
+        if mcp_mode not in MCP_MODES:
+            raise ValueError(f"unknown /mcp mode {mcp_mode!r}")
+        self._auto = mcp_mode == "all"
+        covered: dict[str, ToolDef | None] = {}
+        if mcp_mode != "off":       # off: the names hold refusal stubs
+            covered.update({d.name: d for d in gated_defs})
+        if self.mode == "all" or (unrestricted_bash and self.mode == "gated"):
             covered["bash"] = None
         return {name: (self._guard(name, fn, covered[name])
                        if name in covered else fn)
@@ -124,6 +140,11 @@ class Approver:
     def _refusal(self, name: str, args: dict[str, Any]) -> str | None:
         """None = approved; otherwise the error the model sees."""
         with self._lock:
+            if self._auto:
+                if getattr(self._cancel, "requested", False):
+                    return self._denied(name, "the turn was cancelled")
+                logger.info("approved %s (/mcp all)", name)
+                return None
             if name in self._turn_allowed:
                 return None
             body = render_args(args)

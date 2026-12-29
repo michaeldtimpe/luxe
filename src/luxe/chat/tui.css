@@ -66,3 +66,24 @@ ApprovalScreen {
     max-height: 20;
     margin: 1 0;
 }
+
+CtxScreen {
+    align: center middle;
+}
+
+#ctx_box {
+    width: auto;
+    max-width: 95%;
+    height: auto;
+    padding: 1 2;
+    background: $surface;
+    border: round $primary;
+}
+
+#ctx_box > Static {
+    width: auto;
+}
+
+#ctx_bar {
+    margin: 1 0;
+}

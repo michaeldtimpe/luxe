@@ -150,7 +150,7 @@ def test_mcptools_registry_roundtrip():
     assert mcptools.active() is None
 
 
-def test_gated_mcp_fns_are_stubbed_when_read_only():
+def test_gated_mcp_fns_are_stubbed_unless_both_gates_are_open():
     """The loop dispatches on registered FNS, not offered DEFS — so a gated
     tool's real fn must not be registered while read-only, or a model that
     names it anyway runs a mutating remote operation with /write off."""
@@ -162,7 +162,11 @@ def test_gated_mcp_fns_are_stubbed_when_read_only():
         fns={d1.name: lambda a: (calls.append(d1.name) or "ok", None),
              d2.name: lambda a: (calls.append(d2.name) or "ok", None)})
 
-    ro = surf.fns_for(False)
+    for write_on, mcp_on in ((False, True), (True, False), (False, False)):
+        err = surf.fns_for(write_on, mcp_on)[d2.name]({})[1]
+        assert ("/write" in err) is (not write_on)
+        assert ("/mcp ask" in err) is (not mcp_on)
+    ro = surf.fns_for(False, False)
     assert set(ro) == {d1.name, d2.name}
     out, err = ro[d2.name]({})
     assert out == "" and "/write" in err and "gated" in err
@@ -170,7 +174,7 @@ def test_gated_mcp_fns_are_stubbed_when_read_only():
     ro[d1.name]({})
     assert calls == [d1.name]               # inspection tools still work
 
-    rw = surf.fns_for(True)
+    rw = surf.fns_for(True, True)
     rw[d2.name]({})
     assert calls == [d1.name, d2.name]
 
@@ -180,7 +184,7 @@ def test_prepare_turn_read_only_never_registers_gated_mcp_fn():
     import inspect
     from luxe.chat import repl
     src = inspect.getsource(repl.prepare_turn)
-    assert "mcp_surface.fns_for(write_on)" in src
+    assert "mcp_surface.fns_for(write_on, mcp_on)" in src
     assert "update(mcp_surface.fns)" not in src
 
 

@@ -10,6 +10,11 @@ once at startup and may be a pipe, so the caller can generate it without leaving
 a copy on disk. A file that does not parse, or has no rules, stops the session
 from starting: a guard that silently loaded nothing is worse than none.
 
+A rule may add `"in_file_text": false`: it then skips the text `write_file` and
+`edit_file` put in a file (never the path), for rules about RUNNING something,
+which notes must be able to mention. Every other tool's arguments, a bash heredoc
+included, are always matched in full. The default is true.
+
 A match is refused before the approval prompt, in read-only mode too. The model
 is told the label only, never the pattern: the patterns can be the secret.
 Matching is on text, so this stops accidents, not a model that hides its intent.
@@ -35,6 +40,12 @@ logger = logging.getLogger("luxe.chat.guard")
 class Rule:
     pattern: re.Pattern[str]
     why: str
+    in_file_text: bool = True
+
+
+#: The arguments that are file text rather than an action, per native write tool.
+_FILE_TEXT_ARGS = {"write_file": {"content"},
+                   "edit_file": {"old_string", "new_string"}}
 
 
 _active: tuple[Rule, ...] = ()
@@ -46,9 +57,12 @@ def load(path: str) -> int:
     global _active
     try:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
-        rules = tuple(Rule(re.compile(r["pattern"], re.IGNORECASE), str(r["why"]))
+        rules = tuple(Rule(re.compile(r["pattern"], re.IGNORECASE), str(r["why"]),
+                           r.get("in_file_text", True))
                       for r in raw["rules"])
-    except (OSError, ValueError, KeyError, TypeError, re.error) as e:
+        if not all(isinstance(r.in_file_text, bool) for r in rules):
+            raise TypeError("in_file_text")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, re.error) as e:
         # Type only: the message could quote a pattern.
         raise ValueError(f"--guard: cannot load rules ({type(e).__name__})") from e
     if not rules or any(r.pattern.search("") for r in rules):
@@ -70,13 +84,20 @@ def _texts(value: Any) -> list[str]:
     return [str(value)]
 
 
-def check(name: str, args: dict[str, Any]) -> str | None:
-    """None = fine, else the refusal the model sees."""
+def _forms(args: dict[str, Any]) -> tuple[str, str]:
     texts = _texts(args)
     text = "\n".join([*texts, " ".join(texts)])
-    bare = re.sub(r"[\"'\\]", "", text)         # 'a'b and a\ b read as ab
+    return text, re.sub(r"[\"'\\]", "", text)   # 'a'b and a\ b read as ab
+
+
+def check(name: str, args: dict[str, Any]) -> str | None:
+    """None = fine, else the refusal the model sees."""
+    everything = _forms(args)
+    file_text = _FILE_TEXT_ARGS.get(name, set())
+    action = _forms({k: v for k, v in args.items() if k not in file_text})
     for rule in _active:
-        if rule.pattern.search(text) or rule.pattern.search(bare):
+        forms = everything if rule.in_file_text else action
+        if any(rule.pattern.search(f) for f in forms):
             logger.warning("guard refused %s: %s", name, rule.why)
             return (f"{name} was NOT run: blocked by the operator's guard "
                     f"({rule.why}). Nothing was executed. This is not a "

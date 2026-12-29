@@ -785,3 +785,54 @@ def test_aborted_turn_recovery_runs_on_the_worker_not_the_ui_thread(
         assert any("recovered on the worker" in str(w) for w in written)
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("active,ceiling,keys,want", [
+    (32768, 262144, ["right"] * 9 + ["enter"], "256K"),      # local: stops at 256K
+    (262144, 1_000_000, ["right"] * 9 + ["enter"], "1M"),    # hosted, decimal 1M
+    (262144, 1_048_576, ["enter"], "256K"),                  # opens on the active size
+    (65536, 262144, ["left"] * 5 + ["enter"], "32K"),
+    (65536, 262144, ["right", "escape"], ""),
+    (8192, 8192, ["right", "enter"], ""),                    # nothing fits
+])
+def test_ctx_slider(tmp_path, active, ceiling, keys, want):
+    from luxe.chat.tui import CtxScreen
+
+    async def scenario():
+        app = _make_app(tmp_path)
+        got = []
+        async with app.run_test() as pilot:
+            screen = CtxScreen(active, ceiling)
+            app.push_screen(screen, got.append)
+            await pilot.pause()
+            bar = screen._bar()
+            grey = {bar.plain[s.start:s.end] for s in bar.spans
+                    if s.style == "bright_black"}
+            assert ("512K" in grey) is (ceiling <= 262144)
+            await pilot.press(*keys)
+            await pilot.pause()
+        assert got == [want]
+    asyncio.run(scenario())
+
+
+def test_ctx_command_opens_the_slider(tmp_path):
+    from luxe.chat.tui import CtxScreen
+
+    async def scenario():
+        app = _make_app(tmp_path)
+        app.slots.ctx_ceiling = lambda slot: 262144
+        async with app.run_test() as pilot:
+            app.query_one("#prompt", Input).value = "/ctx"
+            await pilot.press("enter")
+            for _ in range(100):
+                await pilot.pause(0.02)
+                if isinstance(app.screen, CtxScreen):
+                    break
+            assert isinstance(app.screen, CtxScreen)
+            await pilot.press("right", "enter")
+            for _ in range(100):
+                await pilot.pause(0.02)
+                if not app._busy:
+                    break
+            assert app.session.num_ctx_override == 65536
+    asyncio.run(scenario())

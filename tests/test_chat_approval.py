@@ -20,7 +20,7 @@ class Cancel:
 
 
 def _wrapped(mode="gated", answer="y", *, unrestricted=False, cancel=None,
-             ask="default"):
+             ask="default", mcp="ask"):
     ran, asked = [], []
 
     def _ask(req):
@@ -35,7 +35,7 @@ def _wrapped(mode="gated", answer="y", *, unrestricted=False, cancel=None,
     names = [RUN.name, RESTART.name, "bash", "read_file", "mcp__kappa__disk_usage"]
     fns = Approver(mode, _ask if ask == "default" else ask, cancel).wrap(
         {n: _fn(n) for n in names}, gated_defs=[RUN, RESTART],
-        unrestricted_bash=unrestricted)
+        unrestricted_bash=unrestricted, mcp_mode=mcp)
     return fns, ran, asked
 
 
@@ -76,8 +76,8 @@ def test_dry_run_is_not_asked_and_the_execution_always_is():
 
 
 def test_modes_cover_the_right_tools():
-    def asked_for(mode, unrestricted):
-        fns, _, asked = _wrapped(mode, unrestricted=unrestricted)
+    def asked_for(mode, unrestricted, mcp="ask"):
+        fns, _, asked = _wrapped(mode, unrestricted=unrestricted, mcp=mcp)
         for n, fn in fns.items():
             fn({"exec_token": "t"})
         return {r.tool for r in asked}
@@ -85,7 +85,22 @@ def test_modes_cover_the_right_tools():
     assert asked_for("gated", False) == gated
     assert asked_for("gated", True) == gated | {"bash"}
     assert asked_for("all", False) == gated | {"bash"}
-    assert asked_for("off", True) == set()
+    assert asked_for("off", True) == gated       # /mcp ask means ask
+    assert asked_for("gated", True, "off") == {"bash"}
+    for mode in approval.MODES:
+        assert asked_for(mode, True, "all") == set()
+
+
+def test_mcp_all_runs_everything_but_not_after_a_cancel():
+    cancel = Cancel()
+    fns, ran, asked = _wrapped("all", answer="n", unrestricted=True, mcp="all",
+                               ask=None, cancel=cancel)
+    fns[RUN.name]({"command": "x" * 9000, "exec_token": "t"})
+    fns["bash"]({"command": "ls"})
+    assert len(ran) == 2 and asked == []
+    cancel.requested = True
+    assert "cancelled" in fns["bash"]({"command": "ls"})[1]
+    assert "cancelled" in fns[RESTART.name]({})[1] and len(ran) == 2
 
 
 def test_allow_for_turn_is_bash_only_and_not_in_all_mode():

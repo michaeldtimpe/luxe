@@ -265,14 +265,15 @@ def test_startup_flags_reach_the_front_end_as_one_value(_home, monkeypatch):
     monkeypatch.setattr(cli_mod.sys.stdout, "isatty", lambda: False, raising=False)
     result = CliRunner().invoke(cli_mod.chat_cmd, [
         "--repo", str(plain), "--keep-loaded", "--dev", "--web",
-        "--verbose", "diff", "--no-terse", "--compact", "--ctx", "large",
+        "--verbose", "diff", "--no-terse", "--compact", "--ctx", "64K", "--frontier",
         "--theme", "mono"])
     assert result.exit_code == 0, result.output
     f = seen["flags"]
     assert (f.keep_loaded, f.dev_mode, f.start_web, f.start_write) == \
         (True, True, True, False)
     assert (f.verbose, f.no_terse, f.compact, f.ctx_tier, f.theme_name) == \
-        ("diff", True, True, "large", "mono")
+        ("diff", True, True, "64K", "mono")
+    assert f.frontier is True
     assert f.project_kind == "none" and callable(seen["on_project"])
 
 

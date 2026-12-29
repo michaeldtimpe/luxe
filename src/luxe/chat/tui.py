@@ -48,7 +48,7 @@ from luxe.chat.controller import (
 from luxe.chat.render import (
     format_tool_call_verbose,
 )
-from luxe.chat.session import ChatSession
+from luxe.chat.session import CTX_TIERS, ChatSession, ctx_step_fits
 from luxe.chat.status import StatusState
 from luxe.chat.turn import TurnOutcome, TurnPrep
 
@@ -70,7 +70,8 @@ class PromptScreen(ModalScreen[str]):
         yield Input(id="prompt_input")
 
     def on_mount(self) -> None:
-        self.query_one("#prompt_input", Input).focus()
+        for box in self.query("#prompt_input"):     # CtxScreen has none
+            box.focus()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self.dismiss(event.value or self._default)
@@ -108,6 +109,52 @@ class ApprovalScreen(PromptScreen):
     def action_scroll_body(self, lines: int) -> None:
         self.query_one("#approval_body", VerticalScroll).scroll_relative(
             y=lines, animate=False)
+
+
+class CtxScreen(PromptScreen):
+    """The `/ctx` slider: ←/→ along the sizes, Enter sets, esc keeps. Sizes the
+    model (or this machine, for local weights) cannot hold are greyed out and
+    the cursor stops before them. Returns the chosen label, "" = unchanged."""
+
+    BINDINGS = [Binding("left", "move(-1)", show=False),
+                Binding("right", "move(1)", show=False),
+                Binding("enter", "accept", show=False)]
+
+    def __init__(self, active: int, ceiling: int) -> None:
+        super().__init__("")
+        self._usable = [name for name, n in CTX_TIERS.items()
+                        if ctx_step_fits(n, ceiling)]
+        self._ceiling = ceiling
+        # The largest usable size that is not above the window in force.
+        self._pos = max((i for i, name in enumerate(self._usable)
+                         if min(CTX_TIERS[name], ceiling) <= active), default=0)
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="ctx_box"):
+            yield Static(Text("Context window", style="bold"))
+            yield Static(self._bar(), id="ctx_bar")
+            yield Static(Text(f"←/→ move · enter set · esc keep   "
+                              f"(this model: max {self._ceiling:,} tokens)",
+                              style="dim"))
+
+    def _bar(self) -> Text:
+        bar = Text()
+        for i, name in enumerate(CTX_TIERS):
+            usable = i < len(self._usable)
+            if i:
+                bar.append(" ─ ", style="" if usable else "bright_black")
+            if usable and i == self._pos:
+                bar.append(f"[{name}]", style="bold reverse")
+            else:
+                bar.append(name, style="" if usable else "bright_black")
+        return bar
+
+    def action_move(self, step: int) -> None:
+        self._pos = max(0, min(len(self._usable) - 1, self._pos + step))
+        self.query_one("#ctx_bar", Static).update(self._bar())
+
+    def action_accept(self) -> None:
+        self.dismiss(self._usable[self._pos] if self._usable else "")
 
 
 class ChatInput(Input):
@@ -413,7 +460,8 @@ class ChatApp(App):
         # via call_from_thread) and ask their sub-prompts through a modal.
         ctx = self.controller.command_context(
             LogConsole(self), reader=self.prompt_user,
-            run_external=self.run_external, on_project=self._on_project)
+            run_external=self.run_external, pick_ctx=self.pick_ctx,
+            on_project=self._on_project)
         # `--resume <id>`: replay the prior transcript into the RichLog and seed
         # the live session's turns before the first prompt (chat.sdd — resume no
         # longer forces the line REPL).
@@ -762,6 +810,11 @@ class ChatApp(App):
         assert threading.current_thread() is not threading.main_thread(), \
             "prompt_user must be called from a worker thread"
         return self.call_from_thread(self.push_screen_wait, PromptScreen(question, default))
+
+    def pick_ctx(self, active: int, ceiling: int) -> str:
+        """The `/ctx` slider; blocks the command worker like `prompt_user`."""
+        return self.call_from_thread(self.push_screen_wait,
+                                     CtxScreen(active, ceiling))
 
     def run_external(self, argv: list[str]) -> int:
         """Run an interactive terminal program (`/memory edit`'s $EDITOR) with
