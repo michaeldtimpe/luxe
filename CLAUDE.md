@@ -69,14 +69,9 @@ is multimodal so oMLX runs it on the slow vlm engine — dense-27B prefills at
 default on m1 is deliberately NOT the champion** — do not "restore" it. The champion pin is a benchmark pin:
 `single_64gb.yaml` still selects it, and its weights are on m5 only
 (removed from m1 2026-12-29: benches run on m5). A host with no `hosts:` entry behaves exactly as
-before (champion everywhere). (c) **The m5-only capacity model**
-(2026-08-03/04): `GLM-4.5-Air-4bit` (106B-A12B, bake-off-passing) lives in
-m5's `keep:` + `visible_models` for capacity-over-speed sessions — opt-in
-per session via `/model all GLM-4.5-Air-4bit`, never a slot default, never
-a manifest main/fallback, never on m1 (60 GB doesn't fit), never the
-bench champion. Overnight drill verdict 9/9 at ~2× wall:
-`acceptance/glm_capacity_drills/REPORT.md` (local),
-`scripts/capacity_drills.py` to re-run. (d) **The OpenRouter chat backend**
+before (champion everywhere). (c) *Retired 2026-12-29:* the m5-only capacity
+model `GLM-4.5-Air-4bit` (2026-08-03) left m5 and the roster; its weights are
+archived on the NAS. (d) **The OpenRouter chat backend**
 (2026-08-17): `backends: openrouter` with `engine: openrouter` — a cloud,
 metered endpoint reachable only by opting in per session
 (`luxe chat --backend openrouter`, or `/backend openrouter`). Everything on it

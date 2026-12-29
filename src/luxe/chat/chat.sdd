@@ -99,7 +99,8 @@ never touches this module.
   m5_quality_2026_12). 2026-12-29: NemoChonk left keep: and the roster (its
   one strength was a single wide job, and nothing in luxe suggests a model).
   Same day, hosts keep only in-use models: ThinkingCap and the 27B-6bit left
-  m5's keep:, the bench champion left m1's (benches run on m5). neo (8 GB) has no entry in THIS
+  m5's keep:, GLM-4.5-Air left it too, and the bench champion left m1's (benches run on
+  m5). neo (8 GB) has no entry in THIS
   repo's chat.yaml on purpose — it has one, in `~/dotfiles/luxe/neo.yaml`,
   because an earlier in-tree deploy hid its edits with `--skip-worktree` and
   cost 78 commits of drift. Out-of-tree per-host configs reach the commands
@@ -880,7 +881,7 @@ never touches this module.
   `/pull` preview → `--yes`. Fixed in the audit: `/attach` binary + turn-cap
   refusals point at the model's own read tools / the next turn; `/model <slot>
   <explicit-id>` distinguishes "hidden by `visible_models:`" (supported — this
-  is how the m5 capacity model is selected) from "not in this catalog"
+  is how a model outside the roster is selected) from "not in this catalog"
   (`/pull`) instead of deferring both to a swap failure a turn later;
   `/backend` health-fail names `/net`, the entry's `api_key_env`, and
   `/planeproxy` — except on a cloud engine, where the tunnel advice is wrong

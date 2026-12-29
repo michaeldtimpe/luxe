@@ -233,7 +233,7 @@ def _resolve_drill_backend(cfg, backend_name: str | None,
     of the host the URL POINTS AT — a drill against the m5 must run an m5
     model (it serves the 6-bit pair, not this host's 4-bit pair).
     `model_override` (`--model`) drills a specific cached model instead —
-    e.g. the m5 capacity model, which is a `keep:`, never a `main`.
+    e.g. m1's Glimmer, which is a `keep:`, never a `main`.
     `code=True` (the code drill) drills the host's `luxe code` main."""
     from luxe.chat.origin import host_for_endpoint
 
