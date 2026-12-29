@@ -18,7 +18,7 @@ def _warn_model_not_offered(ctx: CommandContext, model_id: str) -> None:
     """Explain an explicit `/model <slot> <id>` the picker didn't list.
 
     Three states, three different unlocks: hidden by the `visible_models:`
-    roster (allowed — this is how the m5 capacity model is selected), served
+    roster (allowed — a model outside the roster is selected this way), served
     by nothing here (needs a pull), or simply unverifiable because oMLX is
     down. Silence used to defer all three to a swap failure a turn later.
     Never raises — this is advisory only, the override is set regardless.
@@ -81,7 +81,7 @@ def _model(args, ctx: CommandContext) -> CommandResult:
     # An explicit id the picker doesn't offer has TWO very different causes,
     # and "unknown model" would be wrong for one of them: the server may well
     # serve it while `visible_models:` hides it from the roster (a supported
-    # thing to ask for — the m5 capacity model is reached exactly this way).
+    # thing to ask for — a model outside the roster is reached exactly this way).
     # Say which, and name the unlock, instead of failing at swap time.
     if not sel.isdigit():
         _warn_model_not_offered(ctx, model_id)

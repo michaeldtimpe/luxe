@@ -166,7 +166,7 @@ def update_cmd(no_sync: bool):
                    "health check is not an identity check.")
 @click.option("--model", "model_override", default=None,
               help="Drill this cached model instead of the manifest main "
-                   "(--chat/--code only — e.g. the m5 capacity model, which "
+                   "(--chat/--code only — e.g. m1's Glimmer, which "
                    "is a keep:, never a main). The default kit drill stays "
                    "manifest-driven.")
 @click.option("--no-fix", "no_fix", is_flag=True, default=False,

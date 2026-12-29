@@ -620,9 +620,9 @@ luxe smoke --chat --code      # agentic drills, in a planted scratch git repo:
 
 luxe smoke --code --backend m5   # drill a REMOTE host's manifest model from here
 
-luxe smoke --chat --code --model GLM-4.5-Air-4bit
+luxe smoke --chat --code --model Muse-Glimmer-1.5-30B-4bit
                               # drill a specific cached model instead of the
-                              # manifest main (e.g. the m5 capacity model —
+                              # manifest main (e.g. m1's Glimmer —
                               # a keep:, never a main). --chat/--code only.
 ```
 
