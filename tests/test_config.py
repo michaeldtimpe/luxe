@@ -154,7 +154,7 @@ def test_chat_yaml_default_follows_host_manifest(monkeypatch):
     # Fleet hosts resolve to their declared mains, uniformly across slots.
     # (m1 main is the MoE — flipped 2026-07-30; dense-27B prefill is ~65
     # tok/s on oMLX's vlm engine, unusable interactively. m4 retired 2026-10.)
-    for host, expected in (("m5", champ), ("m1", "Qwen3.6-35B-A3B-4bit")):
+    for host, expected in (("m5", "Muse-Glimmer-1.5-30B-6bit"), ("m1", "Qwen3.6-35B-A3B-4bit")):
         monkeypatch.setattr(config_mod, "short_hostname", lambda h=host: h)
         for slot in ("chat", "plan", "code"):
             assert cfg.model_for_slot(slot) == expected, (host, slot)
@@ -174,6 +174,16 @@ def test_chat_yaml_manifests_declare_fallbacks():
     for name, m in cfg.hosts.items():
         assert m.main and m.fallback and m.fallback != m.main, name
     assert "Qwen3.6-35B-A3B-6bit" in cfg.hosts["m1"].keep
+    # m5's fallback is the champion, and its main runs as it was benched.
+    m5, glimmer = cfg.hosts["m5"], "Muse-Glimmer-1.5-30B-6bit"
+    champ_id = "Qwen3.6-35B-A3B-6bit"
+    assert (m5.main, m5.fallback) == (glimmer, champ_id)
+    assert m5.num_ctx[glimmer] == 131072 and m5.max_steps[glimmer] == 150
+    assert glimmer in m5.reasoning_roundtrip and glimmer in m5.failed_output
+    for per_model in (m5.num_ctx, m5.max_steps, m5.ctx_max,
+                      m5.reasoning_roundtrip, m5.failed_output):
+        assert champ_id not in per_model
+        assert set(per_model) <= set(m5.all_models())   # no typo'd model id
     # Per-model /ctx clamps (2026-07-30 KV audit): dense-27B is capped at the
     # 32K default on the small hosts (64 KB/token KV + ~65 tok/s prefill);
     # the m1 bench champion clamps at 128K (28.4 GiB weights leave ~7.6 GiB).

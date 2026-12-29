@@ -1751,7 +1751,7 @@ def run_agent(
 
     # Every LUXE_* switch this run obeys, read once, here (agents/flags.py).
     # The body reads `flags.<field>` directly; flags.py documents each one.
-    flags = RunFlags.from_env()
+    flags = RunFlags.from_env().for_role(role_cfg)
     # v1.10.1 — log_calls default-on when run_id is set. Earlier policy
     # was opt-in via LUXE_LOG_TOOL_CALLS=1, which silently degraded the
     # v1.10 production taxonomy (intervention fires + tool_calls invisible)

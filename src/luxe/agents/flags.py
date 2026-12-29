@@ -24,8 +24,8 @@ to three times per step. It moved here in 2026-09 as `early_bail_mode`.)
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
-from typing import Mapping
+from dataclasses import dataclass, replace
+from typing import Any, Mapping
 
 from luxe.agents.convergence import _DEFAULT_MAX_DELTA
 from luxe.agents.guardrails import _TRUNCATED_TURN_MAX_RETRIES
@@ -342,3 +342,19 @@ class RunFlags:
             # Opt-in: only the exact string "1" enables it.
             failed_output=e.get("LUXE_FAILED_OUTPUT") == "1",
         )
+
+    def for_role(self, role_cfg: Any,
+                 env: Mapping[str, str] | None = None) -> "RunFlags":
+        """These switches plus the opt-ins `role_cfg` asks for.
+
+        The host manifest sets them for a model that was benched with them
+        (chat only). A role that asks for nothing returns `self`, so the
+        benchmark path is unchanged. The env var set to exactly "0" wins, for
+        ablation.
+        """
+        e: Mapping[str, str] = os.environ if env is None else env
+        on = {name: True for name, var in (
+                  ("reasoning_roundtrip", "LUXE_REASONING_ROUNDTRIP"),
+                  ("failed_output", "LUXE_FAILED_OUTPUT"))
+              if getattr(role_cfg, name, False) is True and e.get(var) != "0"}
+        return replace(self, **on) if on else self

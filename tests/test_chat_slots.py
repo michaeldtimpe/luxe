@@ -258,6 +258,37 @@ def test_role_for_applies_per_model_max_steps(monkeypatch):
     assert sm.role_for("chat").max_steps == 30
 
 
+def test_role_for_applies_per_model_window_and_loop_switches(monkeypatch):
+    """num_ctx, reasoning_roundtrip and failed_output follow the model, and a
+    degraded session loses them again."""
+    import luxe.config as config_mod
+
+    from luxe.config import HostManifest, RoleConfig
+
+    monkeypatch.setattr(slots_mod, "Backend", ManifestBackend)
+    ManifestBackend.served = ["Main-M", "Fb-M"]
+    monkeypatch.setattr(config_mod, "short_hostname", lambda: "here")
+    cfg = PipelineConfig(
+        models={"monolith": "Champ"},
+        roles={"monolith": RoleConfig(model_key="monolith", num_ctx=32768,
+                                      num_ctx_max=262144)},
+        hosts={"here": HostManifest(
+            main="Main-M", fallback="Fb-M", num_ctx={"Main-M": 131072},
+            reasoning_roundtrip=["Main-M"], failed_output=["Main-M"])},
+    )
+    sm = slots_mod.SlotManager(cfg)
+    role = sm.role_for("chat")
+    assert (role.num_ctx, role.reasoning_roundtrip, role.failed_output) == (
+        131072, True, True)
+    assert sm.default_num_ctx("chat") == 131072
+
+    sm._degrade("test")
+    role = sm.role_for("chat")
+    assert (role.num_ctx, role.reasoning_roundtrip, role.failed_output) == (
+        32768, False, False)
+    assert cfg.role("monolith").num_ctx == 32768   # shared role untouched
+
+
 def test_turn_failure_on_dead_endpoint_does_not_degrade(monkeypatch):
     monkeypatch.setattr(slots_mod, "Backend", ManifestBackend)
     ManifestBackend.served = ["Main-M", "Fb-M"]

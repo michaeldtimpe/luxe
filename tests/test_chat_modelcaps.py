@@ -241,8 +241,10 @@ class TestVisibleModels:
 
         cfg = load_config("configs/chat.yaml")
         assert set(cfg.visible_models) == {
-            "Qwen3.6-35B-A3B-6bit",     # bench champion · m5 main
-            "ThinkingCap-Qwen3.6-27B-mlx-6Bit",  # m5 fallback
+            "Muse-Glimmer-1.5-30B-6bit",  # m5 main
+            "Qwen3.6-35B-A3B-6bit",     # bench champion · m5 fallback
+            "NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp-20261222",  # m5 keep
+            "ThinkingCap-Qwen3.6-27B-mlx-6Bit",  # m5 keep
             "Qwen3.6-27B-6bit",         # m5 keep: previous fallback
             "Qwen3.6-27B-4bit",         # m1/m4 main
             "Qwen3.6-35B-A3B-4bit",     # m1/m4 fallback

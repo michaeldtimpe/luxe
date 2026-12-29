@@ -58,7 +58,8 @@ never touches this module.
   Benchmark/maintain never call `model_for_slot`/`host_manifest`, so
   `single_64gb.yaml` selection is untouched
 - Per-host manifests (`hosts:` in configs/chat.yaml, keyed by short hostname,
-  parsed as HostManifest main/fallback/keep/ctx_max/max_steps) are a DISK declaration as
+  parsed as HostManifest main/fallback/keep/ctx_max/max_steps/num_ctx/
+  reasoning_roundtrip/failed_output) are a DISK declaration as
   well as a selection default. `ctx_max` is a per-MODEL `/ctx` ceiling (KV
   cost differs ~3× across the Qwen3.6 family: dense 64 KB/token vs MoE 20);
   `SlotManager.ctx_ceiling` returns min(role num_ctx_max, the cap for the
@@ -70,7 +71,12 @@ never touches this module.
   on its next turn. `max_steps` (2026-12-19) is the same kind of per-MODEL map
   for the step limit: `SlotManager.role_for` copies it onto the role for the
   model the slot currently resolves to, never mutating the shared role; no
-  entry = the role's own limit, and `/steps` outranks both.
+  entry = the role's own limit, and `/steps` outranks both. `num_ctx` (the
+  model's default window; `/ctx` outranks it, `ctx_ceiling` clamps both),
+  `reasoning_roundtrip` and `failed_output` (2026-12-28, lists of models) work
+  the same way: a model runs with the settings it was benched with, and a
+  degraded session drops them. The loop applies the last two through
+  `RunFlags.for_role`; their env var set to exactly "0" still turns them off.
   Also: all three sets are expected locally cached on that host.
   `luxe pull` provisions, `/doctor` + `luxe smoke` verify (including the
   dangling-symlink state a wiped HF cache leaves behind), and
@@ -87,7 +93,10 @@ never touches this module.
   engine; dense-27B prefill is ~65 tok/s with no cache reuse, MoE ~10s turns);
   m1 also keeps the bench champion (keep:). 2026-10-23: m5's fallback is
   ThinkingCap-Qwen3.6-27B-mlx-6Bit (same dense 27B, thinking-trimmed;
-  thinkingcap_27b_2026_10) and the 27B-6bit moved to m5's keep:. neo (8 GB) has no entry in THIS
+  thinkingcap_27b_2026_10) and the 27B-6bit moved to m5's keep:. 2026-12-28:
+  m5 main = Muse-Glimmer-1.5-30B-6bit, fallback = the bench champion
+  35B-A3B-6bit, ThinkingCap and NemoChonk in keep: (user decision after
+  m5_quality_2026_12). neo (8 GB) has no entry in THIS
   repo's chat.yaml on purpose — it has one, in `~/dotfiles/luxe/neo.yaml`,
   because an earlier in-tree deploy hid its edits with `--skip-worktree` and
   cost 78 commits of drift. Out-of-tree per-host configs reach the commands
