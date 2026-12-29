@@ -1,4 +1,5 @@
-"""Model, backend, and weight-store commands: `/model` `/backend` `/pull` `/unload`.
+"""Model, backend, and weight-store commands: `/model` `/backend` `/pull` `/unload`
+`/drafter`.
 
 Split out of `commands.py` 2026-08-04 (behavior unchanged). The dispatcher in
 `commands._build_handlers` is the only importer.
@@ -611,4 +612,50 @@ def _unload(args, ctx: CommandContext) -> CommandResult:
     # Residency is now unknown to the slot manager; force a reconfirm.
     ctx.slots.forget_resident()
     ctx.console.print("[dim]· next turn reloads the model (one warm-up)[/]")
+    return CommandResult(handled=True)
+
+
+def _drafter(args, ctx: CommandContext) -> CommandResult:
+    """`/drafter [on|off]` — the small helper model that speeds up writing.
+
+    A server setting, not a session one: it stays as set, for every client of
+    this server, until someone changes it. Answers are not better or worse
+    with it; it costs memory (about 2 GB for Glimmer) and saves time.
+    """
+    from luxe import modelstore as ms
+
+    want = args[0].lower() if args else ""
+    if want not in ("", "on", "off"):
+        ctx.console.print("[yellow]Usage: /drafter [on|off][/]")
+        return CommandResult(handled=True)
+    if not ctx.slots.is_omlx():
+        ctx.console.print("[yellow]· the drafter is an oMLX setting; this backend "
+                          "is not oMLX[/]")
+        return CommandResult(handled=True)
+    backend = ctx.slots.backend
+    models = list(dict.fromkeys(ctx.slots.slot_models().values()))
+    try:
+        with ms.OmlxAdmin(base_url=getattr(backend, "base_url", "") or "",
+                          api_key=getattr(backend, "api_key", "") or "") as admin:
+            states = {m: admin.drafter_state(m) for m in models}
+            have = {m: s for m, s in states.items() if s is not None}
+            if not have:
+                ctx.console.print(f"[dim]· {escape(', '.join(models))} has no drafter "
+                                  "set up on this server[/]")
+                return CommandResult(handled=True)
+            for m, (_path, on) in have.items():
+                if not want or on == (want == "on"):
+                    ctx.console.print(f"· {escape(m)}: drafter {'on' if on else 'off'}")
+                    continue
+                res = admin.set_drafter(m, want == "on")
+                ctx.console.print(f"[green]✓[/] {escape(m)}: drafter {want}")
+                ctx.console.print(
+                    "[dim]· the server reloads the model once running requests finish[/]"
+                    if res.get("reload_deferred") else
+                    "[dim]· the next turn loads the model again (one warm-up)[/]")
+                ctx.console.print("[dim]· stays this way for every session on this "
+                                  "server until changed[/]")
+                ctx.slots.forget_resident()
+    except ms.ModelStoreError as e:
+        ctx.console.print(f"[red]✗ {escape(str(e))}[/]")
     return CommandResult(handled=True)

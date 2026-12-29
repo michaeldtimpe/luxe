@@ -818,6 +818,89 @@ def test_unload_with_nothing_loaded(ctx, monkeypatch):
     assert "nothing loaded" in _text(ctx)
 
 
+class _DrafterAdmin:
+    def __init__(self, state, reply=None):
+        self.state, self.reply, self.calls = state, reply or {}, []
+
+    def __call__(self, **kw):
+        self.kw = kw
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def drafter_state(self, m):
+        return self.state
+
+    def set_drafter(self, m, on):
+        self.calls.append((m, on))
+        return self.reply
+
+
+@pytest.mark.parametrize("arg,on,calls,says", [
+    ("", True, [], "drafter on"),
+    ("off", True, [False], "drafter off"),
+    ("on", False, [True], "drafter on"),
+    ("off", False, [], "drafter off"),       # already off: no reload
+])
+def test_drafter_shows_and_switches(ctx, monkeypatch, arg, on, calls, says):
+    from luxe import modelstore as ms
+    fake = _DrafterAdmin(("/d/assistant", on))
+    monkeypatch.setattr(ms, "OmlxAdmin", fake)
+    ctx.slots._resident = "Champ"
+    cmd.dispatch(f"/drafter {arg}".strip(), ctx)
+    out = _text(ctx)
+    assert [c[1] for c in fake.calls] == calls and says in out
+    assert ("every session" in out) == bool(calls)
+    assert ctx.slots.resident == ("" if calls else "Champ")
+
+
+def test_drafter_without_one_and_bad_argument(ctx, monkeypatch):
+    from luxe import modelstore as ms
+    fake = _DrafterAdmin(None)
+    monkeypatch.setattr(ms, "OmlxAdmin", fake)
+    cmd.dispatch("/drafter on", ctx)
+    assert "no drafter" in _text(ctx) and not fake.calls
+    cmd.dispatch("/drafter maybe", ctx)
+    assert "Usage: /drafter" in _text(ctx)
+
+
+def test_drafter_refuses_a_backend_that_is_not_omlx(ctx, monkeypatch):
+    from luxe import modelstore as ms
+    monkeypatch.setattr(ctx.slots, "is_omlx", lambda: False, raising=False)
+    monkeypatch.setattr(ms, "OmlxAdmin", lambda **k: pytest.fail("no admin call"))
+    cmd.dispatch("/drafter off", ctx)
+    assert "not oMLX" in _text(ctx)
+
+
+def test_admin_drafter_requests(monkeypatch):
+    """Off sends only the switch (the path must survive), and ids are quoted."""
+    import httpx
+    from luxe import modelstore as ms
+    seen = []
+
+    def handle(req):
+        seen.append((req.method, req.url.raw_path.decode(), req.content.decode()))
+        if req.method == "GET":
+            return httpx.Response(200, json={"models": [
+                {"id": "org/G", "settings": {"dflash_enabled": True, "dflash_draft_model": "/d"}},
+                {"id": "Q", "settings": {}}]})
+        return httpx.Response(200, json={"reload_deferred": True})
+
+    a = ms.OmlxAdmin(base_url="http://127.0.0.1:1", api_key="k")
+    a._client = httpx.Client(base_url="http://127.0.0.1:1", transport=httpx.MockTransport(handle))
+    a._logged_in = True
+    assert a.drafter_state("org/G") == ("/d", True)
+    assert a.drafter_state("Q") is None and a.drafter_state("gone") is None
+    assert a.set_drafter("org/G", False)["reload_deferred"]
+    method, path, body = seen[-1]
+    assert (method, path) == ("PUT", "/admin/api/models/org%2FG/settings")
+    assert __import__("json").loads(body) == {"dflash_enabled": False}
+
+
 def test_retry_resubmits_the_last_user_message(ctx):
     from luxe.chat.session import ChatTurn
 
