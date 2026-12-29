@@ -28,6 +28,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
+from urllib.parse import quote
 
 import httpx
 
@@ -684,6 +685,33 @@ class OmlxAdmin:
             return r.json()
         except (httpx.HTTPError, OSError, ValueError) as e:
             raise ModelStoreError(f"oMLX admin POST {path} failed: {e}") from e
+
+    # -- drafter (oMLX DFlash speculative decoding) --------------------------
+
+    def drafter_state(self, model_id: str) -> tuple[str, bool] | None:
+        """(drafter path, on?) of a model, or None when it has no drafter."""
+        for m in self._get("/admin/api/models").get("models", []):
+            if m.get("id") == model_id:
+                s = m.get("settings") or {}
+                path = s.get("dflash_draft_model") or ""
+                return (path, bool(s.get("dflash_enabled"))) if path else None
+        return None
+
+    def set_drafter(self, model_id: str, on: bool) -> dict:
+        """Turn a model's drafter on or off. The server saves the setting and
+        unloads the model (after running requests finish); the next request
+        loads it again with or without the drafter. The path is not sent, so
+        `off` keeps it."""
+        self.login()
+        path = f"/admin/api/models/{quote(model_id, safe='')}/settings"
+        try:
+            r = self._client.put(path, json={"dflash_enabled": on})
+            if r.status_code >= 400:
+                raise ModelStoreError(
+                    f"oMLX admin PUT {path} failed: {r.status_code} {r.text[:200]}")
+            return r.json()
+        except (httpx.HTTPError, OSError, ValueError) as e:
+            raise ModelStoreError(f"oMLX admin PUT {path} failed: {e}") from e
 
     # -- server prompt cache -------------------------------------------------
 

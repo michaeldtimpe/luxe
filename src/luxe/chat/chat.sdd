@@ -661,7 +661,9 @@ never touches this module.
   unescapable), `/tools` prints the ACTUAL tool surface for the next turn with
   read-only-gated tools listed separately, `/status` is the one-screen session
   dump (incl. model origin), `/unload` frees oMLX RAM mid-session (and must call
-  `SlotManager.forget_resident()` so the next turn reloads), `/retry` re-runs the
+  `SlotManager.forget_resident()` so the next turn reloads), `/drafter [on|off]`
+  (2026-12-29) switches the slot model's oMLX drafter through the admin API (a
+  SERVER setting: it outlives the session, and the output says so), `/retry` re-runs the
   last user message via `CommandResult.submit` — the only sanctioned way a
   command turns into a turn; both front-ends act on that field. `/copy`
   (2026-07-31) puts the LAST answer on the system clipboard via the platform
