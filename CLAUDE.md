@@ -56,8 +56,9 @@ benchmark/maintain path (luxe.sdd):
 (b) **per-host manifests** (`hosts:` in chat.yaml, 2026-07-30 fallback-kit
 pivot): each fleet host declares an interactive main + fallback pair sized to
 its RAM — m5 (128 GB) = **Muse-Glimmer-1.5-30B-6bit + the champion as fallback**
-(2026-12-28, m5_quality_2026_12; NemoChonk, ThinkingCap and the plain
-27B-6bit are in m5's `keep:`; Glimmer needs its per-model `num_ctx`,
+(2026-12-28, m5_quality_2026_12; ThinkingCap and the plain
+27B-6bit are in m5's `keep:`; NemoChonk was benched beside it and dropped;
+Glimmer needs its per-model `num_ctx`,
 `max_steps`, `reasoning_roundtrip` and `failed_output` entries); m1 (64 GB) =
 35B-A3B-4bit main + 27B-4bit fallback, **but `luxe code` on m1 starts on the
 27B-4bit** (manifest `code_main`, 2026-10-17 user decision after
