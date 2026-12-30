@@ -472,8 +472,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     if carry is not None:
         extra_context, fold_version = session.build_followup_context(), "carry"
     else:
-        extra_context, fold_version = session.build_extra_context(message,
-                                                                  memory=memory)
+        extra_context, fold_version = session.build_extra_context(
+            message, memory=memory, num_ctx=role_cfg.num_ctx)
 
     turn_idx = len(session.turns)
     # Not `len(session.turns)` alone: `/clear` empties the list, and a run id
