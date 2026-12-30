@@ -226,6 +226,21 @@ def test_anything_else_runs_nothing_and_remembers_nothing(env, answer):
     assert len(env.asked) == 3 and env.session.mcp_allowed == set()
 
 
+@pytest.mark.parametrize("answer,says", [
+    (approval.CannotAsk(), "nobody could be asked (no terminal); the user must "
+     "approve it in an interactive session or change the approval mode."),
+    ("n", "the user said no"), (RuntimeError("ui gone"), "the approval prompt failed"),
+    ("cancel", "the turn was cancelled")])
+def test_a_refusal_gives_the_true_reason(env, answer, says, caplog):
+    env.mode(False, "ask")
+    env.answer = _cancelling(env) if answer == "cancel" else answer
+    with caplog.at_level("INFO", logger=approval.__name__):
+        err = env.fns()[RESTART.name]({})[1]
+    assert f"was NOT run: {says}" in err and env.ran == []
+    assert f"denied {RESTART.name}: {says.rstrip('.')}" in caplog.text
+    assert ("said no" in err) is (answer == "n")
+
+
 def test_no_front_end_and_a_failed_notice_refuse(env):
     env.mode(False, "ask")
     assert "NOT run" in env.fns(ask=False)[RESTART.name]({})[1]
@@ -436,6 +451,9 @@ def test_always_ask_without_a_terminal_never_runs(listed, mcp):
     assert "nobody can be asked" in listed.fns(ask=False)[RESTART.name]({})[1]
     listed.answer = EOFError()
     assert "NOT run" in listed.fns()[RESTART.name]({})[1]
+    listed.answer = approval.CannotAsk()
+    err = listed.fns()[RESTART.name]({})[1]     # no mode lifts `always_ask`
+    assert "in an interactive session." in err and "approval mode" not in err
     assert listed.ran == []
 
 

@@ -131,9 +131,14 @@ def is_preview(tool_def: ToolDef | None, args: dict[str, Any]) -> bool:
     return "exec_token" in props and args.get("exec_token") is None
 
 
+class CannotAsk(Exception):
+    """Raised by `ask` when the front-end has nobody to put the question to,
+    which is not the user answering no."""
+
+
 class Approver:
     """One turn's approvals. `ask(request) -> str` is the front-end's prompt
-    and returns the raw answer ("" = no). `mcp_allowed` is the session's set of
+    and returns the raw answer ("" = no), or raises CannotAsk. `mcp_allowed` is the session's set of
     gated MCP tools that no longer ask (updated here); `notify(text)` prints the
     notice when one is added."""
 
@@ -227,11 +232,19 @@ class Approver:
                 always_asks=always)
             try:
                 answer = (self._ask(request) or "").strip().lower()
+            except CannotAsk:
+                answer = None
             except Exception:
                 logger.exception("approval prompt failed for %s", name)
                 return self._denied(name, "the approval prompt failed")
             if getattr(self._cancel, "requested", False):
                 return self._denied(name, "the turn was cancelled")
+            if answer is None:
+                # No mode lifts an `always_ask` tool, so none is suggested.
+                fix = "" if always else " or change the approval mode"
+                return self._denied(
+                    name, "nobody could be asked (no terminal); the user must "
+                    f"approve it in an interactive session{fix}")
             if answer in ("a", "all") and request.allow_turn:
                 self._turn_allowed.add(name)
             elif answer in ("s", "session") and request.allow_session:

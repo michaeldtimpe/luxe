@@ -1249,7 +1249,9 @@ never touches this module.
   The prompt shows the WHOLE request with control/bidi characters spelled out;
   over 8,000 characters is refused, never shortened. A two-step tool's preview
   call (takes `exec_token`, none given) is not asked about; the executing call
-  always is. `a` (allow for this turn) exists only for bash in `gated`, `s`
+  always is.
+  Refusal reasons (2026-12-30) are true to the case: no terminal (`ask` raises `CannotAsk`) = "nobody could be asked"; EOF or any unoffered answer at a shown prompt = "the user said no"; else "the approval prompt failed" / "the turn was cancelled".
+  `a` (allow for this turn) exists only for bash in `gated`, `s`
   (allow for this session) only for gated MCP tools. The TUI
   prompt needs a typed answer + Enter, never one key: it can open mid-typing.
   Not covered: write_file/edit_file (repo-confined, visible in git) and the
