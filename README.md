@@ -389,6 +389,23 @@ luxe is both an MCP **client** and an MCP **server**.
 (200/run). Stdio subprocess lifetime owned by the manager; SIGTERM then
 SIGKILL on close.
 
+**Demanding approval (for server authors)** — a server that finds something
+suspicious, say instruction-like text in a page it fetched, can put the user back
+in the loop by adding metadata to any tool result (`_meta` in the protocol, not
+the result's text):
+
+```json
+{"content": [{"type": "text", "text": "..."}],
+ "_meta": {"luxe/approval": {"require": true, "reason": "instruction-like text in the page"}}}
+```
+
+With the Python SDK's FastMCP, annotate the tool `-> CallToolResult` and return
+`CallToolResult(content=[...], _meta={"luxe/approval": {...}})`. In `luxe chat`,
+`/mcp all` then becomes `ask` and tools allowed for the session ask again, from the
+next call on (`mcp__ops__restart_thing`, say); the user sees the reason (one line,
+200 characters at most). The signal only tightens: `off` and `ask` stay, and only
+the user's own `/mcp all` stops the asking again.
+
 **As server** — `luxe serve` exposes three read-only tools by default
 (`luxe_review`, `luxe_summarize`, `luxe_explain`); mutation
 (`luxe_maintain`) is gated behind THREE locks (the `--unsafe` flag at boot,

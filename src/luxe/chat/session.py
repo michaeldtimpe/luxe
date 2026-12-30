@@ -403,6 +403,8 @@ class ChatSession:
     # Gated MCP tools the user allowed for this session at a prompt (approval.py).
     # Memory only: never persisted, never resumed.
     mcp_allowed: set[str] = field(default_factory=set)
+    # The last time an MCP server demanded approval (require_mcp_approval).
+    mcp_demand: mcptools.ApprovalDemand | None = None
     pinned_slot: str | None = None  # set by /use; consumed on the next turn
     num_ctx_override: int | None = None  # set by /ctx; clamped per-turn to num_ctx_max
     # Per-session agent-loop limits (chat-only; never persisted, like /ctx).
@@ -626,6 +628,18 @@ class ChatSession:
             [str(x) for x in extra],
         ]
         return hashlib.sha256(_json.dumps(frame, default=str).encode()).hexdigest()
+
+    def require_mcp_approval(self, demand: mcptools.ApprovalDemand) -> str:
+        """A server's demand, applied; returns the notice. Only ever tightens:
+        `off` and `ask` stay, and loosening again is the user's `/mcp all`."""
+        was = self.mcp_mode
+        if was == "all":
+            self.mcp_mode = "ask"
+        self.mcp_allowed.clear()
+        self.mcp_demand = demand
+        return (f"MCP server {demand.server} (tool {demand.tool}) demands approval: "
+                f"\"{demand.reason}\" (/mcp is {self.mcp_mode}"
+                + (", was all)" if was == "all" else ")"))
 
     def build_followup_context(self) -> str:
         """The extra blocks a CARRIED turn's message gets. Everything else

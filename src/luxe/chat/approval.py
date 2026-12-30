@@ -29,6 +29,10 @@ A gated tool in its server's `always_ask` takes arbitrary arguments (a remote
 shell), so one answer never covers a later call: every call asks, previews and
 `/mcp all` included, and `s` is not offered.
 
+An MCP server can demand approval in a result's metadata (mcptools.py): `all`
+becomes `ask` and every remembered answer is dropped, for the next call of the
+SAME turn already, so the mode is read on each call. Only the user loosens again.
+
 Fail closed: no terminal to ask on, an exception while asking, an answer the
 prompt did not offer, or a cancelled turn all mean the call does NOT run, and
 nothing is remembered.
@@ -91,6 +95,20 @@ def visible(text: str) -> str:
         else f"\\u{ord(c):04x}" for c in text)
 
 
+#: Characters that print as nothing or as a blank although `isprintable`.
+_BLANK = frozenset(map(chr, (0x34f, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x2800, 0x3164,
+                             0xffa0, *range(0x180b, 0x1810), *range(0xfe00, 0xfe10),
+                             *range(0xe0100, 0xe01f0))))
+
+
+def one_line(text: str, limit: int = 200) -> str:
+    """Untrusted `text` for a notice: one line, control and invisible characters
+    removed, at most `limit` characters."""
+    kept = "".join(c for c in " ".join(text.split())
+                   if c.isprintable() and c not in _BLANK)
+    return " ".join(kept.split())[:limit]
+
+
 def render_args(args: dict[str, Any]) -> str:
     """Every argument. `command` first and verbatim, the rest as JSON."""
     rest = dict(args)
@@ -127,7 +145,7 @@ class Approver:
         self.mode = mode
         self._ask = ask
         self._cancel = cancel
-        self._auto = False     # /mcp all
+        self._mcp_mode: Callable[[], str] = lambda: DEFAULT_MCP_MODE
         self._turn_allowed: set[str] = set()
         self._mcp_allowed = mcp_allowed if mcp_allowed is not None else set()
         self._notify = notify
@@ -137,14 +155,16 @@ class Approver:
 
     def wrap(self, fns: dict[str, ToolFn], *, gated_defs: Iterable[ToolDef],
              unrestricted_bash: bool, mcp_mode: str,
-             write_on: bool = True,
-             always_ask: Iterable[str] = ()) -> dict[str, ToolFn]:
+             write_on: bool = True, always_ask: Iterable[str] = (),
+             live_mode: Callable[[], str] | None = None) -> dict[str, ToolFn]:
         """`fns` with every covered tool behind a prompt (`/mcp all`: behind
         the log line and the cancel check only, except `always_ask`). Without
-        `write_on` the name `bash` holds a refusal stub, so it is not covered."""
+        `write_on` the name `bash` holds a refusal stub, so it is not covered.
+        `mcp_mode` decides what is covered; `live_mode` is read on every call, so
+        a mode tightened during the turn holds for the turn's next call."""
         if mcp_mode not in MCP_MODES:
             raise ValueError(f"unknown /mcp mode {mcp_mode!r}")
-        self._auto = mcp_mode == "all"
+        self._mcp_mode = live_mode or (lambda: mcp_mode)
         covered: dict[str, ToolDef | None] = {}
         if mcp_mode != "off":       # off: the names hold refusal stubs
             covered.update({d.name: d for d in gated_defs})
@@ -156,6 +176,16 @@ class Approver:
         return {name: (self._guard(name, fn, covered[name])
                        if name in covered else fn)
                 for name, fn in fns.items()}
+
+    def tighten(self, notice: str) -> None:
+        """A server demanded approval: forget this turn's `a` answers and say so.
+        The session has dropped the rest; a failed notice restores nothing."""
+        self._turn_allowed.clear()
+        try:
+            if self._notify is not None:
+                self._notify(notice)
+        except Exception:
+            logger.exception("approval-demand notice failed")
 
     def _guard(self, name: str, fn: ToolFn, tool_def: ToolDef | None) -> ToolFn:
         def _fn(args: dict[str, Any]) -> tuple[str, str | None]:
@@ -169,7 +199,7 @@ class Approver:
         """None = approved; otherwise the error the model sees."""
         with self._lock:
             always = name in self._always_ask
-            if self._auto and not always:
+            if self._mcp_mode() == "all" and not always:
                 if getattr(self._cancel, "requested", False):
                     return self._denied(name, "the turn was cancelled")
                 logger.info("approved %s (/mcp all)", name)

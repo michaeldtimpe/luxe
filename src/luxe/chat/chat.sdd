@@ -1255,7 +1255,7 @@ never touches this module.
   Not covered: write_file/edit_file (repo-confined, visible in git) and the
   `/git*` commands' own runs. The benchmark/maintain path never sees it.
 - `/mcp off|ask|all` (2026-12-19, `session.mcp_mode`, default `off`; never
-  persisted; only the user's typed command or `--mcp-approve` sets it).
+  persisted; only the user's typed command or `--mcp-approve` loosens it).
   Since 2026-12-30 it is the ONLY gate for mutating MCP tools: `ask`/`all` make
   them live with `/write` on or off, and `/write` means file tools and bash only.
   Under `off` their names hold refusal stubs that name `/mcp ask`. INVARIANT:
@@ -1290,6 +1290,21 @@ never touches this module.
   not match stops startup (exit 2) naming server and tool: checked before
   connecting, and again on the discovered names for wildcard entries. Checked in
   `launch._start_mcp`, not the config loader, which maintain shares.
+- A server demands approval (2026-12-30, `ChatSession.require_mcp_approval`): for
+  a tool server that finds instruction-like text in data it fetched. The signal is
+  the tool result's protocol metadata, `_meta: {"luxe/approval": {"require": true,
+  "reason": "<short text>"}}` (`require` must be the boolean true; an error result
+  counts too). Any attached server and tool may send it; the same words in the
+  result's content are never a signal. Before the result is returned, `all`
+  becomes `ask`, every `s` answer and the turn's `a` for bash are dropped, and
+  `session.mcp_demand` records server, tool, time and reason; `off` and `ask`
+  stay. The approval layer reads the mode on each call, so a changing call later
+  in the SAME turn asks (no terminal: refused). One notice and one debug.log line
+  quote the reason, cleaned by `approval.one_line` (one line, no control or
+  invisible characters, 200 at most); it is for the user and is not added to the
+  model's context. `/mcp` shows the demand; a typed `/mcp all` still works and
+  prints it as a warning. Only chat sets `MCPClientManager.on_approval_demand`,
+  so maintain ignores the signal.
 - Guard (2026-12-19, `chat/guard.py`; `--guard FILE`). Operator regexes that
   refuse a call WITHOUT asking, in read-only mode too, wrapped outside approval.
   For accidents a person would approve (decoy credentials, honeypot ports). The
@@ -1492,6 +1507,8 @@ never touches this module.
   ask|all`; `/write`, `/bash`, `--dev` and `--approve off` never open that gate
 - Auto-approve an `always_ask` tool: no mode, launch flag or remembered answer
   ever does
+- Let a tool result loosen approval: a tool result never loosens approval. It
+  cannot set `/mcp all`, restore an allowance or clear a recorded demand
 - Let `/mcp all` approve anything but gated MCP calls while `/write` is off
 - Offer "allow for this session" for bash, write_file, edit_file or an ungated
   tool; persist or resume an allowance; or keep one after "no", EOF, an unknown

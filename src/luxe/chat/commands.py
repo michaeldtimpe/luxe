@@ -98,7 +98,8 @@ _HELP_ROWS: list[tuple[str, str, str]] = [
     ("/mcp", "[off|ask|all|forget [tool]]",
      "MCP tools that change something: refused (default), ask each call, or run "
      "everything without asking, bash included; `forget` drops tools allowed for "
-     "the session at a prompt. `--mcp-approve` at startup"),
+     "the session at a prompt. A server can demand `ask` again, never loosen it. "
+     "`--mcp-approve` at startup"),
     ("/ephemeral", "[on|off]", "write nothing to disk: no transcript/log/notes (purges this session's)"),
     ("/verbose", "[diff|full|off]", "show full tool I/O (diffs, file contents, results)"),
     ("/reasoning", "[low|medium|high|off|default|show|hide]",

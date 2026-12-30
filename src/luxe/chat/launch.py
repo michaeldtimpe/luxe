@@ -567,6 +567,7 @@ def _start_mcp(names: tuple[str, ...], config_path: str | None, *,
     for s in selected.servers:
         _check_always_ask(s, s.ungated_always_ask())
     mgr = MCPClientManager(selected).start()
+    mgr.on_approval_demand = mcptools.demand_approval
     defs, fns = mgr.discover_tools()
     try:      # again with the real tool names, for wildcard entries
         for s in selected.servers:
