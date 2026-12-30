@@ -382,7 +382,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # turn actually runs) so a tier request can never exceed what this
     # box/model pair can hold — including after an auto-degrade.
     # The ceiling is now the ENDPOINT's truth when it has one (a hosted model's
-    # catalog `context_length`), else the box's `num_ctx_max` ∧ manifest cap.
+    # catalog `context_length`), else the manifest's per-model cap, else `num_ctx_max`.
     # The unset-override default also moves on a billable endpoint, where the
     # window is a cost bound rather than a RAM one (slots.default_num_ctx).
     ctx_ceiling = slots.ctx_ceiling(slot)

@@ -62,9 +62,11 @@ never touches this module.
   reasoning_roundtrip/failed_output) are a DISK declaration as
   well as a selection default. `ctx_max` is a per-MODEL `/ctx` ceiling (KV
   cost differs ~3× across the Qwen3.6 family: dense 64 KB/token vs MoE 20);
-  `SlotManager.ctx_ceiling` returns min(role num_ctx_max, the cap for the
-  model the slot CURRENTLY resolves to — overrides and auto-degrade
-  included) whenever the ENDPOINT does not report the model's window itself
+  `SlotManager.ctx_ceiling` returns the entry for the model the slot
+  CURRENTLY resolves to (overrides and auto-degrade included), else the role's
+  `num_ctx_max` (an entry may also be HIGHER, 2026-12-30: m5's Glimmer offers
+  1M; raising the role's figure instead would lift every model and gitkit's
+  synthesis pass), whenever the ENDPOINT does not report the model's window itself
   (see the `/ctx` bullet: a catalog `context_length` outranks both, because
   these two caps describe this box's RAM), and `prepare_turn` clamps `/ctx` overrides through it every
   turn, so a session degraded to the dense fallback shrinks to the dense cap
@@ -627,7 +629,7 @@ never touches this module.
 - Context % is one metric end-to-end (C2): `AgentResult.final_context_pressure`
   (last per-step instantaneous, via the chat-only `on_progress` callback) drives
   both the live and between-turn status bar, matching the `[token-progress]` line;
-  the footer shows `ctx(peak)` separately. 256K is the `/ctx` ceiling for local weights,
+  the footer shows `ctx(peak)` separately. 256K is the usual `/ctx` ceiling for local weights,
   clamped by `num_ctx_max`; the startup banner shows the git build via
   `buildinfo.version_string()`, and `luxe chat` gains
   `--verbose/--show-reasoning/--no-terse/--debug/--theme` startup flags
@@ -1043,12 +1045,12 @@ never touches this module.
   PR/checks/issue work doesn't require `/bash` unrestricted; the hint extends
   the explicit-ask rule to gh's remote mutations (view freely; never
   create/merge/close via gh unasked)
-- `/ctx` sizes are 32K/64K/128K/256K/384K/512K/768K/1M (2026-12-19, replacing
+- `/ctx` sizes are 32K, 64K, then every 128K up to 1M (2026-12-19, replacing
   small…huge, which `resolve_ctx` still accepts for old wrapper scripts but
   nothing offers). Bare `/ctx` in the TUI is a slider (`tui.CtxScreen`, seam
   `CommandContext.pick_ctx`): ←/→, Enter, esc; sizes past `ctx_ceiling` are
   greyed out and cannot be reached, which for local weights means nothing above
-  256K. The line REPL prints the list. A size within 10% of the ceiling counts
+  256K unless the manifest's `ctx_max` says so (m5's Glimmer: 1M). The line REPL prints the list. A size within 10% of the ceiling counts
   as reachable (`ctx_step_fits`): catalogs quote 1M as 1,000,000.
 - `/ctx <size>` sets a per-session `num_ctx` override; it is CHAT-ONLY
   and always clamped to `SlotManager.ctx_ceiling`, so a request can never

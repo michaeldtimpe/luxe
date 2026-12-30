@@ -207,8 +207,8 @@ def test_first_use_evicts_other_residents(monkeypatch):
 
 def test_ctx_ceiling_clamps_per_model(monkeypatch):
     """The manifest's ctx_max keys on the model the slot CURRENTLY resolves
-    to — main uncapped, fallback capped, and a degrade applies the fallback's
-    cap automatically."""
+    to — main on the role's ceiling, fallback lower, and a degrade applies the
+    fallback's cap automatically. An entry may also be higher than the role's."""
     import luxe.config as config_mod
 
     from luxe.config import HostManifest, RoleConfig
@@ -222,7 +222,7 @@ def test_ctx_ceiling_clamps_per_model(monkeypatch):
                                       num_ctx_max=262144)},
         hosts={"here": HostManifest(main="Main-M", fallback="Fb-M",
                                     ctx_max={"Fb-M": 32768,
-                                             "Big-M": 999999999})},
+                                             "Big-M": 1048576})},
     )
     sm = slots_mod.SlotManager(cfg)
     assert sm.ctx_ceiling("chat") == 262144      # main: role ceiling only
@@ -230,8 +230,31 @@ def test_ctx_ceiling_clamps_per_model(monkeypatch):
     sm._degrade("test")                          # now resolving to Fb-M
     assert sm.ctx_ceiling("chat") == 32768       # fallback's cap applies
 
-    sm.set_override("chat", "Big-M")             # manual pick, huge cap
-    assert sm.ctx_ceiling("chat") == 262144      # role ceiling still wins
+    sm.set_override("chat", "Big-M")             # manual pick, higher cap
+    assert sm.ctx_ceiling("chat") == 1048576
+
+
+def test_m5_opens_at_256k_and_offers_1m_in_128k_steps(monkeypatch):
+    """The shipped config on m5 (2026-12-30): Glimmer starts at 256K and every
+    128K step up to 1M is selectable; its fallback keeps the role's 256K."""
+    from pathlib import Path
+
+    import luxe.config as config_mod
+    from luxe.chat.session import CTX_TIERS, ctx_step_fits
+
+    monkeypatch.setattr(slots_mod, "Backend", ManifestBackend)
+    ManifestBackend.served = ["Muse-Glimmer-1.5-30B-6bit", "Qwen3.6-35B-A3B-6bit"]
+    monkeypatch.setattr(config_mod, "short_hostname", lambda: "m5")
+    cfg = config_mod.load_config(Path(__file__).parent.parent / "configs/chat.yaml")
+    sm = slots_mod.SlotManager(cfg)
+    assert sm.default_num_ctx("chat") == 256 * 1024
+    ceiling = sm.ctx_ceiling("chat")
+    assert ceiling == 1024 * 1024
+    usable = [n for n in CTX_TIERS.values() if ctx_step_fits(n, ceiling)]
+    assert usable[2:] == [k * 128 * 1024 for k in range(1, 9)]
+    sm._degrade("test")
+    assert sm.ctx_ceiling("chat") == 256 * 1024
+    assert sm.default_num_ctx("chat") == 32768
 
 
 def test_role_for_applies_per_model_max_steps(monkeypatch):
