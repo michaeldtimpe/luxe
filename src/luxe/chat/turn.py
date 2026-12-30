@@ -350,17 +350,17 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
 
     # MCP tools (cli `--mcp`, chat-only): inspection tools ride every turn;
     # tools matching the server's `gate_tools` (mutating remote operations)
-    # need /write, like the native mutation surface, and `/mcp ask|all`. Withheld
+    # need `/mcp ask|all`, NOT /write, and never run in a `/plan` draft. Withheld
     # entirely for a model whose template can't call tools.
     mcp_surface = mcptools.active()
     mutating_tools = (mcp_surface.mutating_names if mcp_surface is not None
                       else frozenset())
+    mcp_on = session.mcp_mode != "off"
     if mcp_surface is not None and caps.usable:
         extra_tool_defs.extend(mcp_surface.always_defs)
-        mcp_on = session.mcp_mode != "off"
-        if write_on and mcp_on:
+        if mcp_on and not plan_mode:
             extra_tool_defs.extend(mcp_surface.gated_defs)
-        extra_tool_fns.update(mcp_surface.fns_for(write_on, mcp_on))
+        extra_tool_fns.update(mcp_surface.fns_for(mcp_on, drafting=plan_mode))
 
     # `--ref` folders: read-only, so they ride every turn.
     if caps.usable:
@@ -368,14 +368,16 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         extra_tool_defs.extend(_ref_defs)
         extra_tool_fns.update(_ref_fns)
 
-    # Last, so nothing registered above escapes it. Read-only turns hold only
-    # refusal stubs under the gated names; there is nothing to approve.
-    if approver is not None and write_on:
+    # Last, so nothing registered above escapes it. With both gates closed, or
+    # in a /plan draft, the gated names hold only refusal stubs; there is
+    # nothing to approve.
+    if approver is not None and (write_on or mcp_on) and not plan_mode:
         extra_tool_fns = approver.wrap(
             extra_tool_fns,
             gated_defs=mcp_surface.gated_defs if mcp_surface is not None else [],
             unrestricted_bash=session.unrestricted_bash,
-            mcp_mode=session.mcp_mode)
+            mcp_mode=session.mcp_mode, write_on=write_on,
+            always_ask=mcp_surface.always_ask if mcp_surface is not None else ())
     # Outermost: a guarded call is refused without asking anybody.
     extra_tool_fns = guard.wrap(extra_tool_fns)
 

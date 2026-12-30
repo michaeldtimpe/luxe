@@ -32,7 +32,7 @@ Useful startup flags (both commands): `--repo <dir>` · `--backend <name>` ·
 | bash | allowlisted | `/bash` | unrestricted shell (chains, pipes, redirects); needs write mode |
 | web | OFF | `/web` | `web_fetch`, `web_search`, `web_answer` (search/answers need keys) |
 | ctx | role default | `/ctx` (←/→ slider) or `/ctx 128K` | bigger context window, clamped to the model's ceiling |
-| MCP | none | startup only: `luxe chat --mcp <name>` | namespaced `mcp__<server>__<tool>`; mutating ones need `/write` + `/mcp ask\|all` |
+| MCP | none | startup only: `luxe chat --mcp <name>` | namespaced `mcp__<server>__<tool>`; mutating ones need `/mcp ask\|all` (or `--mcp-approve`) |
 
 A read-only session honestly reports it has no file-creation tool. That is the
 gate, not a missing feature — `/write`.

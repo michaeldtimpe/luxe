@@ -267,12 +267,19 @@ the live internet.
 
 **`/mcp off|ask|all`:** `off` (default) refuses MCP tools that change something,
 `ask` asks before each such call, `all` answers every approval prompt yes, bash
-included (`--guard` rules still refuse). These tools also need `/write`.
+included (`--guard` rules still refuse). These tools do not need `/write`, which
+only covers file tools and bash. `--mcp-approve off|ask|all` sets the mode at
+startup (with `--mcp <name>`).
 
-**Approval prompts:** in chat, every write-gated MCP call and every unrestricted
+**Approval prompts:** in chat, every gated MCP call and every unrestricted
 bash call (`/bash`, `--dev`) asks first; type `y` to run it once, or `a` to allow
-bash for the rest of the turn. `--approve all` also asks for allowlisted bash,
-`--approve off` never asks. Without a terminal (piped stdin) those calls are
+bash for the rest of the turn. For a gated MCP tool, `s` allows that one tool
+(say `mcp__ops__restart_thing`) until the session ends; `/mcp` lists such tools,
+`/mcp forget [tool]`, `/mcp ask` and `/mcp off` drop them. `--approve all`
+also asks for allowlisted bash, `--approve off` never asks (gated MCP tools still
+follow `/mcp`). A server's `always_ask` list (names that are also in
+`gate_tools`, for example a remote shell `run`) asks on every call, `/mcp all`
+included, and never offers `s`. Without a terminal (piped stdin) those calls are
 refused. `--ref PATH` attaches a folder outside the repo read-only.
 
 **Git & MCP:** native read-only `git_diff/log/show` tools are always available; for
@@ -415,7 +422,7 @@ luxe chat --mcp pdf --mcp-config <config with a pdf entry>
 `configs/mcp.yaml` carries a commented `pdf` stanza to copy. Tools arrive
 namespaced `mcp__pdf__<tool>`:
 
-| read-only | mutating (needs `/write` and `/mcp ask` or `all`) |
+| read-only | mutating (needs `/mcp ask` or `all`) |
 |---|---|
 | `pdf_info`, `pdf_text`, `pdf_form_fields`, `pdf_printers` | `pdf_unlock`, `pdf_fill`, `pdf_overlay`, `pdf_merge`, `pdf_split`, `pdf_rotate`, `pdf_to_images`, `images_to_pdf`, `pdf_print` |
 

@@ -399,7 +399,7 @@ def test_mcp_mode_sets_shows_and_rejects(ctx):
     assert ctx.session.mcp_mode == "off"
     cmd.dispatch("/mcp ALL", ctx)
     assert ctx.session.mcp_mode == "all"
-    assert "/write" in _text(ctx)               # still read-only, and says so
+    assert "/write" in _text(ctx)               # bash still off, and says so
     assert ctx.session.write_enabled is False
     for bad in ("/mcp", "/mcp on", "/mcp ask please"):
         cmd.dispatch(bad, ctx)
@@ -409,6 +409,29 @@ def test_mcp_mode_sets_shows_and_rejects(ctx):
     assert ctx.session.mcp_mode == "ask"
     cmd.dispatch("/mcp off", ctx)
     assert ctx.session.mcp_mode == "off"
+
+
+def test_mcp_lists_and_forgets_tools_allowed_for_the_session(ctx):
+    a, b = "mcp__ops__restart_thing", "mcp__ops__stop_thing"
+    allowed = ctx.session.mcp_allowed
+
+    def after(line):
+        allowed.update((a, b))
+        cmd.dispatch(line, ctx)
+        return allowed
+
+    ctx.session.mcp_mode = "ask"
+    assert after("/mcp") == {a, b}
+    assert a in _text(ctx) and b in _text(ctx)
+    assert after("/mcp all") == {a, b}
+    assert after(f"/mcp forget {a}") == {b}
+    assert ctx.session.mcp_mode == "all"        # forget leaves the mode alone
+    assert after("/mcp forget mcp__ops__nope") == {a, b}
+    assert "not allowed" in _text(ctx)
+    assert after(f"/mcp forget {a} {b}") == {a, b}
+    assert "Usage: /mcp" in _text(ctx)
+    for line in ("/mcp forget", "/mcp ask", "/mcp off"):
+        assert after(line) == set()
 
 
 def test_compare_hook_invoked(ctx):

@@ -22,6 +22,7 @@ import fnmatch
 import logging
 import threading
 import time
+from collections.abc import Callable, Iterable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -64,8 +65,11 @@ class MCPServerConfig:
     # appears in config — same rule as backends' api_key_env.
     api_key_env: str = ""
     # fnmatch patterns (raw tool names) that mutate remote state; interactive
-    # chat only exposes them in write mode. Empty = nothing gated.
+    # chat only exposes them under `/mcp ask|all`. Empty = nothing gated.
     gate_tools: list[str] = field(default_factory=list)
+    # fnmatch patterns for gated tools that ask on EVERY call in chat, `/mcp all`
+    # included (a remote shell). Each must also be matched by `gate_tools`.
+    always_ask: list[str] = field(default_factory=list)
     # fnmatch allowlist (raw tool names); empty = expose every tool.
     only_tools: list[str] = field(default_factory=list)
 
@@ -76,6 +80,16 @@ class MCPServerConfig:
 
     def tool_gated(self, tool_name: str) -> bool:
         return any(fnmatch.fnmatch(tool_name, p) for p in self.gate_tools)
+
+    def tool_always_asks(self, tool_name: str) -> bool:
+        return any(fnmatch.fnmatch(tool_name, p) for p in self.always_ask)
+
+    def ungated_always_ask(self, tool_names: Iterable[str] = ()) -> list[str]:
+        """The plain names in `always_ask`, and those of `tool_names` it
+        matches, that `gate_tools` does not match."""
+        plain = [p for p in self.always_ask if not set(p) & set("*?[")]
+        return [t for t in dict.fromkeys([*plain, *tool_names])
+                if self.tool_always_asks(t) and not self.tool_gated(t)]
 
 
 @dataclass
@@ -121,6 +135,11 @@ def _expand_path(value: str) -> str:
     return out
 
 
+def _str_list(value: Any) -> list[str]:
+    """A bare string is one entry, not a list of its letters."""
+    return [value] if isinstance(value, str) else [str(x) for x in value or []]
+
+
 def load_mcp_config(path: str | Path | None = None) -> MCPClientConfig:
     p = Path(path) if path else default_mcp_config_path()
     if not p.is_file():
@@ -143,6 +162,7 @@ def load_mcp_config(path: str | Path | None = None) -> MCPClientConfig:
                      for k, v in (s.get("headers") or {}).items()},
             api_key_env=str(s.get("api_key_env", "")),
             gate_tools=[str(x) for x in s.get("gate_tools", []) or []],
+            always_ask=_str_list(s.get("always_ask")),
             only_tools=[str(x) for x in s.get("only_tools", []) or []],
         ))
     cb_raw = client_raw.get("circuit_breaker", {}) or {}
@@ -516,7 +536,16 @@ class MCPClientManager:
     def is_write_gated(self, namespaced_name: str) -> bool:
         """True when this `mcp__server__tool` def matches its server's
         `gate_tools` patterns — i.e. it mutates remote state and interactive
-        chat should withhold it until write mode is on."""
+        chat should withhold it until `/mcp` is `ask` or `all`."""
+        return self._matches(namespaced_name, MCPServerConfig.tool_gated)
+
+    def is_always_ask(self, namespaced_name: str) -> bool:
+        """True when this `mcp__server__tool` def matches its server's
+        `always_ask` patterns."""
+        return self._matches(namespaced_name, MCPServerConfig.tool_always_asks)
+
+    def _matches(self, namespaced_name: str,
+                 predicate: Callable[[MCPServerConfig, str], bool]) -> bool:
         from luxe.mcp.bridge import split_namespaced_name
         parts = split_namespaced_name(namespaced_name)
         if parts is None:
@@ -525,7 +554,7 @@ class MCPClientManager:
         runtime = self._servers.get(server)
         if runtime is None:
             return False
-        return runtime.cfg.tool_gated(tool)
+        return predicate(runtime.cfg, tool)
 
     def _record_failure(self, runtime: _ServerRuntime, reason: str) -> None:
         runtime.consecutive_failures += 1
