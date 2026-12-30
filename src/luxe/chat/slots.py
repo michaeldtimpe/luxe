@@ -190,21 +190,21 @@ class SlotManager:
         32K default, 2026-08-17).
 
         Otherwise, unchanged: the role's `num_ctx_max` (or its `num_ctx` when
-        no expansion is configured), further clamped by the host manifest's
-        per-MODEL `ctx_max` for the model this slot currently resolves to —
-        overrides and auto-degrade included, so a session that lands on the
-        dense fallback clamps to the dense cap automatically.
+        no expansion is configured), REPLACED by the host manifest's per-MODEL
+        `ctx_max` when the model this slot currently resolves to has one, in
+        either direction (2026-12-30: m5's Glimmer goes past the role's 256K).
+        Overrides and auto-degrade included, so a session that lands on the
+        fallback gets the fallback's ceiling automatically.
         """
         served = self.catalog_context_length(self.model_for(slot))
         if served:
             return served
-        role = self.role_for(slot)
-        ceiling = role.num_ctx_max or role.num_ctx
         if self.manifest is not None:
             cap = self.manifest.ctx_max.get(self.model_for(slot), 0)
             if cap:
-                ceiling = min(ceiling, cap)
-        return ceiling
+                return cap
+        role = self.role_for(slot)
+        return role.num_ctx_max or role.num_ctx
 
     def default_num_ctx(self, slot: str) -> int:
         """The window a turn uses when the user hasn't set one with `/ctx`.

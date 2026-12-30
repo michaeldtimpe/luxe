@@ -183,7 +183,7 @@ def _shared_chat_options(f):
         click.option("--ctx", "ctx_tier", default=None,
                      callback=_check_ctx, metavar="SIZE",
                      help="Start with this context window: 32K, 64K, 128K, "
-                          "256K, 384K, 512K, 768K, 1M or a token count "
+                          "256K and on in 128K steps to 1M, or a token count "
                           "(clamped per-turn to the box/model ceiling, same "
                           "as /ctx)."),
         click.option("--frontier", "frontier", is_flag=True, default=False,

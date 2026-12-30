@@ -179,7 +179,8 @@ def test_chat_yaml_manifests_declare_fallbacks():
     m5, glimmer = cfg.hosts["m5"], "Muse-Glimmer-1.5-30B-6bit"
     champ_id = "Qwen3.6-35B-A3B-6bit"
     assert (m5.main, m5.fallback) == (glimmer, champ_id)
-    assert m5.num_ctx[glimmer] == 131072 and m5.max_steps[glimmer] == 150
+    assert m5.num_ctx[glimmer] == 262144 and m5.max_steps[glimmer] == 150
+    assert m5.ctx_max[glimmer] == 1048576
     assert glimmer in m5.reasoning_roundtrip and glimmer in m5.failed_output
     for per_model in (m5.num_ctx, m5.max_steps, m5.ctx_max,
                       m5.reasoning_roundtrip, m5.failed_output):

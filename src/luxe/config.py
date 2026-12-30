@@ -377,10 +377,10 @@ class HostManifest(BaseModel):
     # `num_ctx_max` says what the BOX allows; this says what a specific model
     # on this box allows — KV-cache cost differs wildly per architecture
     # (Qwen3.6 dense = 64 KB/token vs MoE = 20 KB/token, 2026-07-30 audit), so
-    # one role ceiling can't be right for both. The effective `/ctx` ceiling
-    # is min(role ceiling, this cap for the CURRENT model); absent entry = no
-    # extra cap. Applies live: a session degraded to the fallback clamps to
-    # the fallback's cap on its next turn.
+    # one role ceiling can't be right for both. An entry for the CURRENT model
+    # replaces the role ceiling, lower or higher; absent entry = the role's.
+    # Applies live: a session degraded to the fallback gets the fallback's
+    # ceiling on its next turn.
     ctx_max: dict[str, int] = Field(default_factory=dict)
     # Per-MODEL step limit (model calls per turn), keyed by model id; replaces
     # the role's `max_steps` while a slot resolves to that model. Models differ

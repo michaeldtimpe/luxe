@@ -235,7 +235,7 @@ palettes). The shipped **default palette is `cool`**, resolved `--theme` flag �
 terminal/YASL theme instead. The banner shows the build's git short-SHA so a run
 is traceable to a commit. `/ctx` opens a ←/→ slider from 32K
 to 1M (or `/ctx 256K` directly); sizes past the model's ceiling are greyed out, so
-local models stop at 256K or lower. `--ctx SIZE` and `--frontier` set both at start.
+local models stop at 256K or lower (Glimmer on m5 goes to 1M). `--ctx SIZE` and `--frontier` set both at start.
 
 **Web (`/web`, default OFF):** `web_fetch` retrieves a page over HTTP(S) and
 returns readable markdown (HTML stripped to prose/headings/code/links; JSON and

@@ -125,12 +125,13 @@ hosts:
     # The champion stays as the fallback: fast, light and well known, which is
     # what a session needs when the main will not load.
     fallback: "Qwen3.6-35B-A3B-6bit"
-    # Glimmer runs the way it was benched: a 128K window, up to 150 steps,
+    # Glimmer runs the way it was benched: a 256K window (2026-12-30: 18 long
+    # sessions, no worse than 128K and 9% faster; 512K did as well), 150 steps,
     # its own reasoning sent back between steps, and the output
     # of failed commands shown. Reasoning effort, sampling and Glimmer's
     # drafter are oMLX model settings on m5, not luxe's.
     num_ctx:
-      "Muse-Glimmer-1.5-30B-6bit": 131072
+      "Muse-Glimmer-1.5-30B-6bit": 262144
     max_steps:
       "Muse-Glimmer-1.5-30B-6bit": 150
     reasoning_roundtrip:
@@ -138,8 +139,9 @@ hosts:
     failed_output:
       - "Muse-Glimmer-1.5-30B-6bit"
     ctx_max:
-      # Glimmer: the largest window tested, not a hard limit.
-      "Muse-Glimmer-1.5-30B-6bit": 131072
+      # Glimmer: the model's own limit, by hand with `/ctx`. 13 KB/token, so a
+      # full 1M is about 14 GB of KV. Benched up to 512K (prompts to 263K).
+      "Muse-Glimmer-1.5-30B-6bit": 1048576
   # Small hosts run the MoE as main (flipped 2026-07-30 after real-turn data:
   # Qwen3.6 is a multimodal family, so oMLX routes it to the slow vlm engine —
   # the dense 27B prefills at ~65 tok/s with no cache reuse (63-74s chat

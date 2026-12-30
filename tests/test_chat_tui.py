@@ -791,6 +791,7 @@ def test_aborted_turn_recovery_runs_on_the_worker_not_the_ui_thread(
     (32768, 262144, ["right"] * 9 + ["enter"], "256K"),      # local: stops at 256K
     (262144, 1_000_000, ["right"] * 9 + ["enter"], "1M"),    # hosted, decimal 1M
     (262144, 1_048_576, ["enter"], "256K"),                  # opens on the active size
+    (262144, 1_048_576, ["right"] * 3 + ["enter"], "640K"),  # 128K a step
     (65536, 262144, ["left"] * 5 + ["enter"], "32K"),
     (65536, 262144, ["right", "escape"], ""),
     (8192, 8192, ["right", "enter"], ""),                    # nothing fits
