@@ -226,3 +226,74 @@ def test_bare_command_is_unchanged(tmp_path):
     server = load_mcp_config(cfg_path).servers[0]
     assert server.command == "uvx"
     assert server.args == ["mcp-server-git", "--repository", "."]
+
+
+def test_gate_tools_reach_the_loop_as_mutating_tools(tmp_path, monkeypatch):
+    """Config file -> startup -> prepare_turn -> run_single -> run_agent. The
+    server without `gate_tools` contributes nothing, whatever its tool names."""
+    from types import SimpleNamespace
+
+    import pytest
+
+    from luxe.agents import single
+    from luxe.chat import launch
+    from luxe.chat import slots as slots_mod
+    from luxe.chat.session import ChatSession
+    from luxe.chat.turn import prepare_turn
+    from luxe.config import PipelineConfig, RoleConfig
+
+    def start(self):
+        for s in self.cfg.servers:
+            self._servers[s.name] = _ServerRuntime(cfg=s, session=object(), tools=[
+                SimpleNamespace(name=n, description=n, inputSchema={"type": "object"})
+                for n in ("status", "import_item")])
+        return self
+
+    class _Backend:
+        def __init__(self, base_url="", model="", timeout_s=1.0, api_key=""):
+            self.base_url, self.model = base_url, model
+
+        def unload_all_loaded(self, *, except_for=None):
+            return {}
+
+        def thermal_guard(self, *a, **k):
+            return True
+
+    got: dict = {}
+
+    def capture(backend, role_cfg, **kw):
+        got.update(kw)
+        raise RuntimeError("captured")
+
+    monkeypatch.setattr(MCPClientManager, "start", start)
+    monkeypatch.setattr(slots_mod, "Backend", _Backend)
+    monkeypatch.setattr(single, "run_agent", capture)
+    p = _write_cfg(tmp_path, """
+        client:
+          servers:
+            - name: sim
+              command: x
+              gate_tools: ["import_item"]
+            - name: plain
+              command: x
+    """)
+    cfg = PipelineConfig(models={"monolith": "M"}, roles={
+        "monolith": RoleConfig(model_key="monolith", tools=["read_file"])})
+
+    def mutating(names):
+        launch._start_mcp(names, str(p), read_only=False)
+        s = ChatSession(repo_path=str(tmp_path))
+        s.write_enabled, s.mcp_mode = True, "all"
+        prep = prepare_turn("hello", s, slots_mod.SlotManager(cfg), cfg,
+                            frozenset(), lambda m: "review")
+        with pytest.raises(RuntimeError, match="captured"):
+            prep.call(lambda *a, **k: None)
+        return got["mutating_tools"], set(got["tool_fns"])
+
+    try:
+        names, fns = mutating(("sim", "plain"))
+        assert names == {"mcp__sim__import_item"}
+        assert {"mcp__sim__import_item", "mcp__plain__import_item"} <= fns
+        assert mutating(("plain",))[0] == frozenset()
+    finally:
+        mcptools.clear()

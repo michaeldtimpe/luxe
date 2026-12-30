@@ -353,6 +353,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # need /write, like the native mutation surface, and `/mcp ask|all`. Withheld
     # entirely for a model whose template can't call tools.
     mcp_surface = mcptools.active()
+    mutating_tools = (mcp_surface.mutating_names if mcp_surface is not None
+                      else frozenset())
     if mcp_surface is not None and caps.usable:
         extra_tool_defs.extend(mcp_surface.always_defs)
         mcp_on = session.mcp_mode != "off"
@@ -520,7 +522,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
             extra_tool_fns=extra_tool_fns, on_tool_event=on_event,
             on_token=on_token, on_progress=on_progress, on_notice=on_notice,
             run_id=run_id, phase="chat", extra_context=extra_context,
-            prior_messages=prior_messages,
+            prior_messages=prior_messages, mutating_tools=mutating_tools,
         )
 
     return TurnPrep(

@@ -12,7 +12,7 @@ norm.
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, Collection
 
 from luxe.agents.loop import AgentResult, OnToolEvent, run_agent
 from luxe.agents.prompts import get as get_prompt, resolve_prompt_ids
@@ -105,6 +105,7 @@ def run_single(
     phase: str = "main",
     extra_context: str = "",
     prior_messages: list[dict] | None = None,
+    mutating_tools: Collection[str] = (),
 ) -> AgentResult:
     """Run the single-mode agent end-to-end on a goal.
 
@@ -126,6 +127,9 @@ def run_single(
     `extra_context` (the caller's follow-up blocks). If `run_agent` rejects
     the prior messages it starts fresh from that same short message — callers
     only pass them when the frame they were built under is unchanged.
+
+    `mutating_tools` (chat-only) names the extra tools that change state; see
+    `run_agent`.
 
     `cache` is accepted and ignored (deprecated 2026-09 with `ToolCache`,
     which nothing ever constructed); kept so existing callers keep working.
@@ -176,6 +180,7 @@ def run_single(
         run_id=run_id,
         phase=phase,
         prior_messages=prior_messages,
+        mutating_tools=mutating_tools,
     )
 
 
