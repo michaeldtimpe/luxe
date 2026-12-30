@@ -13,7 +13,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 
 from luxe.agents.convergence import (
     apply_slew_rate,
@@ -357,6 +357,8 @@ class _Run:
     on_progress: Callable[[float], None] | None
     on_notice: Callable[[str], None] | None
     on_tool_event: OnToolEvent | None
+    # Extra tools the caller declares mutating (`run_agent`).
+    mutating_tools: frozenset[str]
 
     def notice(self, text: str) -> None:
         _display(self.on_notice, text, "on_notice")
@@ -1297,6 +1299,16 @@ def _track_dispatched(run: _Run, st: LoopState, tc: ToolCallResponse,
     if (tc.name == "bash" and _changes_tree(tc.arguments.get("command"))
             and _ran(executed)):
         st.seen_calls = {key}
+    # The same rule for an extra tool the caller declared mutating (a gated
+    # MCP tool): the re-read that verifies the change must run. Its own key
+    # and the write keys stay. An error, which is also how a refused approval
+    # or a guard block arrives, resets nothing.
+    if tc.name in run.mutating_tools and not executed.error:
+        kept = {k for k in st.seen_calls
+                if k == key or k.partition(":")[0] in _WRITE_TOOLS}
+        emit("dedup_reset_after_mutation", step=step, name=tc.name,
+             keys_dropped=len(st.seen_calls) - len(kept))
+        st.seen_calls = kept
     # v1.10 — append to tool_history for the convergence score.
     # Bounded to the last TOOL_HISTORY_MAX entries; only
     # successfully-dispatched calls (errors don't represent observed
@@ -1703,6 +1715,7 @@ def run_agent(
     on_progress: Callable[[float], None] | None = None,
     on_notice: Callable[[str], None] | None = None,
     prior_messages: list[dict[str, Any]] | None = None,
+    mutating_tools: Collection[str] = (),
 ) -> AgentResult:
     """Run the agent loop: chat → tool calls → dispatch → repeat.
 
@@ -1738,6 +1751,11 @@ def run_agent(
     resumes from it. `prior_messages[0]` must be the same system message; a
     mismatch is ignored (fresh start, `turn_carry_rejected` event). None —
     every benchmark/maintain caller — is the unchanged fresh start.
+
+    `mutating_tools` (2026-12-30, chat-only) names the tools in `tool_fns`
+    that change state outside the repo. A successful call to one makes
+    earlier results stale, so it clears the duplicate-call memory. Empty —
+    every benchmark/maintain caller — changes nothing.
 
     `cache` / `cacheable` are ACCEPTED AND IGNORED (deprecated 2026-09). They
     fed a per-task `ToolCache` that no caller ever constructed, so every run
@@ -1824,6 +1842,7 @@ def run_agent(
         early_bail_message=early_bail_message,
         on_token=on_token, on_progress=on_progress, on_notice=on_notice,
         on_tool_event=on_tool_event,
+        mutating_tools=frozenset(mutating_tools),
     )
     # The previous iteration's response. Bound here (not just inside the loop)
     # because the pre-step clean-exit guards below read it before this step's

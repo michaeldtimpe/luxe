@@ -1234,7 +1234,9 @@ never touches this module.
   configs/mcp.yaml — OPT-IN since the 2026-09 review (a server with an empty
   `enabled_for` is never started there; the old "empty = every task" reading
   leaked codex_one + cpa into every bench run from 2026-08-25) — and never
-  touches `chat/mcptools.py`.
+  touches `chat/mcptools.py`. The `gate_tools` matches are also passed to the
+  loop as `mutating_tools` (2026-12-30, `MCPSurface.mutating_names`): a
+  successful call to one lets an earlier read run again (agents.sdd).
 - Per-call approval (2026-12-19, `chat/approval.py`; `--approve gated|all|off`,
   default `gated`, fixed for the session). `/write` decides which tools a
   session has; this decides whether one call runs. `gated` asks for write-gated

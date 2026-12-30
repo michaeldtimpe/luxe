@@ -909,6 +909,16 @@ reintroduce any of them without new evidence.
   SWE-bench runs). The command's own key stays, so an immediate identical repeat
   is still refused; a refused command or exit 126/127 clears nothing. A model
   alternating two such commands is bounded by `max_steps` only. No flag.
+- **A successful call to a declared mutating extra tool clears the dedup keys**
+  (2026-12-30, `run_agent(mutating_tools=)`, passed through `run_single`).
+  Before, the re-read that verifies a remote change was refused as a repeat of
+  the read made before it, and two such steps aborted the turn. The call's own
+  key and the write_file/edit_file keys stay, so an immediate identical repeat
+  is still refused; an error clears nothing (a refused approval, a guard block
+  and a gate stub are errors). The set comes from the caller's configuration,
+  never from the tool's name. Telemetry: `dedup_reset_after_mutation` (name,
+  keys_dropped). Empty by default: benchmark/maintain are byte-identical. As
+  with git, alternating two such tools is bounded by `max_steps` only. No flag.
 
 ### Prefix-cache accounting + the two cache experiments (2026-10-15)
 

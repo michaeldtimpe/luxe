@@ -206,3 +206,102 @@ def test_changes_tree_reads_the_subcommand():
     for c in ("git stash list", "git show stash@{0}", "grep 'git' x",
               "git log checkout", "git diff --stat", "legit stash", ""):
         assert not loop_mod._changes_tree(c), c
+
+
+# --- a successful call to a declared mutating extra tool invalidates the seen
+# calls (2026-12-30: a chat model queued an import through an MCP server, and
+# the status read that verifies it was refused as a repeat of the one before).
+
+STATUS = "mcp__sim__media_title_status"
+IMPORT = "mcp__sim__import_queue_item"
+
+
+def _run_mcp(script, monkeypatch, mutating=(IMPORT,), import_result=("queued", None)):
+    ran: list[str] = []
+    events: list[tuple[str, dict]] = []
+    monkeypatch.setattr(loop_mod, "append_event",
+                        lambda run_id, kind, **kw: events.append((kind, kw)))
+
+    def tool(name, answer):
+        return lambda a: (ran.append(name) or answer())
+    backend = _ScriptedBackend(script)
+    result = run_agent(
+        backend=backend,
+        role_cfg=RoleConfig(model_key="t", num_ctx=8192, max_steps=10,
+                            max_tokens_per_turn=512, temperature=0.0),
+        system_prompt="s", task_prompt="t",
+        tool_defs=[_def(STATUS, "app", "title"), _def(IMPORT, "item"),
+                   _def("edit_file", "path", "old_string", "new_string")],
+        tool_fns={STATUS: tool(STATUS, lambda: (f"imports={ran.count(IMPORT)}", None)),
+                  IMPORT: tool(IMPORT, lambda: import_result),
+                  "edit_file": tool("edit_file", lambda: ("ok", None))},
+        run_id="t", mutating_tools=mutating)
+    answers = [m["content"] for m in backend.calls[-1] if m.get("role") == "tool"]
+    resets = [kw for kind, kw in events if kind == "dedup_reset_after_mutation"]
+    return result, ran, answers, resets
+
+
+def _status(i):
+    return _call(i, STATUS, app="tv", title="x")
+
+
+def _import(i, item="1"):
+    return _call(i, IMPORT, item=item)
+
+
+def test_a_read_repeated_after_a_mutating_call_runs_again(monkeypatch):
+    result, ran, answers, resets = _run_mcp(
+        [_status(1), _import(2), _status(3), _import(4, "2"), _status(5)], monkeypatch)
+    assert ran == [STATUS, IMPORT, STATUS, IMPORT, STATUS]
+    assert answers == ["imports=0", "queued", "imports=1", "queued", "imports=2"]
+    assert not result.aborted
+    assert [(r["name"], r["keys_dropped"]) for r in resets] == [(IMPORT, 1), (IMPORT, 2)]
+
+
+def test_the_verifying_read_does_not_count_toward_the_abort(monkeypatch):
+    # Before, both later reads were refused: two repeat steps, turn over.
+    result, ran, answers, _ = _run_mcp(
+        [_status(1), _import(2), _status(3), _status(4)], monkeypatch)
+    assert not result.aborted
+    assert ran == [STATUS, IMPORT, STATUS]
+    assert answers[2] == "imports=1" and answers[3].startswith("You already called")
+
+
+def test_an_immediate_repeat_of_a_mutating_call_is_still_deduplicated(monkeypatch):
+    _, ran, answers, resets = _run_mcp([_import(1), _import(2)], monkeypatch)
+    assert ran == [IMPORT] and len(resets) == 1
+    assert answers[1].startswith("You already called")
+
+
+def test_a_mutating_call_keeps_the_file_write_keys(monkeypatch):
+    edit = dict(path="a.py", old_string="a", new_string="b")
+    _, ran, _, _ = _run_mcp(
+        [_call(1, "edit_file", **edit), _import(2), _call(3, "edit_file", **edit)],
+        monkeypatch)
+    assert ran == ["edit_file", IMPORT]
+
+
+def test_repeated_reads_with_no_mutation_between_still_abort(monkeypatch):
+    result, ran, _, resets = _run_mcp(
+        [_import(1), _status(2), _status(3), _status(4), _import(5, "2")], monkeypatch)
+    assert ran == [IMPORT, STATUS] and len(resets) == 1
+    assert result.aborted and "Stuck in loop" in result.abort_reason
+
+
+def test_a_mutating_call_that_errors_does_not_invalidate(monkeypatch):
+    for err in ("server said no", "NOT run: the user said no"):
+        _, ran, answers, resets = _run_mcp(
+            [_status(1), _import(2), _status(3)], monkeypatch, import_result=("", err))
+        assert ran == [STATUS, IMPORT] and not resets, err
+        assert answers[2].startswith("You already called"), err
+
+
+def test_a_schema_rejected_mutating_call_does_not_invalidate(monkeypatch):
+    _, ran, _, resets = _run_mcp([_status(1), _call(2, IMPORT), _status(3)], monkeypatch)
+    assert ran == [STATUS] and not resets
+
+
+def test_a_write_like_name_alone_does_not_invalidate(monkeypatch):
+    _, ran, _, resets = _run_mcp(
+        [_status(1), _import(2), _status(3)], monkeypatch, mutating=())
+    assert ran == [STATUS, IMPORT] and not resets

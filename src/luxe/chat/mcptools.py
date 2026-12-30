@@ -31,6 +31,11 @@ class MCPSurface:
     # MCPClientManager.server_status — for /tools, /status, /doctor.
     status_fn: Callable[[], list[dict[str, Any]]] | None = None
 
+    @property
+    def mutating_names(self) -> frozenset[str]:
+        """What `prepare_turn` declares to the loop as mutating."""
+        return frozenset(d.name for d in self.gated_defs)
+
     def fns_for(self, write_on: bool, mcp_on: bool) -> dict[str, ToolFn]:
         """The fns to register this turn. Either gate off: every gated name maps to
         a stub that explains the gate (same wording contract as
