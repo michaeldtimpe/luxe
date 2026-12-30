@@ -296,3 +296,18 @@ def test_project_memory_is_read_once_per_turn(chat, monkeypatch):
     assert reads == [session.repo_path]
     turn("two")                        # carried: frame only
     assert reads == [session.repo_path] * 2
+
+
+def test_a_re_fold_past_half_the_window_keeps_what_the_user_said(chat):
+    """long_session_2026_12: the instruction a later turn refers back to must
+    survive the re-fold, in room sized by the turn's own window."""
+    _session, _cfg, calls, knobs, turn = chat
+    said = [f"task {i}: " + f"detail {i} " * 75 + f"end of {i}" for i in range(10)]
+    assert 4000 < sum(map(len, said[:7])) < 32768 * 3 // 16
+    for m in said:
+        turn(m)
+    knobs["prompt_tokens"] = 20_000       # over half of 32768
+    turn("one more")
+    assert not turn("now finish task 0").carried
+    history = calls[-1]["extra_context"]
+    assert all(m in history for m in said)
