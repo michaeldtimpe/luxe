@@ -655,29 +655,59 @@ _MCP_HINTS = {
     "off": ("green", "MCP tools that change something are refused; "
                      "inspection tools still work"),
     "ask": ("yellow", "each MCP call that changes something asks first"),
-    "all": ("red", "NOTHING asks: MCP calls and bash run as if you typed y; "
-                   "--guard rules still refuse"),
+    "all": ("red", "NOTHING asks: MCP calls and bash run as if you typed y, "
+                   "except tools set to always ask; --guard rules still refuse"),
 }
 
 
+def mcp_mode_line(mode: str) -> str:
+    """The mode as `/mcp` reports it; `--mcp-approve` prints it at startup."""
+    style, hint = _MCP_HINTS[mode]
+    return f"mcp: [{style}]{mode.upper()}[/] [dim]({hint})[/]"
+
+
+def _mcp_forget(names, ctx: CommandContext) -> CommandResult:
+    allowed = ctx.session.mcp_allowed
+    if names and names[0] not in allowed:
+        ctx.console.print(f"[yellow]· {escape(names[0])} is not allowed for this "
+                          "session (/mcp lists them)[/]")
+        return CommandResult(handled=True)
+    gone = sorted(names or allowed)
+    allowed.difference_update(gone)
+    ctx.console.print(f"[dim]· asks again: {escape(', '.join(gone))}[/]" if gone
+                      else "[dim]· no MCP tool is allowed for this session[/]")
+    return CommandResult(handled=True)
+
+
 def _mcp(args, ctx: CommandContext) -> CommandResult:
-    """`/mcp [off|ask|all]` — show or set `session.mcp_mode` (approval.py)."""
+    """`/mcp [off|ask|all]` — show or set `session.mcp_mode` (approval.py).
+    `/mcp forget [tool]` — drop one or every tool allowed for the session."""
     from luxe.chat import mcptools
     from luxe.chat.commands import _usage
 
     s = ctx.session
     if args:
         mode = args[0].lower()
+        if mode == "forget" and len(args) <= 2:
+            return _mcp_forget(args[1:], ctx)
         if len(args) > 1 or mode not in _MCP_HINTS:
             return _usage(ctx, "/mcp")
         s.mcp_mode = mode
-    style, hint = _MCP_HINTS[s.mcp_mode]
-    ctx.console.print(f"mcp: [{style}]{s.mcp_mode.upper()}[/] [dim]({hint})[/]")
+        if mode != "all":
+            s.mcp_allowed.clear()
+    ctx.console.print(mcp_mode_line(s.mcp_mode))
+    for name in sorted(s.mcp_allowed):
+        ctx.console.print(f"  [yellow]·[/] {escape(name)}  "
+                          "[dim](allowed for this session)[/]")
+    surf = mcptools.active()
+    for name in sorted(surf.always_ask if surf is not None else ()):
+        ctx.console.print(f"  [yellow]·[/] {escape(name)}  "
+                          "[dim](always asks, under /mcp all too)[/]")
     if s.mcp_mode != "off":
         if not s.write_enabled:
-            ctx.console.print("[dim]· still read-only: /write to enable these "
-                              "tools and bash[/]")
-        if mcptools.active() is None:
+            ctx.console.print("[dim]· file writes and bash are still off "
+                              "(/write)[/]")
+        if surf is None:
             ctx.console.print("[dim]· no MCP server attached (startup only: "
                               "--mcp <name>)[/]")
     return CommandResult(handled=True)

@@ -6,7 +6,7 @@ Opt in from an interactive session:
 
 Tools arrive namespaced `mcp__pdf__<tool>`. The mutating ones (anything that
 writes a file or spools a print job) belong in the server entry's
-`gate_tools`, so `luxe chat` withholds them until `/write`.
+`gate_tools`, so `luxe chat` withholds them until `/mcp ask|all`.
 
 Tool docstrings are the model's documentation — they say what the tool does,
 what it will not do, and what to run when it fails.

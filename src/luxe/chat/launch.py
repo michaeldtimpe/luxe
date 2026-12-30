@@ -192,20 +192,28 @@ def _shared_chat_options(f):
         click.option("--mcp", "mcp_servers", multiple=True,
                      help="Connect this MCP server from the MCP config at "
                           "startup (repeatable). Chat-only; tools matching the "
-                          "server's `gate_tools` need /write and /mcp ask|all."),
+                          "server's `gate_tools` need /mcp ask|all."),
         click.option("--mcp-config", "mcp_config_path", default=None,
                      help="Path to the MCP config YAML for --mcp "
                           "(default: configs/mcp.yaml)."),
         click.option("--mcp-read-only", is_flag=True, default=False,
                      help="Drop `gate_tools`-matching MCP tools entirely — "
-                          "inspection surface only, even in write mode."),
+                          "inspection surface only, whatever /mcp says."),
+        click.option("--mcp-approve", "mcp_approve", default=None,
+                     type=click.Choice(["off", "ask", "all"]),
+                     help="Start with /mcp in this mode: `off` (default) "
+                          "refuses `gate_tools`-matching MCP tools, `ask` asks "
+                          "before each call, `all` answers every approval "
+                          "prompt yes, bash included, except for tools in "
+                          "the server's `always_ask`. Needs --mcp."),
         click.option("--approve", "approve", default="gated",
                      type=click.Choice(["gated", "all", "off"]),
                      help="Ask before each mutating call: `gated` (default) = "
-                          "write-gated MCP tools and unrestricted bash; `all` "
+                          "gated MCP tools and unrestricted bash; `all` "
                           "= every bash call too; `off` = never ask. With no "
                           "terminal to ask on, the call is refused. `/mcp all` "
-                          "answers every prompt yes for the session."),
+                          "answers every prompt yes for the session, except "
+                          "for `always_ask` tools."),
         click.option("--ref", "refs", multiple=True,
                      help="Attach this folder read-only as reference material "
                           "(repeatable): ref_list / ref_read / ref_grep."),
@@ -239,6 +247,7 @@ def _run_interactive(
     mcp_servers: tuple[str, ...] = (),
     mcp_config_path: str | None = None,
     mcp_read_only: bool = False,
+    mcp_approve: str | None = None,
     ephemeral: bool = False,
     approve: str = "gated",
     refs: tuple[str, ...] = (),
@@ -251,6 +260,9 @@ def _run_interactive(
     from luxe.cli import _chat_cfg, _select_backend
     from luxe.tools.fs import set_repo_root
 
+    if mcp_approve is not None and not mcp_servers:
+        raise click.UsageError(
+            "--mcp-approve needs at least one MCP server: add --mcp <name>")
     _enable_ephemeral(ephemeral, resume_session_id)
     theme_name = _resolve_theme_name(theme_name)
 
@@ -299,6 +311,9 @@ def _run_interactive(
 
     mcp_mgr = (_start_mcp(mcp_servers, mcp_config_path, read_only=mcp_read_only)
                if mcp_servers else None)
+    if mcp_approve is not None:
+        from luxe.chat.cmd_toggles import mcp_mode_line
+        console.print(mcp_mode_line(mcp_approve))
     run_app = _pick_front_end()
     flags = StartupFlags(
         keep_loaded=keep_loaded, resume_session_id=resume_session_id,
@@ -306,7 +321,8 @@ def _run_interactive(
         start_web=start_web, start_write=start_write, verbose=startup_verbose,
         show_reasoning=startup_show_reasoning, no_terse=startup_no_terse,
         debug=startup_debug, compact=startup_compact, ctx_tier=ctx_tier,
-        frontier=frontier, approve=approve)
+        frontier=frontier, approve=approve,
+        mcp_approve=mcp_approve or "off")
     try:
         if run_app is not None:
             run_app(cfg, repo_path, languages, flags=flags,
@@ -509,6 +525,15 @@ def _index_project(root: str) -> tuple[frozenset, dict]:
         "truncated": scan.truncated, "used_git": scan.used_git}
 
 
+def _check_always_ask(server, ungated: list[str]) -> None:
+    """An `always_ask` tool that is not gated would run without any prompt."""
+    if ungated:
+        console.print(f"[red]✗ MCP server {escape(server.name)}: always_ask names "
+                      f"{escape(', '.join(ungated))}, which gate_tools does not "
+                      "match. Add it to gate_tools too.[/]")
+        sys.exit(2)
+
+
 def _start_mcp(names: tuple[str, ...], config_path: str | None, *,
                read_only: bool):
     """`--mcp <name>` (chat-only): connect the named servers from the MCP
@@ -539,8 +564,18 @@ def _start_mcp(names: tuple[str, ...], config_path: str | None, *,
         servers=[known[n] for n in dict.fromkeys(names)],
         circuit_breaker=mcp_cfg.circuit_breaker,
     )
+    for s in selected.servers:
+        _check_always_ask(s, s.ungated_always_ask())
     mgr = MCPClientManager(selected).start()
     defs, fns = mgr.discover_tools()
+    try:      # again with the real tool names, for wildcard entries
+        for s in selected.servers:
+            prefix = f"mcp__{s.name}__"
+            _check_always_ask(s, s.ungated_always_ask(
+                d.name[len(prefix):] for d in defs if d.name.startswith(prefix)))
+    except SystemExit:
+        mgr.close()
+        raise
     always_defs = [d for d in defs if not mgr.is_write_gated(d.name)]
     gated_defs = [d for d in defs if mgr.is_write_gated(d.name)]
     if read_only and gated_defs:
@@ -551,7 +586,7 @@ def _start_mcp(names: tuple[str, ...], config_path: str | None, *,
         gated_defs = []
     up = [s for s in mgr.server_status() if not s["down"]]
     console.print(f"[dim]· MCP: {len(always_defs)} tool(s)"
-                  + (f" + {len(gated_defs)} write-gated" if gated_defs else "")
+                  + (f" + {len(gated_defs)} gated (/mcp ask|all)" if gated_defs else "")
                   + f" from {len(up)} server(s): "
                   + ", ".join(s['name'] for s in up) + "[/]")
     for s in mgr.server_status():
@@ -560,6 +595,8 @@ def _start_mcp(names: tuple[str, ...], config_path: str | None, *,
                           f"{s['down_reason']}[/]")
     mcptools.set_surface(mcptools.MCPSurface(
         always_defs=always_defs, gated_defs=gated_defs, fns=fns,
+        always_ask=frozenset(d.name for d in gated_defs
+                             if mgr.is_always_ask(d.name)),
         status_fn=mgr.server_status,
     ))
     return mgr

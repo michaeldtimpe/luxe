@@ -26,6 +26,7 @@ from luxe.agents.prompts import (
     READ_ONLY_CHAT_HINT,
     TERSE_HINT,
 )
+from luxe.chat import mcptools
 from luxe.chat.summarize import SUMMARIZER_VERSION, fold_history, user_budget_for
 from luxe.memory import project as project_mem
 
@@ -399,6 +400,9 @@ class ChatSession:
     # set by /mcp (approval.MCP_MODES): off = mutating MCP tools refused, ask =
     # each call asks, all = every approval prompt is answered yes, bash too.
     mcp_mode: str = "off"
+    # Gated MCP tools the user allowed for this session at a prompt (approval.py).
+    # Memory only: never persisted, never resumed.
+    mcp_allowed: set[str] = field(default_factory=set)
     pinned_slot: str | None = None  # set by /use; consumed on the next turn
     num_ctx_override: int | None = None  # set by /ctx; clamped per-turn to num_ctx_max
     # Per-session agent-loop limits (chat-only; never persisted, like /ctx).
@@ -539,7 +543,9 @@ class ChatSession:
             # actually run git; carry the user's workflow discipline (one
             # command per call, rebase not merge, no unrequested pushes).
             mode_hints.append(GIT_WORKFLOW_HINT)
-        if self.write_enabled and self.mcp_mode == "all":
+        surf = mcptools.active()
+        if self.mcp_mode == "all" and (self.write_enabled
+                                       or (surf is not None and surf.gated_defs)):
             mode_hints.append(MCP_ALL_HINT)
         if self.planeproxy_present:
             # This machine runs the user's SSH-tunnel tool: point the model

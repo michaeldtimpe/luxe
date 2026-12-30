@@ -284,9 +284,11 @@ class LineSink:
         without a terminal on both ends the answer is no and nothing is read."""
         import sys
         if not (self.console.is_terminal and sys.stdin.isatty()):
+            why = ("this tool always asks" if request.always_asks
+                   else "`/mcp all` runs without asking")
             self.console.print(
                 f"[yellow]· {_escape(request.tool)} refused: no terminal to ask "
-                "on (`/mcp all` runs without asking)[/]")
+                f"on ({why})[/]")
             return ""
         live, self._live = self._live, None
         if live is not None:

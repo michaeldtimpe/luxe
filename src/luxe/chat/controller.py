@@ -380,6 +380,7 @@ class StartupFlags:
     ctx_tier: str | None = None        # --ctx <size>
     frontier: bool = False             # --frontier
     approve: str = approval.DEFAULT_MODE   # --approve gated|all|off
+    mcp_approve: str = approval.DEFAULT_MCP_MODE   # --mcp-approve = /mcp <mode>
 
 
 def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
@@ -388,6 +389,7 @@ def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
     if flags.dev_mode:
         session.write_enabled = True
         session.unrestricted_bash = True
+    session.mcp_mode = flags.mcp_approve
     if flags.start_web:
         session.web_enabled = True
     if flags.start_write:
@@ -657,7 +659,9 @@ class ChatController:
                             on_tool_start=sink.on_tool_start,
                             approver=approval.Approver(
                                 self.approve, getattr(sink, "approve", None),
-                                self.cancel))
+                                self.cancel, mcp_allowed=self.session.mcp_allowed,
+                                notify=lambda text: sink.print(
+                                    Text(f"· {text}", style="yellow"))))
         sink.turn_prepared(prep)
 
         # Reasoning sink for THIS turn, on the Backend instance chat owns (the

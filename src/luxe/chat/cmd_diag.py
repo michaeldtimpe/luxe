@@ -161,21 +161,18 @@ def _tools(args, ctx: CommandContext) -> CommandResult:
     for d in refs.tools()[0]:
         ctx.console.print(f"  [green]·[/] {d.name}  [dim](read-only --ref folder)[/]")
     # MCP tools (cli --mcp): the inspection surface is always on; tools the
-    # server config marks mutating (`gate_tools`) need /write and /mcp ask|all.
+    # server config marks mutating (`gate_tools`) need /mcp ask|all.
     from luxe.chat import mcptools
     surf = mcptools.active()
     if surf is not None:
-        mcp_on = ctx.session.mcp_mode != "off"
-        gate_open = write_on and mcp_on
+        gate_open = ctx.session.mcp_mode != "off"
         mcp_active = list(surf.always_defs) + (list(surf.gated_defs) if gate_open else [])
         mcp_gated = [] if gate_open else list(surf.gated_defs)
         ctx.console.print(f"[bold]MCP tools[/] [dim]({len(mcp_active)} active)[/]")
         for d in mcp_active:
             ctx.console.print(f"  [green]·[/] {d.name}")
         if mcp_gated:
-            need = " + ".join(([] if write_on else ["/write"])
-                              + ([] if mcp_on else ["/mcp ask"]))
-            ctx.console.print(f"[bold]MCP tools switched off[/] [dim]({need} "
+            ctx.console.print(f"[bold]MCP tools switched off[/] [dim](/mcp ask "
                               f"enables {len(mcp_gated)})[/]")
             for d in mcp_gated:
                 ctx.console.print(f"  [yellow]·[/] {d.name}")

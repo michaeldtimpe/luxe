@@ -1211,11 +1211,11 @@ never touches this module.
   is published module-level in `chat/mcptools.py` (like `search.set_index`) and
   injected by `prepare_turn` through the extra-tool seam, so both front-ends
   get it without signature churn. Gating: tools matching the server's
-  `gate_tools` fnmatch patterns mutate remote state and follow the /write gate
-  exactly like the native mutation surface; `--mcp-read-only` drops them
-  entirely. `only_tools` filters discovery. A server that fails to connect is
-  reported loudly and skipped — an unreachable relay must not stop a chat
-  session from starting (fallback-kit rule), and (2026-07-31) must not stop
+  `gate_tools` fnmatch patterns mutate remote state and follow the `/mcp` gate
+  (below), not `/write`; `--mcp-read-only` drops them entirely. `only_tools`
+  filters discovery. A server that fails to connect is reported loudly
+  and skipped — an unreachable relay must not stop a chat session from
+  starting (fallback-kit rule), and (2026-07-31) must not stop
   any OTHER server either: connections are ISOLATED PER SERVER, one asyncio
   task and one `AsyncExitStack` each (`mcp/client.py`
   `_async_server_lifetime`). Sharing one stack across servers meant a failing
@@ -1238,33 +1238,58 @@ never touches this module.
   loop as `mutating_tools` (2026-12-30, `MCPSurface.mutating_names`): a
   successful call to one lets an earlier read run again (agents.sdd).
 - Per-call approval (2026-12-19, `chat/approval.py`; `--approve gated|all|off`,
-  default `gated`, fixed for the session). `/write` decides which tools a
-  session has; this decides whether one call runs. `gated` asks for write-gated
+  default `gated`, fixed for the session). `/write` and `/mcp` decide which
+  tools a session has; this decides whether one call runs. `gated` asks for gated
   MCP tools and unrestricted bash; `all` also asks for allowlisted bash (its
   allowlist holds `python`/`git`/`make`/`find`, any of which can run anything).
   `prepare_turn` wraps the extra-tool fns LAST, so a tool registered earlier
   cannot escape it. FAIL CLOSED: no terminal, a prompt that raises, a cancelled
-  turn, or any answer other than exactly y/yes means the call does not run, and
+  turn, or any answer the prompt did not offer means the call does not run, and
   piped stdin is never read for an answer (it holds the user's next messages).
   The prompt shows the WHOLE request with control/bidi characters spelled out;
   over 8,000 characters is refused, never shortened. A two-step tool's preview
   call (takes `exec_token`, none given) is not asked about; the executing call
-  always is. `a` (allow for this turn) exists only for bash in `gated`. The TUI
+  always is. `a` (allow for this turn) exists only for bash in `gated`, `s`
+  (allow for this session) only for gated MCP tools. The TUI
   prompt needs a typed answer + Enter, never one key: it can open mid-typing.
   Not covered: write_file/edit_file (repo-confined, visible in git) and the
   `/git*` commands' own runs. The benchmark/maintain path never sees it.
 - `/mcp off|ask|all` (2026-12-19, `session.mcp_mode`, default `off`; never
-  persisted, no startup flag; only the user's typed command sets it).
-  Mutating MCP tools need BOTH `/write` and `ask`/`all`; with either gate off
-  their names hold refusal stubs that name the missing command. `ask` prompts
+  persisted; only the user's typed command or `--mcp-approve` sets it).
+  Since 2026-12-30 it is the ONLY gate for mutating MCP tools: `ask`/`all` make
+  them live with `/write` on or off, and `/write` means file tools and bash only.
+  Under `off` their names hold refusal stubs that name `/mcp ask`. INVARIANT:
+  nothing refused before that change runs unless the user typed `/mcp ask|all` or
+  passed `--mcp-approve ask|all`. A `/plan` draft refuses them in every mode.
+  With `/write` off, `all` approves gated MCP calls and nothing else: file tools
+  and bash hold their own refusal stubs, which are not prompted. `ask` prompts
   for every such call, under `--approve off` too. `all` answers every prompt of
   the approval layer yes, BASH INCLUDED (user decision: hosted models work
   unattended in luxe-infra); it does not turn on `/write` or `/bash`, still
   logs each call, still refuses after a cancel, and has no size limit (nobody
   reads the request). Guard rules refuse in every mode. The status bar shows
-  the mode when a server is attached, and always for `all`. With `/write` on,
-  `all` also injects `prompts.MCP_ALL_HINT` (finish a requested change, don't
-  propose and wait); the mode is part of `carry_frame`, so switching re-folds.
+  the mode when a server is attached, and always for `all`. With `/write` on
+  or gated MCP tools attached, `all` also injects `prompts.MCP_ALL_HINT` (finish
+  a requested change, don't propose and wait); the mode is part of
+  `carry_frame`, so switching re-folds.
+- `--mcp-approve off|ask|all` (2026-12-30, `luxe chat` and `luxe code`) starts
+  the session in that `/mcp` mode and prints the line `/mcp` prints. Without
+  `--mcp`, or with another value, it is a usage error (exit 2).
+- Allow for the session (2026-12-30, `session.mcp_allowed`): `s` at a gated MCP
+  tool's prompt runs the call and stops asking about THAT full name
+  (`mcp__<server>__<tool>`, shown in the prompt), whatever its later arguments.
+  Memory only. `/mcp` lists the names; `/mcp ask`, `/mcp off` and `/mcp forget
+  [tool]` drop them. Each one prints a notice (if that fails the call is refused
+  and nothing is kept) and logs the name, never the arguments. A cancelled turn
+  and a guard rule still refuse a remembered tool.
+- `always_ask` (2026-12-30, MCP server config, fnmatch like `gate_tools`): for a
+  gated tool whose arguments can be anything (a remote shell `run`), one approval
+  must never cover a later call. Every call asks, a two-step tool's preview and
+  `/mcp all` included; `s` is not offered and counts as no; no terminal means
+  refused. `/mcp` lists these tools as "always asks". An entry `gate_tools` does
+  not match stops startup (exit 2) naming server and tool: checked before
+  connecting, and again on the discovered names for wildcard entries. Checked in
+  `launch._start_mcp`, not the config loader, which maintain shares.
 - Guard (2026-12-19, `chat/guard.py`; `--guard FILE`). Operator regexes that
   refuse a call WITHOUT asking, in read-only mode too, wrapped outside approval.
   For accidents a person would approve (decoy credentials, honeypot ports). The
@@ -1463,6 +1488,14 @@ never touches this module.
   Pinned by `tests/test_secrets_chat_warning.py`
 
 ## Must not
+- Run a gated MCP tool unless the user chose `/mcp ask|all` or `--mcp-approve
+  ask|all`; `/write`, `/bash`, `--dev` and `--approve off` never open that gate
+- Auto-approve an `always_ask` tool: no mode, launch flag or remembered answer
+  ever does
+- Let `/mcp all` approve anything but gated MCP calls while `/write` is off
+- Offer "allow for this session" for bash, write_file, edit_file or an ungated
+  tool; persist or resume an allowance; or keep one after "no", EOF, an unknown
+  answer, a prompt error, a cancel, or with no terminal
 - Modify `agents/loop.py`'s `backend.chat` call site or `run_agent` signature
   (preserves benchmark determinism) — beyond additive, default-off keywords
   the benchmark path never passes (`on_notice`, `prior_messages`)

@@ -88,7 +88,8 @@ client:
   #                                    # sent as `Authorization: Bearer <value>`.
   #                                    # NEVER put the value itself in YAML.
   #   headers: {}                      # extra headers; values may use ${VAR}
-  #   gate_tools: ["run", "restart_*"] # mutating tools — /write-gated in chat
+  #   gate_tools: ["run", "restart_*"] # mutating tools — need /mcp ask|all in chat
+  #   always_ask: ["run"]              # gated tools that ask on every call, /mcp all included
   #   only_tools: []                   # fnmatch allowlist; empty = all tools
   #   timeout_s: 60
   #   max_calls_per_session: 50
