@@ -7,11 +7,21 @@ NOT spend a model call here in v1 — `fold_history` is pure truncation:
 
   - the most recent `keep_recent` turns are kept verbatim up to `recent_cap`
     characters per message; past that, head + tail with an elision marker
-    (trunc-v2 — v1 kept them uncapped, so one 200 KB paste rode the next
-    three turns whole and overflowed the window)
-  - older turns are hard-truncated to `older_cap` characters
-  - if the whole thing still exceeds `budget_chars`, the oldest turns are
-    dropped (eldest first) and replaced by a single elision marker
+    (trunc-v2: one 200 KB paste must not ride the next three turns whole)
+  - older USER messages keep that same form inside their own `user_budget`
+    (trunc-v3). When they do not fit, the longest are shortened first, so a
+    pasted log pays before a one-line instruction does; only when every one
+    is already down to `older_cap` are the oldest dropped. An older message
+    repeated word for word later (`/goal` rounds) is kept once
+  - older ASSISTANT replies are hard-truncated to `older_cap` characters and
+    dropped (eldest first) once the rest exceeds `budget_chars`
+  - whatever was left out is counted in one marker at the top
+
+Why the two budgets (acceptance/long_session_2026_12): v2 cut and dropped both
+sides under one 4,000-character budget, which the recent turns alone usually
+fill. "Leave X for the end, I'll come back to it" vanished at the first
+re-fold, and the model then guessed what X was. A reply can be re-derived from
+the repo; what the user said exists nowhere else.
 
 The output is deterministic for a fixed input + version, and the produced fold
 is persisted alongside the transcript (see memory/session.py `fold.jsonl`) so a
@@ -22,9 +32,11 @@ from __future__ import annotations
 
 # Bump this when the folding algorithm changes; transcripts record which
 # version produced their context.
-SUMMARIZER_VERSION = "trunc-v2"
+SUMMARIZER_VERSION = "trunc-v3"
 
-_ELISION = "[… older turns elided …]"
+#: Default room for older user messages (chars); `user_budget_for` scales it.
+USER_BUDGET_CHARS = 4000
+
 _TRUNC_MARK = " …[truncated]"
 
 
@@ -52,24 +64,54 @@ def head_tail(text: str, cap: int, *,
             + "\n" + tail.lstrip())
 
 
-def _format_turn(user: str, assistant: str, *, cap: int | None,
-                 recent_cap: int = 0) -> str:
-    if cap is None:
-        u = head_tail(user.strip(), recent_cap)
-        a = head_tail(assistant.strip(), recent_cap)
-    else:
-        u = _truncate(user, cap)
-        a = _truncate(assistant, cap)
-    lines = [f"[user] {u}"]
-    if a:
-        lines.append(f"[assistant] {a}")
-    return "\n".join(lines)
+def user_budget_for(num_ctx: int) -> int:
+    """Room for older user messages in a `num_ctx`-token window: about 1/16 of
+    it at 3 chars per token (6K chars at 32K, 24K at 128K), never less than
+    the fixed default."""
+    return max(USER_BUDGET_CHARS, (num_ctx or 0) * 3 // 16)
+
+
+def _fit_cap(lengths: list[int], budget: int, floor: int) -> int:
+    """The largest per-message cap that brings `lengths` under `budget` (the
+    longest pay first), but never below `floor`. 0 = everything fits whole."""
+    if sum(lengths) <= budget:
+        return 0
+    left = budget
+    for i, n in enumerate(sorted(lengths)):
+        share = left // (len(lengths) - i)
+        if n > share:
+            return max(floor, share)
+        left -= n
+    return 0
+
+
+def _fit_user_texts(texts: list[str], budget: int, floor: int) -> list[str | None]:
+    """Older user messages, whole where they fit; None = dropped (oldest first)."""
+    cap = _fit_cap([len(t) for t in texts], budget, floor)
+    out: list[str | None] = [head_tail(t, cap) for t in texts]
+    total = sum(len(t) for t in out if t)
+    for i, t in enumerate(out):
+        if total <= budget:
+            break
+        total -= len(t or "")
+        out[i] = None
+    return out
+
+
+def _marker(users: int, replies: int) -> str:
+    what = []
+    if users:
+        what.append(f"{users} older user message{'s' * (users != 1)}")
+    if replies:
+        what.append(f"{replies} older assistant repl{'y' if replies == 1 else 'ies'}")
+    return f"[… elided: {' and '.join(what)} …]" if what else ""
 
 
 def fold_history(
     turns: list[tuple[str, str]],
     *,
     budget_chars: int = 4000,
+    user_budget: int = USER_BUDGET_CHARS,
     keep_recent: int = 3,
     older_cap: int = 400,
     recent_cap: int = 6000,
@@ -77,8 +119,10 @@ def fold_history(
 ) -> str:
     """Fold prior `(user, assistant)` turns into a compact history string.
 
-    Returns the formatted body (no surrounding tags — the caller wraps it in
-    `<conversation_history>`). Empty string when there are no prior turns.
+    `user_budget` holds the older user messages; `budget_chars` covers the
+    recent turns plus the older replies. Returns the formatted body (no
+    surrounding tags — the caller wraps it in `<conversation_history>`). Empty
+    string when there are no prior turns.
 
     Deterministic: same input + version → same output.
     """
@@ -90,34 +134,39 @@ def fold_history(
     if not turns:
         return ""
 
-    keep_recent = max(0, keep_recent)
-    n = len(turns)
-    split = max(0, n - keep_recent)
-    older = turns[:split]
-    recent = turns[split:]
+    split = max(0, len(turns) - max(0, keep_recent))
+    pairs = [(u.strip(), a.strip()) for u, a in turns]
+    older, recent = pairs[:split], pairs[split:]
+    recent_blocks = [
+        _block(head_tail(u, recent_cap), head_tail(a, recent_cap))
+        for u, a in recent
+    ]
 
-    blocks: list[str] = []
-    for user, assistant in older:
-        blocks.append(_format_turn(user, assistant, cap=older_cap))
-    for user, assistant in recent:
-        blocks.append(_format_turn(user, assistant, cap=None,
-                                   recent_cap=recent_cap))
+    # A message said again later word for word is kept at its last place only.
+    last_at = {u: i for i, (u, _) in enumerate(pairs)}
+    said = [head_tail(u, recent_cap) if last_at[u] == i else ""
+            for i, (u, _) in enumerate(older)]
+    users = _fit_user_texts(said, user_budget, older_cap)
 
-    # Drop oldest blocks until under budget. Never drop the recent (verbatim)
-    # tail — those are the load-bearing context for the next turn.
-    floor = len(blocks) - len(recent)
-    elided = False
-    while len(blocks) > 1 and _joined_len(blocks, elided) > budget_chars and len(blocks) > len(recent):
-        blocks.pop(0)
-        elided = True
-        floor -= 1
+    # Replies: newest first into what the recent turns leave, so the oldest go.
+    room = budget_chars - sum(len(b) + 2 for b in recent_blocks)
+    replies = [""] * len(older)
+    for i in range(len(older) - 1, -1, -1):
+        reply = _truncate(older[i][1], older_cap)
+        room -= len(reply)
+        if room < 0:
+            break
+        replies[i] = reply
 
-    if elided:
-        blocks.insert(0, _ELISION)
-    return "\n\n".join(blocks)
+    marker = _marker(
+        sum(u is None for u in users),
+        sum(1 for kept, (_, a) in zip(replies, older) if a and not kept))
+    blocks = [_block(u or "", a) for u, a in zip(users, replies)] + recent_blocks
+    return "\n\n".join(b for b in [marker, *blocks] if b)
 
 
-def _joined_len(blocks: list[str], elided: bool) -> int:
-    body = "\n\n".join(blocks)
-    extra = len(_ELISION) + 2 if elided else 0
-    return len(body) + extra
+def _block(user: str, assistant: str) -> str:
+    lines = [f"[user] {user}"] if user else []
+    if assistant:
+        lines.append(f"[assistant] {assistant}")
+    return "\n".join(lines)

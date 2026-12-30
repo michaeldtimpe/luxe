@@ -26,7 +26,7 @@ from luxe.agents.prompts import (
     READ_ONLY_CHAT_HINT,
     TERSE_HINT,
 )
-from luxe.chat.summarize import SUMMARIZER_VERSION, fold_history
+from luxe.chat.summarize import SUMMARIZER_VERSION, fold_history, user_budget_for
 from luxe.memory import project as project_mem
 
 # Context-window sizes for `/ctx` and its slider (chat-only). The window applied
@@ -463,9 +463,11 @@ class ChatSession:
     def history_pairs(self) -> list[tuple[str, str]]:
         return [(t.user, t.assistant) for t in self.turns]
 
-    def fold(self, *, budget_chars: int = 4000) -> tuple[str, str]:
-        """Return (folded_history_text, summarizer_version) for the prior turns."""
-        return fold_history(self.history_pairs(), budget_chars=budget_chars), SUMMARIZER_VERSION
+    def fold(self, *, budget_chars: int = 4000, num_ctx: int = 0) -> tuple[str, str]:
+        """Return (folded_history_text, summarizer_version) for the prior turns.
+        `num_ctx` sizes the room for the user's own older messages."""
+        return fold_history(self.history_pairs(), budget_chars=budget_chars,
+                            user_budget=user_budget_for(num_ctx)), SUMMARIZER_VERSION
 
     # -- context assembly -----------------------------------------------------
 
@@ -495,7 +497,8 @@ class ChatSession:
                 f"turn:\n{file_blocks}\n</attached_files>")
 
     def build_extra_context(self, current_user_message: str, *, budget_chars: int = 4000,
-                            memory: str | None = None) -> tuple[str, str]:
+                            memory: str | None = None,
+                            num_ctx: int = 0) -> tuple[str, str]:
         """Assemble the tagged `extra_context` block + record the fold version.
 
         Returns (extra_context, fold_version). `extra_context` is "" only on a
@@ -508,7 +511,8 @@ class ChatSession:
         """
         memory_block = self.memory_block() if memory is None else memory
 
-        history_text, fold_version = self.fold(budget_chars=budget_chars)
+        history_text, fold_version = self.fold(budget_chars=budget_chars,
+                                               num_ctx=num_ctx)
 
         # B5 working-state fold: a compact record of decided/done/remaining so
         # `continue work` / `/goal` rounds consult known state instead of

@@ -441,7 +441,14 @@ never touches this module.
   (`recent_cap`, head+tail around an elision marker) and the
   `<current_request>` echo is capped too (`session.cap_echo`) — the full
   message is already the Goal. v1 left both uncapped, so one 200 KB paste
-  rode the next three turns whole
+  rode the next three turns whole.
+  `trunc-v3` (2026-12-30): the user's own older messages have a budget of
+  their own (`user_budget_for(num_ctx)`, ~1/16 of the window) and are kept
+  whole inside it (up to `recent_cap` each); the longest are shortened first
+  and the oldest dropped only when all are at `older_cap`. A reply
+  must never push out something the USER said: v2 shared one budget, and
+  "leave X for the end" was gone at the first re-fold
+  (acceptance/long_session_2026_12)
 - **ctrl+c CLEARS, it never quits** (2026-08-13). One key, three cases, in
   precedence order — `tui.ChatApp.action_interrupt`: a turn is running (or a
   modal is up) → cancel, exactly as before; idle with text in the prompt →
