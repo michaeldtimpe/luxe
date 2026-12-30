@@ -7,6 +7,14 @@ strings; the registry pattern keeps variant cells coupled to runtime.
 - All mono prompt strings live in `src/luxe/agents/prompts.py` `PROMPT_REGISTRY`
 - `TaskOverlay` maps `task_type` to `PromptVariant` id; routing goes through `resolve_prompt_ids`
 - `run_agent` (loop.py) owns the inner tool-call loop; `single.py` is the entry
+- `RoleConfig.tools` has three meanings (2026-12-30): omitted/None = every native
+  tool, a list = those tools, `[]` = none. Never `tools or None`: that turned "no
+  tools" into "every tool, write tools included". `make_read_only_role` turns
+  None into every native tool that does not write, derived from the registry
+  (`native_tool_names` less `mutation_tool_names`: `fs.mutation_defs` and the
+  shell module); a tool that writes MUST be registered in one of those. Extras are separate, but chat
+  adds its bash and write fns only when the list is not empty; with no
+  native tool offered, `run_single` leaves out the `.sdd` block
 - `run_agent`'s mutable per-run state lives in ONE record, `LoopState`
   (`agents/loopstate.py`, 2026-09): same field names and initial values the
   bare locals had. Configuration read once from `RunFlags` and per-step

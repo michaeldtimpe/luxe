@@ -708,7 +708,7 @@ def _mcp(args, ctx: CommandContext) -> CommandResult:
         ctx.console.print(f"  [yellow]·[/] {escape(name)}  "
                           "[dim](always asks, under /mcp all too)[/]")
     if s.mcp_mode != "off":
-        if not s.write_enabled:
+        if not s.write_enabled and not s.mcp_only:
             ctx.console.print("[dim]· file writes and bash are still off "
                               "(/write)[/]")
         if surf is None:

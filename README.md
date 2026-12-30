@@ -271,6 +271,13 @@ included (`--guard` rules still refuse). These tools do not need `/write`, which
 only covers file tools and bash. `--mcp-approve off|ask|all` sets the mode at
 startup (with `--mcp <name>`).
 
+**`--mcp-only`** (`luxe chat --mcp ops --mcp-only`): the model gets the attached MCP
+tools, plus the `--ref` tools if you gave any, and nothing else: no file, search,
+git, shell, web or diagnostic tool. Use it for a session that does one job through a
+tool server while reading text other people wrote. It is fixed for the session;
+`/write`, `/bash`, `/web`, `/goal` and the repo-analysis commands are refused.
+`/tools` lists what is offered.
+
 **Approval prompts:** in chat, every gated MCP call and every unrestricted
 bash call (`/bash`, `--dev`) asks first; type `y` to run it once, or `a` to allow
 bash for the rest of the turn. For a gated MCP tool, `s` allows that one tool

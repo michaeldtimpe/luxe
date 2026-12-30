@@ -38,6 +38,7 @@ from luxe.backend import BackendError
 from luxe.chat import approval
 from luxe.chat import commands as cmd
 from luxe.chat import cost as cost_mod
+from luxe.chat import modelcaps
 from luxe.chat import origin as origin_mod
 from luxe.chat.render import (
     CancelToken,
@@ -332,6 +333,26 @@ def banner_markup(session_id: str) -> str:
             + f"[dim]· session {session_id} · /help[/]")
 
 
+def mcp_only_summary(session: ChatSession, slots) -> str:
+    """What an `--mcp-only` session offers the model, by name, for the startup
+    banner and `/status` ("" in any other session). Plain text."""
+    if not session.mcp_only:
+        return ""
+    from luxe.chat import mcptools, refs
+
+    model = slots.model_for("chat")
+    if not modelcaps.for_model(slots.backend, model).usable:
+        return f"MCP-only session · offers no tools: {model} cannot call tools"
+    surf = mcptools.active()
+    names = [d.name for d in surf.always_defs] if surf is not None else []
+    gated = [d.name for d in surf.gated_defs] if surf is not None else []
+    refused = gated if session.mcp_mode == "off" else []
+    names += [] if refused else gated
+    names += [d.name for d in refs.tools()[0]]
+    return (f"MCP-only session · offers {', '.join(names) or 'no tools'}"
+            + (f" · off until /mcp ask: {', '.join(refused)}" if refused else ""))
+
+
 def build_hint_markup() -> str:
     """Actionable-only build hint (behind→pull, ahead→push, dirty→commit);
     "" when clean & current."""
@@ -370,6 +391,7 @@ class StartupFlags:
     project_kind: str = "git"          # git | dir | none (luxe.project)
     theme_name: str | None = None      # resolved palette name
     dev_mode: bool = False             # --dev: write + unrestricted bash
+    mcp_only: bool = False             # --mcp-only: no native or luxe tool
     start_web: bool = False            # --web
     start_write: bool = False          # the `luxe code` posture
     verbose: str | None = None         # --verbose off|diff|full
@@ -386,6 +408,7 @@ class StartupFlags:
 def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
     """The CLI's startup flags, applied to the session before the first turn
     (so /goal users get them without typing REPL commands first)."""
+    session.mcp_only = flags.mcp_only
     if flags.dev_mode:
         session.write_enabled = True
         session.unrestricted_bash = True

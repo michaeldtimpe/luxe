@@ -221,14 +221,15 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     session.pinned_slot = None
 
     model = slots.model_for(slot)
-    dev_bash = session.write_enabled and session.unrestricted_bash and not plan_mode
+    dev_bash = (session.write_enabled and session.unrestricted_bash
+                and not plan_mode and not session.mcp_only)
 
     backend = slots.backend_for(slot)
     # After backend_for, which may have degraded: the role carries the step
     # limit of the model this turn really runs.
     base_role = slots.role_for(slot)
     # /plan (B5) forces a read-only drafting turn regardless of write mode.
-    write_on = session.write_enabled and not plan_mode
+    write_on = session.write_enabled and not plan_mode and not session.mcp_only
     role_cfg = base_role if write_on else make_read_only_role(base_role)
     # No index (a session started outside a project) → withhold the tools that
     # need one, rather than offering them and answering "index not built" to
@@ -240,7 +241,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # an agent that never calls a tool and never says why (chat/modelcaps.py).
     caps = modelcaps.for_model(backend, model)
     session.tools_withheld = not caps.usable
-    if not caps.usable:
+    if not caps.usable or session.mcp_only:
         role_cfg = role_cfg.model_copy(update={"tools": []})
 
     # EVERY freeform interactive turn gets the conversational persona — chat is
@@ -263,7 +264,13 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # the model-bound id and the string itself stays in the registry (chat.sdd:
     # no prompt text in this module). An unknown model id returns the plain
     # `chat_conversational` id, i.e. the previous wording exactly.
-    if pinned is None and not plan_mode and not session.goal_active:
+    if session.mcp_only:
+        # Every turn kind: the other personas all describe native tools.
+        persona = prompts_mod.mcp_only_persona_id(model)
+        role_cfg = role_cfg.model_copy(update={
+            "system_prompt_id": persona, "task_prompt_id": persona,
+            "task_overlay_id": ""})
+    elif pinned is None and not plan_mode and not session.goal_active:
         role_cfg = role_cfg.model_copy(update={
             "system_prompt_id": prompts_mod.chat_persona_id(model),
             "task_prompt_id": "chat_conversational",
@@ -304,7 +311,9 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     _cc_def, _cc_fn = make_claude_code_tool()
     extra_tool_defs.append(_cc_def)
     extra_tool_fns["claude_code_diag"] = _cc_fn
-    if write_on:
+    if write_on and role_cfg.tools == []:
+        pass    # no native tools (config, or a model that cannot call any)
+    elif write_on:
         from luxe.tools.shell import (
             make_bash_fn,
             restricted_bash_def,
@@ -347,6 +356,11 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         _web_defs, _web_fns = web_tools()
         extra_tool_defs.extend(_web_defs)
         extra_tool_fns.update(_web_fns)
+
+    # `--mcp-only`: drop everything registered so far, defs and fns, so luxe's
+    # own tools are unknown names. Only the MCP and `--ref` tools follow.
+    if session.mcp_only:
+        extra_tool_defs, extra_tool_fns = [], {}
 
     # MCP tools (cli `--mcp`, chat-only): inspection tools ride every turn;
     # tools matching the server's `gate_tools` (mutating remote operations)
@@ -465,7 +479,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     fs_mod.set_large_file_notes(True)
 
     from luxe.agents.single import _build_full_tool_surface
-    surface, _ = _build_full_tool_surface(languages, role_cfg.tools or None,
+    surface, _ = _build_full_tool_surface(languages, role_cfg.tools,
                                           task_type=task_type)
     # Project memory is read ONCE per turn: the frame fingerprints it and a
     # fresh (non-carried) turn's context renders it.

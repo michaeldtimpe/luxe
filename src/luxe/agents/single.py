@@ -35,7 +35,8 @@ def _build_full_tool_surface(
     """Assemble the full read+write+analyze+shell+git tool surface.
 
     `tool_allowlist` (typically from the role config) restricts which of these
-    are exposed. Pass None to expose everything — handy for tests.
+    are exposed. Pass None to expose everything — handy for tests. An empty
+    list exposes nothing.
 
     `task_type` gates audit-only tools off non-audit tasks. cve_lookup is the
     canonical case: it closes deps-audit hallucination on `manage` but, when
@@ -87,6 +88,18 @@ def _build_full_tool_surface(
     return defs, fns
 
 
+def native_tool_names() -> list[str]:
+    """Every native tool, for any language and task type. As an allowlist it
+    adds nothing to a run: the surface gates those two before the allowlist."""
+    return [d.name for d in _build_full_tool_surface(None, None, "manage")[0]]
+
+
+def mutation_tool_names() -> set[str]:
+    """The native tools registered as writing: the fs mutation tools and the
+    whole shell module."""
+    return {d.name for d in (*fs.mutation_defs(), *shell.tool_defs())}
+
+
 def run_single(
     backend: Backend,
     role_cfg: RoleConfig,
@@ -110,8 +123,8 @@ def run_single(
     """Run the single-mode agent end-to-end on a goal.
 
     `role_cfg.tools` (from configs/single_64gb.yaml's `monolith` role) is the
-    allowlist of native tools. Anything in `extra_tool_defs` (e.g. MCP tools)
-    is appended unconditionally — MCP tools are namespaced and can't collide.
+    allowlist of native tools (None = all of them, [] = none). Anything in
+    `extra_tool_defs` (e.g. MCP tools) is appended unconditionally — MCP tools are namespaced and can't collide.
 
     `extra_context` is an optional runtime context block appended after the
     SpecDD `.sdd` block — the single injection seam for the interactive chat
@@ -135,8 +148,9 @@ def run_single(
     which nothing ever constructed); kept so existing callers keep working.
     """
     defs, fns = _build_full_tool_surface(
-        languages, role_cfg.tools or None, task_type=task_type
+        languages, role_cfg.tools, task_type=task_type
     )
+    native = bool(defs)
 
     if extra_tool_defs:
         # Same-named extras OVERRIDE the base def (e.g. chat dev mode swaps the
@@ -158,7 +172,8 @@ def run_single(
     if prior_messages:
         task_prompt = f"{goal}{extra_context}"
     else:
-        sdd_block = _build_sdd_block()
+        # Contracts say which files the native tools may touch.
+        sdd_block = _build_sdd_block() if native else ""
         task_prompt = (
             f"Task type: {task_type}\n"
             f"Goal: {goal}\n\n"

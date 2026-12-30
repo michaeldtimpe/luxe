@@ -31,6 +31,7 @@ from luxe.chat.controller import (
     build_hint_markup,
     ephemeral_notice_markup,
     fetch_execute_notice_markup,
+    mcp_only_summary,
 )
 from luxe.chat.render import (
     ARROW_PALETTE_PTK,
@@ -183,6 +184,8 @@ def run_chat_repl(
     # and write/bash state — so the banner stays minimal to avoid duplicating
     # it. Shared format with the TUI (chat.sdd).
     console.print(banner_markup(session.session_id))
+    if session.mcp_only:
+        console.print(f"[yellow]· {_escape(mcp_only_summary(session, slots))}[/]")
     if (_hint := build_hint_markup()):
         console.print(_hint)
     # Where the weights actually live (local disk / network volume / remote

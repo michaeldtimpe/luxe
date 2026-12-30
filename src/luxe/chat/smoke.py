@@ -322,11 +322,14 @@ def _code_drill_steps(model: str) -> int:
 
 
 def _drill_role(cfg, drop: set[str], max_steps: int):
+    from luxe.agents.single import native_tool_names
+
     role = cfg.role("monolith")
+    tools = native_tool_names() if role.tools is None else role.tools
     return role.model_copy(update={
         "max_steps": max_steps,
         "temperature": 0.0,
-        "tools": [t for t in role.tools if t not in drop],
+        "tools": [t for t in tools if t not in drop],
     })
 
 

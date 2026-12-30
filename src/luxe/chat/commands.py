@@ -184,6 +184,12 @@ def is_command(line: str) -> bool:
 _HANDLERS: "dict | None" = None
 
 
+#: Refused in an `--mcp-only` session, aliases included: each one gives a model
+#: native or web tools, or runs one that has them.
+_NOT_MCP_ONLY = ("/write", "/bash", "/web", "/goal", "/init", "/gitaudit",
+                 "/gitchange", "/compare")
+
+
 def _handlers() -> dict:
     """Command registry, built lazily (the handler fns are defined below)."""
     global _HANDLERS
@@ -206,6 +212,12 @@ def dispatch(line: str, ctx: CommandContext) -> CommandResult:
         hint = f" Did you mean {' or '.join(near)}?" if near else ""
         ctx.console.print(f"[yellow]Unknown command {escape(cmd)}.{hint} "
                           "Try /help.[/]")
+        return CommandResult(handled=True)
+    if ctx.session.mcp_only and any(fn is _handlers()[c] for c in _NOT_MCP_ONLY):
+        ctx.console.print(
+            f"[yellow]· {escape(cmd)} is refused: this session was started with "
+            "--mcp-only, so the model has only the attached MCP and --ref tools. "
+            "That is fixed; start a session without the flag instead.[/]")
         return CommandResult(handled=True)
     return fn(args, ctx)
 
