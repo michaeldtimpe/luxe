@@ -306,7 +306,9 @@ class RoleConfig(BaseModel):
     # step counter still run either way; max_steps remains the bound.
     stuck_loop_abort: bool = True
     temperature: float = 0.2
-    tools: list[str] = Field(default_factory=list)
+    # Allowlist of native tools. Omitted (None) = no allowlist, every tool;
+    # an EMPTY list = no native tool at all.
+    tools: list[str] | None = None
     # Prompt-shaping bake-off levers (default to baseline-equivalent).
     # See src/luxe/agents/prompts.py for the registry.
     system_prompt_id: str = "baseline"

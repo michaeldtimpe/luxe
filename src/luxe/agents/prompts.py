@@ -143,6 +143,39 @@ def chat_persona_id(model_id: str) -> str:
     mid = (model_id or "").strip()
     return f"{_CHAT_PERSONA_PREFIX}{mid}" if mid else "chat_conversational"
 
+
+#: `luxe chat --mcp-only`: the conversational persona for a session whose only
+#: tools are the attached ones. Same rendering-on-demand rule as above.
+_MCP_ONLY_PERSONA_PREFIX = "chat_mcp_only@"
+
+_MCP_ONLY_SYSTEM_BODY = """\
+ This is a CONVERSATION, not a batch job.
+
+- Reply directly and naturally, matching the length of your answer to the
+  question.
+- The tools offered with this turn are the only ones this session has. The user
+  chose them at startup. Use one when the answer needs it, and never claim to
+  have done something no tool call did.
+- If a request needs something those tools cannot do, say so plainly.
+- Never end with a "final report" or a restatement of the request. Just answer.
+"""
+
+_MCP_ONLY_TASK_PREFIX = (
+    "Answer the user's message directly. Call a tool only if you need one to "
+    "respond."
+)
+
+
+def _mcp_only_system_for(model_id: str) -> str:
+    return (f"You are {model_id or 'luxe'}, an AI assistant talking with a user in "
+            "an interactive\nterminal session." + _MCP_ONLY_SYSTEM_BODY)
+
+
+def mcp_only_persona_id(model_id: str) -> str:
+    """Prompt id (system and task) for every turn of an `--mcp-only` session."""
+    return f"{_MCP_ONLY_PERSONA_PREFIX}{(model_id or '').strip()}"
+
+
 # Skeleton-first directive for SoT variant — appended to baseline system.
 _SOT_APPENDIX = """\
 
@@ -744,6 +777,33 @@ PLAN_HINT = (
 )
 
 
+# The three hints above as an `--mcp-only` session gets them: they must not name
+# tools that session does not have.
+MCP_ONLY_NO_TOOLS_HINT = (
+    "The model serving this turn cannot call tools: its chat template has no "
+    "tool support, so luxe has withheld them. Answer from the conversation and "
+    "from what the user tells you, and do not pretend a tool call happened. If "
+    "the request needs a tool, say so and tell the user to switch models with "
+    "/model chat <id>."
+)
+
+MCP_ONLY_TERSE_HINT = (
+    "Respond tersely: report only what changed and the result, in as few words as "
+    "possible. No preamble, no restating the request or the plan, no end-of-turn "
+    "recap — when work is done, say so in one line. This applies to YOUR prose "
+    "ONLY — never abbreviate tool inputs or outputs, never shorten error "
+    "messages, and never skip a check or a safety confirmation the task needs in "
+    "order to save words."
+)
+
+MCP_ONLY_PLAN_HINT = (
+    "Planning mode: produce a concise, actionable PLAN for the request — do NOT "
+    "change anything yet. Use the tools offered to look things up as needed. "
+    "Structure the plan as: Context (why), Steps (ordered), and Verification "
+    "(how to check the result). Keep it tight and skimmable."
+)
+
+
 # -- gitkit read-only repo-analysis directives (src/luxe/gitkit) ------------
 # These ride in the per-report `goal` (like PLAN_HINT) — single-source-of-truth
 # rule keeps the strings here, never inlined in the gitkit module (gitkit.sdd
@@ -1216,6 +1276,11 @@ def get(prompt_id: str) -> PromptVariant:
         return PromptVariant(
             system=chat_system_for(prompt_id[len(_CHAT_PERSONA_PREFIX):]),
             task_prefix=_CHAT_TASK_PREFIX,
+        )
+    if prompt_id.startswith(_MCP_ONLY_PERSONA_PREFIX):
+        return PromptVariant(
+            system=_mcp_only_system_for(prompt_id[len(_MCP_ONLY_PERSONA_PREFIX):]),
+            task_prefix=_MCP_ONLY_TASK_PREFIX,
         )
     if prompt_id not in PROMPT_REGISTRY:
         raise KeyError(

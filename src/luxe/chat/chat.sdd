@@ -1036,7 +1036,9 @@ never touches this module.
   missing linter is never misread as a pass. The `[analyzers]` extra pins the
   toolchain (ruff/mypy/bandit/pip-audit)
 - Write tools default OFF (read-only, reusing the `serve`/`make_read_only_role`
-  precedent); `/write` toggles; write-mode is shown in the footer every turn
+  precedent; a role that omits `tools` keeps every native tool that does not
+  write, `tools: []` keeps none); `/write` toggles; write-mode is shown in the
+  footer every turn
 - In read-only mode a lowest-precedence `<session_mode>` block (string =
   `prompts.READ_ONLY_CHAT_HINT`, never inlined here) is injected so the model
   points the user at `/write` instead of claiming luxe can't create/edit files
@@ -1277,6 +1279,25 @@ never touches this module.
 - `--mcp-approve off|ask|all` (2026-12-30, `luxe chat` and `luxe code`) starts
   the session in that `/mcp` mode and prints the line `/mcp` prints. Without
   `--mcp`, or with another value, it is a usage error (exit 2).
+- `--mcp-only` (2026-12-30, `session.mcp_only`, `luxe chat`, fixed for the
+  session, no command turns it off): the model is offered the attached MCP tools
+  and `--ref` tools and nothing else, in every mode and in a `/plan` draft. For a
+  session that does one job through a tool server while reading strangers' text:
+  `net_probe` takes a host the model chose, the read tools read the session
+  folder, the diagnostics describe the machine. `prepare_turn` clears every def
+  AND fn registered before the MCP tools, so a luxe tool called by name is
+  `Unknown tool`, not a gate stub; a new chat extra belongs ABOVE that line.
+  `update_ledger` is dropped too: it writes only the session's own ledger, but
+  that text returns in every later turn, so injected text could persist in it.
+  Refused, because each gives a model native or web tools: `/write`, `/bash`,
+  `/web`, `/goal`, `/init`, `/gitaudit`, `/gitchange`, `/compare` and aliases;
+  a `/plan` offers save or discard, not execute. Usage errors (exit 2): no
+  `--mcp`, `--dev`, `--web`, and `luxe code` (its posture is file editing). The
+  prompt follows the surface: `prompts.mcp_only_persona_id` for every turn kind,
+  `MCP_ONLY_*` variants of the terse, plan and no-tools hints, no read-only,
+  no-project, git or planeproxy hint, no `.sdd` block. The banner, `/status`
+  (`controller.mcp_only_summary`) and `/tools` name what is offered. `/mcp`,
+  `always_ask`, `s` and a server's demand work as in any session.
 - Allow for the session (2026-12-30, `session.mcp_allowed`): `s` at a gated MCP
   tool's prompt runs the call and stops asking about THAT full name
   (`mcp__<server>__<tool>`, shown in the prompt), whatever its later arguments.
@@ -1507,6 +1528,8 @@ never touches this module.
 ## Must not
 - Run a gated MCP tool unless the user chose `/mcp ask|all` or `--mcp-approve
   ask|all`; `/write`, `/bash`, `--dev` and `--approve off` never open that gate
+- Offer a native or diagnostic tool in an `--mcp-only` session: it never does,
+  whatever the mode, command or model
 - Auto-approve an `always_ask` tool: no mode, launch flag or remembered answer
   ever does
 - Let a tool result loosen approval: a tool result never loosens approval. It

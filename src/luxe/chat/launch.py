@@ -199,6 +199,11 @@ def _shared_chat_options(f):
         click.option("--mcp-read-only", is_flag=True, default=False,
                      help="Drop `gate_tools`-matching MCP tools entirely — "
                           "inspection surface only, whatever /mcp says."),
+        click.option("--mcp-only", "mcp_only", is_flag=True, default=False,
+                     help="Offer the model ONLY the attached MCP tools (and "
+                          "--ref tools): no file, search, git, shell, web or "
+                          "diagnostic tool, in every mode, for the whole "
+                          "session. Needs --mcp; `luxe chat` only."),
         click.option("--mcp-approve", "mcp_approve", default=None,
                      type=click.Choice(["off", "ask", "all"]),
                      help="Start with /mcp in this mode: `off` (default) "
@@ -248,6 +253,7 @@ def _run_interactive(
     mcp_config_path: str | None = None,
     mcp_read_only: bool = False,
     mcp_approve: str | None = None,
+    mcp_only: bool = False,
     ephemeral: bool = False,
     approve: str = "gated",
     refs: tuple[str, ...] = (),
@@ -263,6 +269,9 @@ def _run_interactive(
     if mcp_approve is not None and not mcp_servers:
         raise click.UsageError(
             "--mcp-approve needs at least one MCP server: add --mcp <name>")
+    if mcp_only:
+        _check_mcp_only(mcp_servers, start_write=start_write, dev_mode=dev_mode,
+                        start_web=start_web)
     _enable_ephemeral(ephemeral, resume_session_id)
     theme_name = _resolve_theme_name(theme_name)
 
@@ -305,9 +314,10 @@ def _run_interactive(
         # `/index` or `/project <path>` turns code search on later. No repo
         # lock either (see `_AttachedProject.lock`).
         console.print(
-            f"[dim]· no project at {escape(_tilde(repo_path))} — chat mode "
-            "(read tools on; `/project <path>` or `/index` to add code "
-            "search)[/]")
+            f"[dim]· no project at {escape(_tilde(repo_path))} — chat mode"
+            + ("" if mcp_only else
+               " (read tools on; `/project <path>` or `/index` to add code "
+               "search)") + "[/]")
 
     mcp_mgr = (_start_mcp(mcp_servers, mcp_config_path, read_only=mcp_read_only)
                if mcp_servers else None)
@@ -321,7 +331,7 @@ def _run_interactive(
         start_web=start_web, start_write=start_write, verbose=startup_verbose,
         show_reasoning=startup_show_reasoning, no_terse=startup_no_terse,
         debug=startup_debug, compact=startup_compact, ctx_tier=ctx_tier,
-        frontier=frontier, approve=approve,
+        frontier=frontier, approve=approve, mcp_only=mcp_only,
         mcp_approve=mcp_approve or "off")
     try:
         if run_app is not None:
@@ -332,6 +342,21 @@ def _run_interactive(
                           flags=flags, on_project=attached.attach)
     finally:
         _teardown(mcp_mgr, attached)
+
+
+def _check_mcp_only(mcp_servers: tuple[str, ...], *, start_write: bool,
+                    dev_mode: bool, start_web: bool) -> None:
+    """`--mcp-only` against flags that contradict it (exit 2)."""
+    if start_write:
+        raise click.UsageError(
+            "--mcp-only is for `luxe chat`: `luxe code` exists to edit files, "
+            "and an MCP-only session has no file tools")
+    if not mcp_servers:
+        raise click.UsageError(
+            "--mcp-only needs at least one MCP server: add --mcp <name>")
+    if dev_mode or start_web:
+        raise click.UsageError(
+            f"--mcp-only cannot be combined with {'--dev' if dev_mode else '--web'}")
 
 
 def _load_guard(path: str | None) -> None:

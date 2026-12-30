@@ -369,7 +369,7 @@ def run_plan(ctl: ChatController, sink: TurnSink, *,
 
     The choice goes through `sink.choose` — a `Prompt.ask` on the line REPL,
     a modal in the TUI."""
-    from luxe.agents.prompts import PLAN_HINT
+    from luxe.agents.prompts import MCP_ONLY_PLAN_HINT, PLAN_HINT
 
     session = ctl.session
     run_turn = _turn_runner(ctl, sink, run_turn)
@@ -379,7 +379,7 @@ def run_plan(ctl: ChatController, sink: TurnSink, *,
         return
 
     sink.print(f"[bold cyan]· planning[/] [dim]{_escape(objective)}[/]")
-    message = f"{objective}\n\n{PLAN_HINT}"
+    message = f"{objective}\n\n{MCP_ONLY_PLAN_HINT if session.mcp_only else PLAN_HINT}"
     try:
         outcome = run_turn(message, plan_mode=True)
     except (ChatCancelled, KeyboardInterrupt):
@@ -417,10 +417,12 @@ def run_plan(ctl: ChatController, sink: TurnSink, *,
         save_label = "save to alternate path (existing plan.md found)"
     else:
         save_label = "save to plan.md"
+    # Executing runs a /goal, which needs write tools: --mcp-only has none.
+    execute = "" if session.mcp_only else "[cyan]e[/]xecute · [cyan]b[/]oth · "
     sink.print(f"\n[bold]Plan ready.[/]  [cyan]s[/]={save_label} · "
-               f"[cyan]e[/]xecute · [cyan]b[/]oth · [cyan]d[/]iscard")
+               f"{execute}[cyan]d[/]iscard")
     try:
-        choice = sink.choose(("s", "e", "b", "d"), "s")
+        choice = sink.choose(("s", "e", "b", "d") if execute else ("s", "d"), "s")
     except (EOFError, KeyboardInterrupt):
         sink.print("[yellow]· plan discarded.[/]")
         return

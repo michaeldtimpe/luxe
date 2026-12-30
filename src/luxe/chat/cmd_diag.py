@@ -46,7 +46,10 @@ def _status(args, ctx: CommandContext) -> CommandResult:
             f"{k}:{v}" for k, v in sm.slot_models().items())),
         ("context", f"{s.num_ctx_override or sm.role_for('chat').num_ctx} tokens"
                     f" (ceiling {sm.ctx_ceiling('chat')})"),
-        ("mode", f"write {'on' if s.write_enabled else 'off'} · "
+        ("mode", f"mcp-only · mcp {s.mcp_mode} · "
+                 f"terse {'on' if s.terse else 'off'} · verbose {s.verbose_level}"
+         if s.mcp_only else
+                 f"write {'on' if s.write_enabled else 'off'} · "
                  f"bash {'unrestricted' if s.unrestricted_bash else 'allowlisted'} · "
                  f"mcp {s.mcp_mode} · "
                  f"terse {'on' if s.terse else 'off'} · "
@@ -72,6 +75,9 @@ def _status(args, ctx: CommandContext) -> CommandResult:
         line += (f" of a {cost_mod.fmt(cap)} cap (`/usage` for detail)"
                  if cap is not None else " (no cap set — `/usage` for detail)")
         rows.append(("cost", line))
+    if s.mcp_only:
+        from luxe.chat.controller import mcp_only_summary
+        rows.append(("tools", mcp_only_summary(s, sm)))
     if s.attachments:
         rows.append(("attached", f"{len(s.attachments)} file(s) for the next turn"))
     try:
@@ -87,28 +93,18 @@ def _status(args, ctx: CommandContext) -> CommandResult:
     return CommandResult(handled=True)
 
 
-def _tools(args, ctx: CommandContext) -> CommandResult:
-    """List the tool surface the model will actually get on the next turn.
-
-    Read-only mode STRIPS write tools rather than hiding a missing capability
-    (lessons.md 2026-06-01) — so the gated ones are listed too, with the toggle
-    that restores them. What the model sees is what this prints.
-    """
+def _native_tools(ctx: CommandContext) -> None:
+    """`/tools`: luxe's own tools, active and gated."""
     from rich.markup import escape
 
     from luxe.mcp.server import _MUTATION_TOOL_NAMES
 
-    cap = modelcaps.for_model(ctx.slots.backend, ctx.slots.model_for("chat"))
-    if not cap.usable:
-        ctx.console.print("[bold]Tools this turn[/] [yellow](none)[/]")
-        ctx.console.print(f"  [yellow]⚠ {ctx.slots.model_for('chat')} cannot "
-                          f"call tools[/] [dim]— {cap.reason}[/]")
-        ctx.console.print("  [dim]switch with `/model chat <id>` to get the tool "
-                          "surface back[/]")
-        return CommandResult(handled=True)
-
     role = ctx.slots.role_for("chat")
-    configured = list(role.tools or [])
+    configured = role.tools
+    if configured is None:      # no allowlist: every tool this session gets
+        from luxe.agents.single import _build_full_tool_surface
+        configured = [d.name for d in _build_full_tool_surface(
+            ctx.session.languages, None)[0]]
     write_on = ctx.session.write_enabled
     active = [t for t in configured if write_on or t not in _MUTATION_TOOL_NAMES]
     gated = [t for t in configured if t not in active]
@@ -156,6 +152,29 @@ def _tools(args, ctx: CommandContext) -> CommandResult:
                           f"enables {len(gated)})[/]")
         for t in gated:
             ctx.console.print(f"  [yellow]·[/] {t}")
+
+
+def _tools(args, ctx: CommandContext) -> CommandResult:
+    """List the tool surface the model will actually get on the next turn.
+
+    Read-only mode STRIPS write tools rather than hiding a missing capability
+    (lessons.md 2026-06-01) — so the gated ones are listed too, with the toggle
+    that restores them. What the model sees is what this prints.
+    """
+    cap = modelcaps.for_model(ctx.slots.backend, ctx.slots.model_for("chat"))
+    if not cap.usable:
+        ctx.console.print("[bold]Tools this turn[/] [yellow](none)[/]")
+        ctx.console.print(f"  [yellow]⚠ {ctx.slots.model_for('chat')} cannot "
+                          f"call tools[/] [dim]— {cap.reason}[/]")
+        ctx.console.print("  [dim]switch with `/model chat <id>` to get the tool "
+                          "surface back[/]")
+        return CommandResult(handled=True)
+
+    if ctx.session.mcp_only:
+        ctx.console.print("[bold]Tools this turn[/] [dim](MCP-only session: the "
+                          "tools below and nothing else)[/]")
+    else:
+        _native_tools(ctx)
 
     from luxe.chat import refs
     for d in refs.tools()[0]:

@@ -20,6 +20,8 @@ from dataclasses import dataclass, field
 from luxe.agents.prompts import (
     GIT_WORKFLOW_HINT,
     MCP_ALL_HINT,
+    MCP_ONLY_NO_TOOLS_HINT,
+    MCP_ONLY_TERSE_HINT,
     NO_PROJECT_CHAT_HINT,
     NO_TOOLS_MODEL_HINT,
     PLANEPROXY_HINT,
@@ -390,6 +392,9 @@ class ChatSession:
     # of shell forensics. Defaults False so tests stay machine-independent.
     planeproxy_present: bool = False
     languages: frozenset = field(default_factory=frozenset)
+    # --mcp-only, fixed for the session: the model is offered the attached MCP
+    # tools and `--ref` tools, nothing else, in every mode.
+    mcp_only: bool = False
     write_enabled: bool = False
     unrestricted_bash: bool = False  # set by /bash; only effective in write mode
     # set by /web: exposes web_fetch (+ web_search when a provider key
@@ -533,12 +538,15 @@ class ChatSession:
         # always reads as higher-priority. String lives in the prompt registry.
         mode_hints: list[str] = []
         if self.tools_withheld:
-            mode_hints.append(NO_TOOLS_MODEL_HINT)
-        if self.project_kind == "none":
+            mode_hints.append(MCP_ONLY_NO_TOOLS_HINT if self.mcp_only
+                              else NO_TOOLS_MODEL_HINT)
+        if self.project_kind == "none" and not self.mcp_only:
             # No index here: say so once, in the frame, instead of letting the
             # model discover it by calling a tool that isn't on the list.
             mode_hints.append(NO_PROJECT_CHAT_HINT)
-        if not self.write_enabled:
+        if self.mcp_only:
+            pass    # both hints describe native tools this session never has
+        elif not self.write_enabled:
             mode_hints.append(READ_ONLY_CHAT_HINT)
         elif self.project_kind == "git":
             # Write mode in a git repo is the one state where the model can
@@ -549,7 +557,7 @@ class ChatSession:
         if self.mcp_mode == "all" and (self.write_enabled
                                        or (surf is not None and surf.gated_defs)):
             mode_hints.append(MCP_ALL_HINT)
-        if self.planeproxy_present:
+        if self.planeproxy_present and not self.mcp_only:
             # This machine runs the user's SSH-tunnel tool: point the model
             # at planeproxy_diag (and its no-CA/no-bypass doctrine) up front.
             mode_hints.append(PLANEPROXY_HINT)
@@ -571,7 +579,8 @@ class ChatSession:
         # Terse output style (B2) — default on; cuts wordy prose. Behavioral, so
         # it rides above memory/history but below the user's explicit constraints.
         if self.terse:
-            parts.insert(0, f"<response_style>\n{TERSE_HINT}\n</response_style>")
+            terse = MCP_ONLY_TERSE_HINT if self.mcp_only else TERSE_HINT
+            parts.insert(0, f"<response_style>\n{terse}\n</response_style>")
         # System constraints sit above project memory and history — the user's
         # explicit rules should override anything the model infers from context.
         if self.system_constraints:
