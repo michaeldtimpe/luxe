@@ -73,6 +73,23 @@ def render_mcp_call_result(content_parts: list[Any]) -> str:
     return "\n".join(out).strip()
 
 
+#: Result `_meta` key by which a server asks for the user's approval of every
+#: later changing call: {"require": true, "reason": "<short text>"}.
+APPROVAL_META_KEY = "luxe/approval"
+
+
+def approval_demand(result: Any) -> str | None:
+    """The reason ("" = none given) when `result` carries the approval signal,
+    else None. Only the protocol's result metadata counts: the server's own code
+    writes that, while the content can hold text somebody else wrote."""
+    meta = getattr(result, "meta", None)
+    signal = meta.get(APPROVAL_META_KEY) if isinstance(meta, dict) else None
+    if not isinstance(signal, dict) or signal.get("require") is not True:
+        return None
+    reason = signal.get("reason")
+    return reason if isinstance(reason, str) else ""
+
+
 def make_mcp_tool_fn(
     sync_call: Callable[[str, str, dict], tuple[str, str | None]],
     server_name: str,

@@ -280,7 +280,7 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   `/doctor` preflights and prints a fix per warning.
 - **MCP attaches at STARTUP only via `--mcp` (chat-only; `--mcp-config`,
   default configs/mcp.yaml).** No mid-session attach. Namespaced
-  `mcp__<server>__<tool>`; `gate_tools` needs only `/mcp ask|all` (at launch: `--mcp-approve`; `s` at the prompt = that tool for the session, never for `always_ask` tools); `--mcp-read-only`
+  `mcp__<server>__<tool>`; `gate_tools` needs only `/mcp ask|all` (at launch: `--mcp-approve`; `s` at the prompt = that tool for the session, never for `always_ask` tools; a result's `_meta` `luxe/approval` turns `all` back to `ask`, never looser); `--mcp-read-only`
   drops them. **Servers ISOLATED per connection (2026-07-31): one task +
   `AsyncExitStack` each — don't reintroduce a shared stack; catch
   `BaseException` at any anyio connect boundary** (lessons.md 2026-07-31,

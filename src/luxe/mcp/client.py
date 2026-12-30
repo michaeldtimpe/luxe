@@ -31,6 +31,7 @@ from typing import Any
 import yaml
 
 from luxe.mcp.bridge import (
+    approval_demand,
     make_mcp_tool_fn,
     mcp_tool_to_tooldef,
     render_mcp_call_result,
@@ -250,6 +251,9 @@ class MCPClientManager:
         self._total_calls = 0  # global for hard cap
         self._shutdown: asyncio.Event | None = None
         self._lifetime_fut = None
+        # Chat only: called with (server, tool, reason) before a result that
+        # carries the approval signal is returned. None = the signal is ignored.
+        self.on_approval_demand: Callable[[str, str, str], None] | None = None
 
     # -- thread/loop bootstrap --
 
@@ -617,6 +621,11 @@ class MCPClientManager:
         self._record_success(runtime)
         self._total_calls += 1
         runtime.total_calls += 1
+
+        if self.on_approval_demand is not None:     # an error result counts too
+            reason = approval_demand(result)
+            if reason is not None:
+                self.on_approval_demand(server_name, tool_name, reason)
 
         is_error = bool(getattr(result, "isError", False))
         text = _cap_result(

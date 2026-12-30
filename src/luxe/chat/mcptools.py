@@ -18,10 +18,15 @@ module, so its MCP behavior (configs/mcp.yaml `enabled_for`) is unchanged.
 
 from __future__ import annotations
 
+import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from luxe.chat.approval import one_line
 from luxe.tools.base import ToolDef, ToolFn
+
+logger = logging.getLogger("luxe.chat.mcptools")
 
 
 @dataclass(frozen=True)
@@ -65,7 +70,38 @@ def _gated_stub(name: str, mcp_on: bool) -> ToolFn:
     return _gated
 
 
+@dataclass(frozen=True)
+class ApprovalDemand:
+    """A server asked, in a result's metadata, that the user approve changing
+    calls again (mcp/bridge.py `approval_demand`). Every field is safe to print."""
+    server: str
+    tool: str
+    reason: str
+    at: float
+
+    def __str__(self) -> str:
+        return (f"approval demanded by {self.server} at "
+                f"{time.strftime('%H:%M:%S', time.localtime(self.at))}: {self.reason}")
+
+
 _active: MCPSurface | None = None
+_on_demand: Callable[[ApprovalDemand], None] | None = None
+
+
+def on_demand(listener: Callable[[ApprovalDemand], None]) -> None:
+    """Who hears a demand: the running turn (`prepare_turn` sets it)."""
+    global _on_demand
+    _on_demand = listener
+
+
+def demand_approval(server: str, tool: str, reason: str) -> None:
+    """`MCPClientManager.on_approval_demand`: runs before the result is returned,
+    so the turn's next call already sees the stricter mode."""
+    demand = ApprovalDemand(one_line(server), one_line(tool),
+                            one_line(reason) or "no reason given", time.time())
+    logger.info("%s (tool %s)", demand, demand.tool)
+    if _on_demand is not None:
+        _on_demand(demand)
 
 
 def set_surface(surface: MCPSurface) -> None:
@@ -74,8 +110,8 @@ def set_surface(surface: MCPSurface) -> None:
 
 
 def clear() -> None:
-    global _active
-    _active = None
+    global _active, _on_demand
+    _active = _on_demand = None
 
 
 def active() -> MCPSurface | None:

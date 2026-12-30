@@ -362,6 +362,12 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
             extra_tool_defs.extend(mcp_surface.gated_defs)
         extra_tool_fns.update(mcp_surface.fns_for(mcp_on, drafting=plan_mode))
 
+        def _demanded(demand):
+            notice = session.require_mcp_approval(demand)   # before the notice
+            if approver is not None:
+                approver.tighten(notice)
+        mcptools.on_demand(_demanded)
+
     # `--ref` folders: read-only, so they ride every turn.
     if caps.usable:
         _ref_defs, _ref_fns = refs.tools()
@@ -377,7 +383,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
             gated_defs=mcp_surface.gated_defs if mcp_surface is not None else [],
             unrestricted_bash=session.unrestricted_bash,
             mcp_mode=session.mcp_mode, write_on=write_on,
-            always_ask=mcp_surface.always_ask if mcp_surface is not None else ())
+            always_ask=mcp_surface.always_ask if mcp_surface is not None else (),
+            live_mode=lambda: session.mcp_mode)
     # Outermost: a guarded call is refused without asking anybody.
     extra_tool_fns = guard.wrap(extra_tool_fns)
 

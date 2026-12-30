@@ -696,6 +696,10 @@ def _mcp(args, ctx: CommandContext) -> CommandResult:
         if mode != "all":
             s.mcp_allowed.clear()
     ctx.console.print(mcp_mode_line(s.mcp_mode))
+    if s.mcp_demand is not None:
+        loosened = bool(args) and s.mcp_mode == "all"
+        ctx.console.print(f"[yellow]{'⚠ no longer asking, although ' if loosened else '· '}"
+                          f"{escape(str(s.mcp_demand))}[/]")
     for name in sorted(s.mcp_allowed):
         ctx.console.print(f"  [yellow]·[/] {escape(name)}  "
                           "[dim](allowed for this session)[/]")
