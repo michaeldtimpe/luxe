@@ -21,6 +21,7 @@ from rich.markup import escape as _escape
 from rich.status import Status
 from rich.text import Text
 
+from luxe.chat import approval
 from luxe.chat import commands as cmd
 from luxe.chat.controller import (
     ChatController,
@@ -281,7 +282,7 @@ class LineSink:
 
     def approve(self, request) -> str:
         """Ask on the terminal. Piped stdin holds the user's NEXT MESSAGES, so
-        without a terminal on both ends the answer is no and nothing is read."""
+        without a terminal on both ends nothing is read and nobody is asked."""
         import sys
         if not (self.console.is_terminal and sys.stdin.isatty()):
             why = ("this tool always asks" if request.always_asks
@@ -289,7 +290,7 @@ class LineSink:
             self.console.print(
                 f"[yellow]· {_escape(request.tool)} refused: no terminal to ask "
                 f"on ({why})[/]")
-            return ""
+            raise approval.CannotAsk
         live, self._live = self._live, None
         if live is not None:
             live.stop()

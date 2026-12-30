@@ -178,11 +178,14 @@ def _repl_env(tmp_path):
             "TERM": "xterm-256color"}
 
 
-@pytest.mark.parametrize("keys,runs", [(b"y\n", True), (b"\n", False),
-                                       (b"\x03", False)])
-def test_line_repl_asks_on_a_terminal(tmp_path, keys, runs):
+@pytest.mark.parametrize("keys,runs,says", [
+    (b"y\n", True, ""), (b"\n", False, "the user said no"),
+    (b"n\n", False, "the user said no"), (b"\x04", False, "the user said no"),
+    (b"\x03", False, "the turn was cancelled")])
+def test_line_repl_asks_on_a_terminal(tmp_path, keys, runs, says):
     out, _ = _on_a_terminal(_REPL, tmp_path, keys)
     assert (tmp_path / "ran.txt").exists() is runs, out
+    assert says in out and "nobody could be asked" not in out
 
 
 @pytest.mark.parametrize("keys,prompts,runs", [
@@ -239,6 +242,8 @@ def test_line_repl_refuses_when_piped_and_leaves_stdin_alone(tmp_path):
                           env=_repl_env(tmp_path), timeout=60)
     assert "no terminal to ask" in proc.stdout, proc.stdout + proc.stderr
     assert "NOT run" in proc.stdout and not (tmp_path / "ran.txt").exists()
+    assert "nobody could be asked (no terminal)" in proc.stdout, proc.stdout
+    assert "said no" not in proc.stdout
 
 
 def test_piped_stdin_is_never_a_session_allow(tmp_path):
