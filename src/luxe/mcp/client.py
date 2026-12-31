@@ -45,6 +45,12 @@ logger = logging.getLogger(__name__)
 #: the chat window by itself. Truncation is announced, never silent.
 MCP_RESULT_MAX_CHARS = 64_000
 
+#: streamable_http SSE read timeout: never below the SDK's own default, and
+#: past a larger per-server `timeout_s` by a margin, so that the per-call
+#: timeout fires first and the stream cannot cap the server's setting.
+_SDK_SSE_READ_TIMEOUT_S = 300.0
+_SSE_READ_MARGIN_S = 30.0
+
 
 # --- config ----------------------------------------------------------------
 
@@ -438,7 +444,10 @@ class MCPClientManager:
                         "keychain)")
                 headers.setdefault("Authorization", f"Bearer {token}")
             read, write, _get_sid = await stack.enter_async_context(
-                streamablehttp_client(s.url, headers=headers or None)
+                streamablehttp_client(
+                    s.url, headers=headers or None,
+                    sse_read_timeout=max(_SDK_SSE_READ_TIMEOUT_S,
+                                         s.timeout_s + _SSE_READ_MARGIN_S))
             )
         else:
             raise MCPError(

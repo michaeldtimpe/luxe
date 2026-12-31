@@ -9,7 +9,11 @@ relay must not stop a chat session from starting).
 
 from __future__ import annotations
 
+import asyncio
 import textwrap
+from contextlib import AsyncExitStack
+
+import pytest
 
 from luxe.chat import mcptools
 from luxe.mcp.client import (
@@ -130,6 +134,43 @@ def test_http_requires_url_marks_down_not_raise():
         assert "url" in status[0]["down_reason"]
     finally:
         mgr.close()
+
+
+@pytest.mark.parametrize("timeout_s, read_timeout", [
+    (30.0, 300.0),    # the default keeps the SDK's own read timeout
+    (270.0, 300.0),
+    (540.0, 570.0),
+    (780.0, 810.0),
+])
+def test_http_read_timeout_outlasts_the_server_timeout(
+        monkeypatch, timeout_s, read_timeout):
+    """The SDK's 300s SSE read timeout capped a larger per-server timeout_s."""
+    from mcp.client import streamable_http
+
+    seen: dict = {}
+
+    class _Stop(Exception):
+        pass
+
+    def _fake_client(url, **kwargs):
+        seen.update(kwargs)
+        raise _Stop
+
+    monkeypatch.setattr(streamable_http, "streamablehttp_client", _fake_client)
+    server = MCPServerConfig(name="example-server", transport="streamable_http",
+                             url="https://example-server.example/mcp",
+                             timeout_s=timeout_s)
+    mgr = MCPClientManager(MCPClientConfig(servers=[server]))
+
+    async def _connect():
+        async with AsyncExitStack() as stack:
+            await mgr._async_connect_one(
+                server, _ServerRuntime(cfg=server), stack)
+
+    with pytest.raises(_Stop):
+        asyncio.run(_connect())
+    assert seen.get("sse_read_timeout", 300.0) == read_timeout
+    assert "timeout" not in seen  # connect timeout stays the SDK's
 
 
 def test_mcptools_registry_roundtrip():

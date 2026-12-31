@@ -1231,7 +1231,10 @@ never touches this module.
   (`_exc_text` flattens anyio's `ExceptionGroup`; a bare cancellation reason is
   provisional and refined by the unwind before `start()` reads it) — "connect
   failed: Cancelled via cancel scope 0x…" tells an operator nothing during an
-  outage, which is when this path matters. `/tools` lists the MCP surface
+  outage, which is when this path matters. A streamable_http connection's SSE
+  read timeout (2026-12-30) is the larger of the SDK's 300s and the server's
+  `timeout_s` + 30s, so the stream never caps `timeout_s` and the per-call
+  timeout fires first. `/tools` lists the MCP surface
   with its gating. The benchmark/maintain path reads `enabled_for` from
   configs/mcp.yaml — OPT-IN since the 2026-09 review (a server with an empty
   `enabled_for` is never started there; the old "empty = every task" reading
