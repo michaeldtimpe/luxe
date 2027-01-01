@@ -94,7 +94,8 @@ _HELP_ROWS: list[tuple[str, str, str]] = [
     ("/write", "", "toggle write tools (default: read-only)"),
     ("/bash", "", "toggle unrestricted shell (default: allowlisted)"),
     ("/web", "", "toggle web tools: web_fetch (+render), web_search/web_answer, and the "
-                 "interactive browser web_page (needs Chromium) — default off; `--web` at startup"),
+                 "interactive browser web_page (needs Chromium) — default off; `--web` at startup. "
+                 "web_download (save a video or file) also needs /write"),
     ("/mcp", "[off|ask|all|forget [tool]]",
      "MCP tools that change something: refused (default), ask each call, or run "
      "everything without asking, bash included; `forget` drops tools allowed for "

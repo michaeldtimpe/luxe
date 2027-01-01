@@ -1309,6 +1309,11 @@ GIT_AUDIT_DIFF_ASK = (
     "Audit ONLY the change between the given base and HEAD of the "
     "repository in the current working directory."
 )
+# Chat-only: added to web_fetch's "little readable text" note on a turn that
+# offers web_capture (web/tools.py).
+WEB_CAPTURE_HINT = (" If that is also empty or blocked, call web_capture with "
+                    "the same URL.")
+
 GIT_SURVEY_ASK = "Survey the repository in the current working directory."
 # `.format(n=<1-based chunk>, total=<chunks>)`; the per-kind chunk HINT follows.
 GIT_CHUNK_ASK = "Analyze chunk {n} of {total} of this repository."

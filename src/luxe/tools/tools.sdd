@@ -138,7 +138,9 @@ module; honesty guards and SpecDD Lever 2 Forbids enforcement live here.
   cancellable bash), `analysis._run_tool` (analyzers execute repo code:
   mypy plugins, eslint configs, cargo build scripts, setup.py),
   `pr._do_test`, `spec_validator._eval_tests_pass`,
-  `gitkit.apply._run_verify`, and the `luxe smoke --code` drill's pytest.
+  `gitkit.apply._run_verify`, `web.proc.run_argv` (yt-dlp and the capture
+  command, given a URL the model chose), and the `luxe smoke --code` drill's
+  pytest.
   Why: luxe never exports a secret itself, but its launch wrappers do
   (`luxe-web`, the bench scripts: `set -a; . ~/.luxe/secrets.env`), and the
   allowlist includes `python`/`pip`/`npx`/`make` — "allowlisted" bash could

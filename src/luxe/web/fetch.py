@@ -44,6 +44,8 @@ import socket
 import threading
 import time
 import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 DEFAULT_TIMEOUT_S = 20.0
@@ -424,6 +426,45 @@ def bounded_request(method: str, url: str, *,
                                    body=b"".join(chunks), truncated=truncated)
     except httpx.HTTPError as e:
         raise WebError(f"{type(e).__name__} fetching {target.url}: {e}") from e
+
+
+#: Longest silence `guarded_stream` accepts between two reads.
+STREAM_READ_TIMEOUT_S = 60.0
+
+
+@contextmanager
+def guarded_stream(url: str, *, deadline: float,
+                   max_redirects: int = DEFAULT_MAX_REDIRECTS) -> Iterator:
+    """GET `url` and yield the open httpx response with its body UNREAD, for
+    one too big to hold in memory. Every hop is checked and pinned as in
+    `fetch_url`. The caller reads with `iter_raw` and enforces its own byte cap
+    and `deadline` (a `time.monotonic()` value) while doing so."""
+    import httpx
+
+    current = url
+    for _hop in range(max_redirects + 1):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise WebError(f"timed out fetching {url}")
+        target = resolve_public(current, dns_timeout_s=min(DNS_TIMEOUT_S, remaining))
+        try:
+            with httpx.Client(transport=_pinned_transport(target),
+                              follow_redirects=False, trust_env=False,
+                              timeout=min(STREAM_READ_TIMEOUT_S, remaining)) as client:
+                with client.stream("GET", target.url, headers={
+                        "User-Agent": USER_AGENT, "Accept": "*/*",
+                        "Accept-Encoding": "identity"}) as resp:
+                    if not (300 <= resp.status_code < 400 and resp.status_code != 304):
+                        yield resp
+                        return
+                    location = resp.headers.get("location", "")
+                    if not location:
+                        raise WebError(f"{resp.status_code} redirect with no "
+                                       "Location header")
+                    current = str(resp.url.join(location))
+        except httpx.HTTPError as e:
+            raise WebError(f"{type(e).__name__} fetching {target.url}: {e}") from e
+    raise WebError(f"too many redirects (>{max_redirects}) starting at {url}")
 
 
 #: API responses (search results, one answer) are small; anything past this

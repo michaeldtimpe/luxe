@@ -9,6 +9,7 @@ that repairs it.
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import click
 from rich.markup import escape
@@ -84,6 +85,10 @@ def site_group(ctx):
     for name, entry in site.backends.items():
         row("backend", f"{name}  {entry.base_url}"
             + (f"  key from ${entry.api_key_env}" if entry.api_key_env else ""))
+    if site.download_dir:
+        row("downloads", site.download_dir)
+    # The program name only: the rest of the command line is private.
+    row("capture", Path(site.capture.command[0]).name if site.capture else "none")
 
 
 @site_group.command("profile")

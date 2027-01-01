@@ -61,7 +61,8 @@ never touches this module.
   configs/chat.yaml is keyed by ROLE (`big`, `mid`); which machine has which
   role, and every private endpoint, lives in `<luxe_home>/site.yaml`
   (`luxe/sitefile.py`: `hosts:` short hostname → profile, `backends:` in the
-  public schema, env-var NAMES only). Must not: name a machine, or a URL or key
+  public schema, env-var NAMES only; optional `download_dir:` and `capture:`,
+  the page-capture command, for the web tools). Must not: name a machine, or a URL or key
   variable that belongs to one, in a tracked file. `cli._common._chat_cfg`
   merges the site file over whichever chat config is loaded (`--config`,
   `$LUXE_CONFIG`) and is its ONLY chat-side reader. A site backend replaces a
@@ -1381,7 +1382,11 @@ never touches this module.
   alongside write/bash (always visible since 2026-08-03 — gate state is
   information, not clutter). `web_answer` (Brave Answers, 2026-08-03) is a
   separate feature from `web_search` on a separate key
-  (`BRAVE_ANSWERS_API_KEY`) — see web.sdd.
+  (`BRAVE_ANSWERS_API_KEY`) — see web.sdd. `web_download` (2027-01-01) is the
+  one web tool that writes to disk, so it needs `/web` AND `/write`; on a
+  read-only turn `prepare_turn` registers a fn without a def that says so.
+  `web_capture` rides `/web` when the site file names an installed capture
+  command. `/web` and `/tools` report both.
 - `--frontier` (chat/code startup flag) = `/frontier on` before the first turn.
 - `--ctx <size>` (chat/code startup flag) = `/ctx` before the first turn: sets
   `session.num_ctx_override`, clamped per-turn to the box/model ceiling exactly

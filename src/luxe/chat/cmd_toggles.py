@@ -721,7 +721,8 @@ def _web_mode(args, ctx: CommandContext) -> CommandResult:
     """Toggle the web tool surface (default OFF).
 
     Independent of /write on purpose: fetching a page mutates nothing on
-    disk, so tying it to the file-write gate would be a category error. It is
+    disk, so tying it to the file-write gate would be a category error
+    (web_download does write, and needs both). It is
     off by default because luxe is the offline fallback kit — network egress
     from a tool is a capability you opt into, not one you inherit.
     """
@@ -773,6 +774,21 @@ def _web_mode(args, ctx: CommandContext) -> CommandResult:
                           f"{avail.reason}; fix: {avail.fix}[/]")
         ctx.console.print("  [yellow]·[/] web_page withheld [dim]— needs the "
                           "render fix above[/]")
+    from luxe.web.capture import program as _capture_program
+    slots = getattr(ctx, "slots", None)
+    capture = getattr(getattr(slots, "cfg", None), "capture", None)
+    if _capture_program(capture):
+        ctx.console.print("  [green]·[/] web_capture available [dim](your "
+                          "capture command, for pages web_fetch cannot read)[/]")
+    elif capture is not None:
+        ctx.console.print("  [yellow]·[/] web_capture withheld [dim]— the "
+                          "capture command in the site file is not on PATH[/]")
+    if getattr(ctx.session, "write_enabled", False):
+        ctx.console.print("  [green]·[/] web_download available [dim](saves a "
+                          "video or file you ask for)[/]")
+    else:
+        ctx.console.print("  [yellow]·[/] web_download withheld [dim]— it saves "
+                          "to disk, so it also needs /write[/]")
     _warn_fetch_execute(ctx, True)
     return CommandResult(handled=True)
 

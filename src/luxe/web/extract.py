@@ -174,11 +174,13 @@ def extract_text(html: str, *, base_url: str = "",
 
 
 def to_markdown(fetched, *, keep_links: bool = True,
-                max_chars: int = 20_000) -> str:
+                max_chars: int = 20_000, empty_hint: str = "") -> str:
     """Render a `FetchResult` as text for the model, with provenance.
 
     Non-HTML bodies (JSON, plain text, source files) pass through untouched —
-    reformatting an API response as prose would corrupt it.
+    reformatting an API response as prose would corrupt it. `empty_hint` is
+    added to the "little readable text" note when this turn has another way
+    to read the page.
     """
     header = f"# {fetched.url}"
     if fetched.status != 200:
@@ -201,7 +203,7 @@ def to_markdown(fetched, *, keep_links: bool = True,
             note = ("\n\n[note: little readable text was extracted and the page "
                     "carries scripts — it likely renders its content with "
                     "JavaScript. Retry with render=true to load it in a real "
-                    "browser.]")
+                    f"browser.{empty_hint}]")
 
     if len(body) > max_chars:
         body = body[:max_chars]

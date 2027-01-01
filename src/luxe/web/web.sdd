@@ -1,8 +1,9 @@
 # web
 
 Web access for `luxe chat`: bounded HTTP fetch, HTML→markdown extraction,
-optional headless-browser rendering, provider-backed search, and grounded
-answers.
+optional headless-browser rendering, provider-backed search, grounded
+answers, saving one video or file (`web_download`), and reading a page through
+the operator's own capture command (`web_capture`).
 
 **Search and answers are DIFFERENT features** (2026-08-03): `web_search`
 returns ranked links the model then reads via `web_fetch`; `web_answer`
@@ -95,6 +96,41 @@ reintroduce any of them.
   `/web` is switched on): the tool surface is rebuilt every turn and a
   Keychain miss costs a subprocess
 - Clamp model-set size arguments (`max_chars` 1000-50000)
+- Offer `web_download` (`download.py`, 2027-01-01) only with `/web` AND write
+  mode on: never in a `/plan` draft, never in `--mcp-only`. With `/web` alone,
+  register the fn without a def, so a blind call is told about `/write`. The
+  model gives a URL, a kind and a quality; the folder is the operator's
+  (`download_dir`), and no argument may name a path, a file name or an option.
+  At most 20 downloads per chat session (`session.downloads`, counted when the
+  transfer starts). It is not put to the approver: both toggles are the consent
+- Save a `file` through `fetch.guarded_stream` (every hop checked and pinned)
+  into a new `.part`, removed on any failure. Apply `download_max_mb` to the
+  declared size AND while streaming. Clean the server's file name (bare name,
+  no control or bidi characters, no leading dot, 120 characters), and claim the
+  final name before the replace so nothing is ever overwritten
+- Run an external program only through `proc.run_argv`: argv list, no shell,
+  `scrubbed_env()`, own process group, killed on cancel and at the time limit,
+  output read back bounded. yt-dlp gets a fixed argv with the checked URL after
+  `--`, no user config, plugins, cookies, remote components or exec hooks. One
+  item per call (`--no-playlist`, `--playlist-items 1`), never a live stream
+  (`--match-filters !is_live`: it has no end). `1080p` and `audio` are
+  preferences (`--format-sort res:1080`, `ba/b`), so a site that lists no
+  height or no separate sound still downloads
+- Offer `web_capture` (`capture.py`, 2027-01-01) only when the private site file
+  has a `capture:` section and its program is on PATH. Contract with the
+  program: exit 0 and a path on the first line of stdout, either a directory
+  with `text_file` or the text file itself. The text file must be a regular file
+  inside that directory. The command is never read from a public config
+  (`PipelineConfig.capture` is filled by `apply_site` only)
+- Name `web_capture` in the emptiness note only on a turn that offers it
+
+## Known residuals
+- yt-dlp makes its OWN requests and follows its own redirects. luxe's egress
+  guard neither checks nor pins them; only the first URL is checked. A public
+  page that sends yt-dlp to a private address is not stopped
+- The capture command does its own network I/O outside the egress guard; only
+  the first URL is checked. It is the operator's own program, named in the
+  operator's private file
 - Treat `LUXE_WEB_ALLOWLIST` as an ADDITIONAL layer, never a replacement for
   the IP-class guard. Unset = no host restriction; set = deny-by-default for
   hosts. A hostname allowlist cannot see where a name resolves, so on its own
@@ -112,7 +148,8 @@ reintroduce any of them.
   exactly one (`update`); the web check reads local keys and probes a local
   binary path only (chat.sdd)
 - Tie `/web` to `/write`. Reading a page mutates nothing on disk; conflating
-  the two would misprice both gates
+  the two would misprice both gates. `web_download` does write, so that one
+  tool needs both; the others never depend on `/write`
 
 ## Owns
 - src/luxe/web/**
@@ -121,5 +158,6 @@ reintroduce any of them.
 ## Forbids
 - Inline prompt strings (agents.sdd: the registry is the single source). Tool
   DESCRIPTIONS live here because they are tool schema, not prompts
-- Any write to the filesystem. This package reads the web and returns text;
-  saving a page is `write_file`'s job, behind `/write`
+- Any write to the filesystem, except `web_download` into `download_dir`. The
+  other tools return text; saving a page is `write_file`'s job, behind `/write`.
+  (What a capture command keeps on disk is that program's own business)

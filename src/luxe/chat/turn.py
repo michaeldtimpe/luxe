@@ -352,10 +352,20 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # included only when a provider key resolves. Benchmark/maintain never
     # pass extra tools, so their surface is unchanged and still offline.
     if session.web_enabled:
-        from luxe.web.tools import web_tools
-        _web_defs, _web_fns = web_tools()
+        from luxe.web.tools import (make_web_download_stub,
+                                    make_web_download_tool, web_tools)
+        _web_defs, _web_fns = web_tools(capture=cfg.capture, cancel=cancel)
         extra_tool_defs.extend(_web_defs)
         extra_tool_fns.update(_web_fns)
+        # web_download is the exception: it saves to disk, so it needs write
+        # mode too. Without it, a fn with no def says so (as above).
+        if write_on:
+            _dl_def, _dl_fn = make_web_download_tool(cfg, session=session,
+                                                     cancel=cancel)
+            extra_tool_defs.append(_dl_def)
+            extra_tool_fns[_dl_def.name] = _dl_fn
+        else:
+            extra_tool_fns["web_download"] = make_web_download_stub()
 
     # `--mcp-only`: drop everything registered so far, defs and fns, so luxe's
     # own tools are unknown names. Only the MCP and `--ref` tools follow.

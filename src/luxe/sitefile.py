@@ -10,6 +10,11 @@ private URLs and the env-var NAMES of their keys live in
       somename:
         base_url: "http://somehost:8000"
         api_key_env: SOME_ENV_NAME
+    download_dir: ~/Saved             # where web_download saves (optional)
+    capture:                          # page-capture program for web_capture
+      command: ["pagegrab", "{url}", "--headless"]   # argv, {url} exactly once
+      text_file: page.md              # default; in the directory it prints
+      timeout_s: 180                  # default
 
 The file is optional. `load_chat_config` lays it over whichever chat config is
 loaded. Its only caller is `cli/_common._chat_cfg`; the benchmark/maintain path
@@ -28,19 +33,20 @@ import os
 import re
 import tempfile
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 import yaml
 from pydantic import ValidationError
 
-from luxe.config import BackendEntry, PipelineConfig, load_config, short_host
+from luxe.config import (BackendEntry, CaptureConfig, PipelineConfig,
+                         load_config, short_host)
 from luxe.paths import luxe_home
 
 logger = logging.getLogger(__name__)
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
-_TOP_KEYS = ("hosts", "backends")
+_TOP_KEYS = ("hosts", "backends", "download_dir", "capture")
 
 
 class SiteConfigError(ValueError):
@@ -53,6 +59,8 @@ class Site:
 
     hosts: dict[str, str] = field(default_factory=dict)
     backends: dict[str, BackendEntry] = field(default_factory=dict)
+    download_dir: str = ""
+    capture: CaptureConfig | None = None
     raw: dict = field(default_factory=dict)
     exists: bool = False
     has_comments: bool = False
@@ -117,6 +125,47 @@ def parse_backend(name: str, value, p: Path) -> BackendEntry:
     return entry
 
 
+def parse_capture(value, p: Path) -> CaptureConfig:
+    """The `capture:` section. Messages never quote the command: it is the
+    operator's private tooling."""
+    if not isinstance(value, dict):
+        raise _bad(p, "capture: must be a mapping with a command")
+    unknown = [str(k) for k in value if k not in CaptureConfig.model_fields]
+    if unknown:
+        raise _bad(p, f"capture: has unknown key(s): {', '.join(unknown)}")
+    command = value.get("command")
+    if (not isinstance(command, list) or not command
+            or not all(isinstance(arg, str) for arg in command)):
+        raise _bad(p, "capture.command must be a non-empty list of strings")
+    if command.count("{url}") != 1 or sum("{url}" in arg for arg in command) != 1:
+        raise _bad(p, "capture.command must contain {url} exactly once, as an "
+                      "element of its own")
+    if command[0] in ("", "{url}"):
+        raise _bad(p, "capture.command must start with the program to run")
+    try:
+        entry = CaptureConfig.model_validate(value)
+    except ValidationError as e:
+        problems = "; ".join(
+            f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}"
+            for err in e.errors(include_input=False))
+        raise _bad(p, f"capture: {problems}") from None
+    name = PurePosixPath(entry.text_file)
+    if not name.parts or name.is_absolute() or ".." in name.parts:
+        raise _bad(p, "capture.text_file must be a file name inside the "
+                      "directory the command prints")
+    if not entry.timeout_s > 0:
+        raise _bad(p, "capture.timeout_s must be greater than 0")
+    return entry
+
+
+def _download_dir(value, p: Path) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str) or not value.startswith(("/", "~")):
+        raise _bad(p, "download_dir must be an absolute path or start with ~")
+    return value
+
+
 def read_site(path: Path | None = None) -> Site:
     """Parse the site file. No file = an empty Site; anything unusable raises
     SiteConfigError."""
@@ -142,7 +191,7 @@ def read_site(path: Path | None = None) -> Site:
     unknown = [repr(str(k)) for k in raw if k not in _TOP_KEYS]
     if unknown:
         raise _bad(p, f"unknown key(s) {', '.join(unknown)} "
-                      "(known: hosts, backends)")
+                      f"(known: {', '.join(_TOP_KEYS)})")
 
     hosts: dict[str, str] = {}
     for key, profile in _section(p, raw, "hosts").items():
@@ -156,7 +205,10 @@ def read_site(path: Path | None = None) -> Site:
         hosts[host] = profile
     backends = {str(name): parse_backend(str(name), value, p)
                 for name, value in _section(p, raw, "backends").items()}
+    capture = raw.get("capture")
     return Site(hosts=hosts, backends=backends, raw=raw, exists=True,
+                download_dir=_download_dir(raw.get("download_dir"), p),
+                capture=None if capture is None else parse_capture(capture, p),
                 has_comments=any(line.lstrip().startswith("#") or " #" in line
                                  for line in text.splitlines()))
 
@@ -164,7 +216,8 @@ def read_site(path: Path | None = None) -> Site:
 def merge(cfg: PipelineConfig, site: Site, path: Path | None = None) -> None:
     """Lay `site` over `cfg` in place."""
     try:
-        cfg.apply_site(site.hosts, site.backends)
+        cfg.apply_site(site.hosts, site.backends,
+                       download_dir=site.download_dir, capture=site.capture)
     except ValueError as e:
         raise _bad(path or site_path(),
                    f"{e}. Fix the entry, or run `luxe site profile <name>` on "

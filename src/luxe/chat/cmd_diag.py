@@ -144,9 +144,20 @@ def _native_tools(ctx: CommandContext) -> None:
         else:
             ctx.console.print("  [yellow]·[/] web_answer  "
                               "[dim](withheld — no BRAVE_ANSWERS_API_KEY)[/]")
+        from luxe.web.capture import program as _capture_program
+        if _capture_program(ctx.slots.cfg.capture):
+            ctx.console.print("  [green]·[/] web_capture  [dim](/web on — your "
+                              "capture command)[/]")
+        if write_on:
+            ctx.console.print("  [green]·[/] web_download  [dim](web + write on)[/]")
+        else:
+            ctx.console.print("  [yellow]·[/] web_download  "
+                              "[dim](gated — also needs /write)[/]")
     else:
         ctx.console.print("  [yellow]·[/] web_fetch, web_search, web_answer  "
                           "[dim](off — /web to enable)[/]")
+        ctx.console.print("  [yellow]·[/] web_download  "
+                          "[dim](off — needs /web and /write)[/]")
     if gated:
         ctx.console.print(f"[bold]Gated by read-only mode[/] [dim](/write "
                           f"enables {len(gated)})[/]")

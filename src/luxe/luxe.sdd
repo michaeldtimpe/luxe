@@ -29,7 +29,7 @@ auto-memory.
   27B-4bit (`code_main`, 2026-10-17). A host with no manifest is
   champion-everywhere, as before manifests existed, and is told so
 - The site file (`<luxe_home>/site.yaml`, `luxe/sitefile.py`: host → profile,
-  private backends) is CHAT-ONLY. `cli/_common._chat_cfg` merges it and
+  private backends, downloads folder, capture command) is CHAT-ONLY. `cli/_common._chat_cfg` merges it and
   `luxe site` (`cli/site.py`) edits it; nothing else may import `sitefile`,
   and `config.load_config` — the benchmark/maintain loader — must not read it
   (tests/test_site_profiles.py). Optional; an unusable one is an error, never

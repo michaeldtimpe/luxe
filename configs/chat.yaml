@@ -98,6 +98,14 @@ notes: true
 turn_carry: true
 turn_carry_max_fraction: 0.5
 
+# `web_download` (chat-only; needs /web and /write): the one folder it saves
+# into (~ is this machine's home; the site file's download_dir overrides it),
+# the time limit per download in seconds, and the size limit of a plain file in
+# MB. Videos need yt-dlp on PATH and 2 GB free.
+download_dir: "~/Downloads/luxe-downloads"
+download_timeout_s: 7200
+download_max_mb: 2048
+
 # Model profiles (2026-07-30 fallback-kit pivot; keyed by role since
 # 2026-12-31): what each class of machine runs, as an interactive main +
 # fallback pair. Which machine has which profile is private and lives in the

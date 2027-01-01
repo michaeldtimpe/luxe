@@ -448,6 +448,16 @@ def short_host(name: str) -> str:
     return name.split(".")[0].lower()
 
 
+class CaptureConfig(BaseModel):
+    """`capture:` of the private site file: the operator's page-capture
+    program, offered to the model as `web_capture` (web.sdd). Validated in
+    `sitefile.parse_capture`."""
+
+    command: list[str]              # argv; the element "{url}" is the URL
+    text_file: str = "page.md"      # read from the directory it prints
+    timeout_s: float = 180
+
+
 class PipelineConfig(BaseModel):
     omlx_base_url: str = "http://127.0.0.1:8000"
     # Named oMLX endpoints for `luxe chat` (`/backend`, `--backend`). Chat-only;
@@ -503,6 +513,19 @@ class PipelineConfig(BaseModel):
     # only — benchmark/maintain never read it.
     trusted_publishers: list[str] = Field(
         default_factory=lambda: list(DEFAULT_TRUSTED_PUBLISHERS))
+    # Chat-only `web_download` (web.sdd): the one folder it saves into (`~` is
+    # this host's home; the site file may override it), the time limit of one
+    # download, and the size limit of a `file` download.
+    download_dir: str = "~/Downloads/luxe-downloads"
+    download_timeout_s: float = Field(default=7200, gt=0)
+    download_max_mb: float = Field(default=2048, gt=0)
+    # Set by `apply_site` only, like `_site_hosts`: a program to run must come
+    # from the operator's private file, never from a config someone shared.
+    _capture: CaptureConfig | None = PrivateAttr(default=None)
+
+    @property
+    def capture(self) -> CaptureConfig | None:
+        return self._capture
 
     def role(self, name: str) -> RoleConfig:
         if name not in self.roles:
@@ -575,7 +598,9 @@ class PipelineConfig(BaseModel):
         return None, ""
 
     def apply_site(self, hosts: dict[str, str],
-                   backends: dict[str, BackendEntry]) -> None:
+                   backends: dict[str, BackendEntry], *,
+                   download_dir: str = "",
+                   capture: CaptureConfig | None = None) -> None:
         """Lay the private site file's content over this config (chat-only;
         called by `sitefile.load_chat_config` and nothing else).
 
@@ -590,6 +615,9 @@ class PipelineConfig(BaseModel):
         elif self._site_hosts:
             self._site_notes.append(
                 "site file: this config has no profiles:, host mapping not used")
+        if download_dir:
+            self.download_dir = download_dir
+        self._capture = capture
         if not backends:
             return
         merged = dict(self.backend_entries())   # keeps a synthesized "local"

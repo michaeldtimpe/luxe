@@ -404,6 +404,9 @@ class ChatSession:
     # egress from a tool is opt-in per session, independent of write mode
     # (reading a web page mutates nothing locally).
     web_enabled: bool = False
+    # Downloads `web_download` has started, against its per-session limit.
+    # Memory only, like the flags above.
+    downloads: int = 0
     # set by /mcp (approval.MCP_MODES): off = mutating MCP tools refused, ask =
     # each call asks, all = every approval prompt is answered yes, bash too.
     mcp_mode: str = "off"
