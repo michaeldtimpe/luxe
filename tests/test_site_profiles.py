@@ -463,7 +463,8 @@ class TestSiteCommand:
 
         monkeypatch.setattr("luxe.sitefile.os.replace", boom)
         res = _run("site", "profile", "mid")
-        assert res.exit_code == 2 and "disk went away" in res.output
+        # the console wraps at its width, and the path length differs per machine
+        assert res.exit_code == 2 and "disk went away" in " ".join(res.output.split())
         assert site_path.read_text() == SITE
         assert [p.name for p in site_path.parent.iterdir()
                 if "site" in p.name] == ["site.yaml"]
