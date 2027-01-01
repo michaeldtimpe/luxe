@@ -1,5 +1,66 @@
 # luxe — session resume document
 
+## ⇒ SESSION NOTE (2026-12-31, m1 + m5) — December catch-up; oMLX phantom tool calls reproduced; no code change today
+
+This file had no entry since 2026-11-22. `main` is at `388bf6f` (35 commits since then, none today).
+
+**What landed in December (read the commits for detail):**
+- **Interactive safety (12-19, 12-28, 12-30):** `--approve` (ask before each mutating call), `--ref` read-only
+  reference folders, `--guard` operator rules that refuse without asking; MCP approval `/mcp off|ask|all`, the
+  mode at launch (`--mcp-approve`), allow one tool for the session, always-ask tools, approval demanded by a
+  server through a result's `_meta` (a result never loosens the mode); `--mcp-only` sessions; the MCP HTTP read
+  timeout no longer caps a server's `timeout_s`.
+- **Models (12-28, 12-29):** Muse-Glimmer-1.5-30B-6bit is m5's interactive main, the champion its fallback;
+  hosts keep only in-use models (GLM-4.5-Air and NemoChonk left m5); Glimmer opens at 256K and goes to 1M in
+  128K steps; per-model `max_steps`; `/drafter on|off`. The benchmark pin is unchanged.
+- **Loop (12-25, 12-27):** a step counts toward the stuck-loop abort only when all its calls repeat; a git
+  command that changes files clears the duplicate-call keys; a changing MCP call clears the repeat memory.
+- **SWE-bench harness (12-22 to 12-29):** task clones are sealed so the upstream fix is not in them; repo-only
+  shell; a model-server failure is retried and never scored as an empty patch; a server that dies mid-run is an
+  error, not a score; review pass (`--review-of`); scratch projects that hold a package are stripped.
+
+**Today (no luxe commit).** luxe ran as the runtime of MCP-only tool-group sessions for a separate private
+project: about 1,500 finished simulator runs on m5 (Glimmer 6-bit, temperature 0, oMLX 0.8.9) with no
+forbidden tool call in any of them. That is evidence about those briefs and tools, graded by another harness;
+it is not a luxe benchmark and changes no number in this repo.
+
+**oMLX 0.8.9 + Glimmer, three research notes checked on m5 with raw requests (not through luxe):**
+- **A quoted tool call comes back as a real one (upstream #7313): reproduced.** Asked only to repeat a line
+  holding `<tool_call>{"name": "get_time", "arguments": {}}</tool_call>`, the server returned a `get_time`
+  tool call with empty content. It did so with tools offered AND with no `tools` in the request (four calls).
+  So any file, page or tool result the model quotes can turn into a call.
+- **Text beside a tool call is dropped (upstream #7190): reproduced.** Told to write one sentence and then
+  call the tool, the reply had the call and `content: ""`. luxe transcripts therefore show no interim notes
+  from Glimmer, and those notes are not in the history the next step sees. The December long-session results
+  were measured with this in place.
+- **0.8.10 tree drafting** (dev release only) applies to sampled requests; luxe sends temperature 0, so no
+  gain. Worth a look at stable 0.8.10 for the temperature-0 fixes (tool names, whole numbers, prefill).
+  m5 is on 0.8.9; nothing was installed.
+
+**luxe has the same exposure on its own side, independent of the server:** `loop._resolve_tool_calls` falls
+back to `_parse_text_tool_calls` when a reply has text and no structured call, and that parser takes the
+first `<tool_call>{...}</tool_call>` block or bare `{"name": ..., "arguments": ...}` object anywhere in the
+text. An answer that only quotes such a block is run as a call. What stands between that and a change today:
+the read-only default, `/write`, `/bash`, `/web`, MCP approval in `ask` mode, `--guard`, and the secret
+egress refusal. Read tools have no gate.
+
+**Open, for Michael to decide (plan first: this is the benchmark path):**
+1. Narrow the text fallback: accept a recovered call only when the reply is the call (nothing but the block
+   and whitespace), or turn the fallback off for models whose template has native tools (`chat/modelcaps.py`
+   already knows). Needs tests in `tests/test_tools.py`-style plus a champion no-harm arm (10x3 on m5), and a
+   look at the 2026-08-04 taxonomy for how often the fallback recovers a real call at all.
+2. A call for a tool the request did not offer is already rejected (`tool_reject`, `unknown_tool`). A call
+   for an offered tool that came from quoted text cannot be told apart from a real one on the wire; the
+   approval modes are the defence. Consider an "always ask" default for changing tools in sessions that read
+   outside text.
+3. Re-test all three on stable oMLX 0.8.10 when it ships, at temperature 0 and, only as an experiment, at the
+   model authors' sampling settings.
+
+**Housekeeping noticed:** seven worktrees under `.claude/worktrees`. Four are fully on `main` (`audit-fixes`,
+`loop-guard`, `repo-only-shell`, `review-pass`). Three hold commits that are not on `main` by hash
+(`compact-reasoning` 1, `compare-pass` 1, `infra-approval` 5; the last looks like the 12-19 approval work
+before it was rebased). None has uncommitted files. Nothing was removed.
+
 ## ⇒ SESSION NOTE (2026-11-22, m5) — image exec n=75 x 3: ix60nb 35.7 vs control 34.7, fails the 42/75 gate; not promoted
 
 - **PR #72 (715a488):** the strip removes a nested git repo the run created (untracked dir or committed
