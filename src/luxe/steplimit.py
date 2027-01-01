@@ -4,7 +4,7 @@ Found 2026-10-18 (acceptance/tuning_2026_10 REPORT §8): Qwen3.8 made its first
 edit at step 29 of 30, bound a method it never got to write, and the run
 aborted at max steps. The half-applied change was committed like any finished
 one, `npm test` never constructed the handler, and the bench printed PASS on
-code that throws on every new game. Across m5's run corpus, 111 runs ended at
+code that throws on every new game. Across the 128 GB host's run corpus, 111 runs ended at
 max steps with a diff, about 4 of ~600 of them on the champion.
 
 Two parts:

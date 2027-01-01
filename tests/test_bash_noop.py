@@ -85,7 +85,7 @@ def test_hint_names_the_command_and_runs_nothing(repo):
 
 
 def test_strip_runs_the_cleaned_command_with_a_note(repo):
-    # echo/ls, not python: m5's non-interactive PATH has no `python` (127)
+    # echo/ls, not python: the 128 GB host's non-interactive PATH has no `python` (127)
     shell.set_noop_mode("strip")
     out, err = shell._bash({"command": "echo hello 2>&1 || true"})
     assert err is None
@@ -151,7 +151,7 @@ def test_bench_env_puts_the_venv_bin_first_when_on(monkeypatch):
 
 
 def test_python_resolves_with_a_python_less_path(repo, monkeypatch):
-    """The m5 case: a PATH with no unversioned `python`."""
+    """The 128 GB host's case: a PATH with no unversioned `python`."""
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
     shell.set_bench_venv_path(True)
     try:

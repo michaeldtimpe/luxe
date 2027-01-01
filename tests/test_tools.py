@@ -444,7 +444,7 @@ class TestUnrestrictedBash:
         assert (tmp_repo / "a/marker.txt").read_text().strip() == "done"
 
     def test_unrestricted_path_form_binary_runs(self, tmp_repo: Path):
-        # The m1 failure: ./venv/bin/pip was rejected by the allowlist. Path-form
+        # The 64 GB host's failure: ./venv/bin/pip was rejected by the allowlist. Path-form
         # binaries run fine in dev mode.
         (tmp_repo / "venv/bin").mkdir(parents=True)
         script = tmp_repo / "venv/bin/echoer"
@@ -482,7 +482,7 @@ class TestUnrestrictedBash:
         assert "/bash" in shell.restricted_bash_def().description
 
     def test_chat_bash_env_resolves_pytest(self, tmp_repo: Path):
-        """The m5 gap (2026-07-30): its default PATH had no python/pytest, so
+        """The 128 GB host's gap (2026-07-30): its default PATH had no python/pytest, so
         a write-mode agent could build but never verify. Chat bash prepends
         luxe's venv bin, so pytest resolves on EVERY fleet host."""
         import sys

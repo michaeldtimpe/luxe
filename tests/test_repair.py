@@ -540,7 +540,7 @@ def test_web_help_row_names_the_browser():
 # --- kit review 2026-09-26 (#7, #15) ---------------------------------------
 
 def test_restart_uses_brew_under_the_prefix_not_bare_path(monkeypatch, tmp_path):
-    """`ssh m1 luxe smoke` runs in a non-login shell with no Homebrew on
+    """`ssh <host> luxe smoke` runs in a non-login shell with no Homebrew on
     PATH; a bare `brew` failed there right after staleproc — which finds the
     prefix itself — proved the formula is installed."""
     brew = tmp_path / "bin" / "brew"

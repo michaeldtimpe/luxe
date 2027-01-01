@@ -1,9 +1,9 @@
 """benchmarks/maintain_suite/fixtures.py — the one fixtures.yaml loader.
 
-fixtures.yaml pins `~/.luxe/fixture-cache/...`; on m1 the user is
+fixtures.yaml pins `~/.luxe/fixture-cache/...`; on another host the user is
 `user`, so every reader except opencode_harness used a path that does
 not exist there (fresh clones failed, origin pruning silently skipped,
-regrade_local crashed). And m1's cache is read-only, so every bench push
+regrade_local crashed). And that host's cache is read-only, so every bench push
 failed — an environment fault that surfaced only as a score.
 """
 

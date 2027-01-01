@@ -25,7 +25,7 @@ roles:
     # the 256K `huge` tier (C4) — reachable but NOT the default (num_ctx stays
     # 32768). 128K is BFCL-proven; 256K is opt-in via `/ctx 256K` and
     # should be load-tested (RAM/KV + gen latency scale with the window). Lower
-    # this on a smaller-RAM machine (e.g. neo pins num_ctx: 8192 and omits this →
+    # this on a smaller-RAM machine (e.g. the 8 GB host pins num_ctx: 8192 and omits this →
     # /ctx stays capped at 8192). The benchmark/maintain path never reads it.
     num_ctx_max: 262144
     max_steps: 30

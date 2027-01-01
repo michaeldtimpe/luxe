@@ -7,8 +7,8 @@ than raising.
 
 Motivation (2026-07-30): secrets.env has no `export` lines, so any shell
 that `source`s it without `set -a` launches luxe with an empty environment
-and every request 401s. The m1 masked this for months (its shell profile
-exports the key); the m5 surfaced it inside `luxe smoke --code` — the exact
+and every request 401s. The 64 GB host masked this for months (its shell profile
+exports the key); the 128 GB host surfaced it inside `luxe smoke --code` — the exact
 outage-drill scenario the fallback kit exists for. A fallback tool must not
 outsource its own credentials to per-host dotfile discipline.
 
@@ -66,7 +66,7 @@ def _from_file(name: str) -> str:
 # its key, and a miss in env + secrets.env fell through to a `security`
 # subprocess EVERY time (≤3s each) — `/doctor`, a `/backend` probe, a smoke
 # run each paid it again for an answer that cannot change mid-process. Misses
-# are cached too: a keyless host (neo's llama-server) is exactly the one that
+# are cached too: a keyless host (llama-server) is exactly the one that
 # paid on every call. env and secrets.env stay live (cheap, and editable).
 # Only DEFINITIVE answers are cached: a found key, or `security`'s exit 44
 # ("item not found"). A locked keychain, a denied prompt or a timeout is

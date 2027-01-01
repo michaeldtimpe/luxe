@@ -68,7 +68,7 @@ class TestNumCtx:
 class TestRepeatPenalty:
     def test_both_spellings_are_sent(self):
         """The fleet runs two servers with two names for one knob: llama.cpp
-        wants `repeat_penalty` (neo/micro-mind), oMLX wants
+        wants `repeat_penalty` (llama-server/micro-mind), oMLX wants
         `repetition_penalty` (a real field on its request model). Each ignores
         the other's, so sending both is what makes the knob work on both."""
         body = _capture(repeat_penalty=1.05)

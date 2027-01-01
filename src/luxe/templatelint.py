@@ -8,7 +8,7 @@ shape worth flagging is a URL — a template has no business naming a host.
 
 Two rules, deliberately narrow so the fleet's real templates come out clean
 (Qwen3.6 family, Qwen3.8, GLM-4.5-Air, Muse-Glimmer, gemma-4 — audited by hand
-on m5, 2026-10; representative snippets pinned in tests/test_template_pins.py):
+on the 128 GB host, 2026-10; representative snippets pinned in tests/test_template_pins.py):
 
   url              any `http://` / `https://` in the template text
   content-literal  message content compared to a string literal — `LIT in X`,

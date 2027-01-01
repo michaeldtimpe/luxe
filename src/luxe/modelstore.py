@@ -844,7 +844,7 @@ def pull_engine_refusal(engine: str, *, verb: str, command: str,
     else:
         lines.append(
             "[dim]  This host serves GGUF weights named in its llama-server "
-            "preset (neo: `~/dotfiles/luxe/neo-models.ini`). Fetch the file "
+            "preset (the file its `--models-preset` names). Fetch the file "
             "yourself, put it where the preset points, and restart the "
             "server.[/]")
     lines.append(f"[dim]  {local_note}[/]")

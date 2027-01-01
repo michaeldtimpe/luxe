@@ -109,7 +109,7 @@ _FS_EVENTS = {
 
 # Programs that read the live host's process table, keychain or service
 # manager. A test that spawns one asserts whatever this box happens to be
-# doing — m1's stale oMLX failed a smoke test on 2026-10-21 — so outside a
+# doing — the 64 GB host's stale oMLX failed a smoke test on 2026-10-21 — so outside a
 # `host_probes`-marked test the spawn is refused (see `_stub_host_probes`).
 _HOST_PROBE_PROGRAMS = frozenset({"pgrep", "lsof", "security", "brew", "launchctl"})
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash"})
@@ -242,7 +242,7 @@ def _hermetic_home(request, tmp_path_factory, monkeypatch):
 #
 # Three luxe functions read the live host, and every test that reached one
 # asserted this box's state rather than the code's: `staleproc.check_omlx`
-# (pgrep + lsof — a stale oMLX on m1 added a real warning to a smoke report
+# (pgrep + lsof — a stale oMLX on the 64 GB host added a real warning to a smoke report
 # and failed a test that never mentioned staleness), `secrets._from_keychain`
 # (`security`, answer cached in module state across tests — order-dependent),
 # and `planeproxy._resolve_bin` (the real PATH — moves `planeproxy_present`).

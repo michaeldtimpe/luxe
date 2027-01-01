@@ -123,7 +123,7 @@ class TestForModel:
 
     def test_remote_endpoint_is_unknown_not_disarmed(self, tmp_path):
         b = _Backend({"Champ": "/on/the/other/host"},
-                     base_url="http://m5.example.ts.net:8000")
+                     base_url="http://bighost.example.ts.net:8000")
         cap = modelcaps.for_model(b, "Champ")
         assert cap.state == modelcaps.UNKNOWN and cap.usable is True
 
@@ -241,11 +241,11 @@ class TestVisibleModels:
 
         cfg = load_config("configs/chat.yaml")
         assert set(cfg.visible_models) == {
-            "Muse-Glimmer-1.5-30B-6bit",  # m5 main
-            "Muse-Glimmer-1.5-30B-4bit",  # m1 keep
-            "Qwen3.6-35B-A3B-6bit",     # bench champion · m5 fallback
-            "Qwen3.6-27B-4bit",         # m1/m4 main
-            "Qwen3.6-35B-A3B-4bit",     # m1/m4 fallback
+            "Muse-Glimmer-1.5-30B-6bit",  # big main
+            "Muse-Glimmer-1.5-30B-4bit",  # mid keep
+            "Qwen3.6-35B-A3B-6bit",     # bench champion · big fallback
+            "Qwen3.6-27B-4bit",         # mid fallback
+            "Qwen3.6-35B-A3B-4bit",     # mid main
         }
         assert "gemma-3-27b-it-4bit" not in cfg.visible_models
 

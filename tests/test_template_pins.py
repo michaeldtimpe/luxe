@@ -752,7 +752,7 @@ class TestDoctorSurface:
 
         store = tmp_path / "store"
         _model_dir(store / "mlx-community" / "Main-M")
-        entry = BackendEntry(base_url="http://m5.example.ts.net:8000")
+        entry = BackendEntry(base_url="http://bighost.example.ts.net:8000")
         doc = _doctor(tmp_path, monkeypatch, store, entry=entry, local=False)
         assert not any(c.name.startswith("template") for c in doc.checks)
 

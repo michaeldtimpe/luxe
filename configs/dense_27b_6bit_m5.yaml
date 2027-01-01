@@ -1,6 +1,6 @@
-# Dense 27B served by the M5 over Tailscale. omlx_base_url points straight at
-# the m5 endpoint for any non-chat path; `luxe chat` uses the `backends:` map
-# below (m5 default here, `/backend local` to hop back). The 2400s timeout
+# Dense 27B served by another Mac over Tailscale. omlx_base_url points straight at
+# the remote endpoint for any non-chat path; `luxe chat` uses the `backends:` map
+# below (the remote one is the default here, `/backend local` to hop back). The 2400s timeout
 # replaces the old hardcoded Backend hack: dense 16384-tok turns can run
 # ~25 min, and a 600s read-timeout over the tunnel left dead-request hangs.
 # This file supersedes the earlier 127.0.0.1:8001 SSH-tunnel variant.
@@ -40,7 +40,7 @@ roles:
     # the 256K `huge` tier (C4) — reachable but NOT the default (num_ctx stays
     # 32768). 128K is BFCL-proven; 256K is opt-in via `/ctx 256K` and
     # should be load-tested (RAM/KV + gen latency scale with the window). Lower
-    # this on a smaller-RAM machine (e.g. neo pins num_ctx: 8192 and omits this →
+    # this on a smaller-RAM machine (e.g. the 8 GB host pins num_ctx: 8192 and omits this →
     # /ctx stays capped at 8192). The benchmark/maintain path never reads it.
     num_ctx_max: 262144
     max_steps: 30

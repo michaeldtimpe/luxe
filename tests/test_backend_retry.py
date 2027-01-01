@@ -341,7 +341,7 @@ def test_an_empty_label_falls_back_to_the_default():
 
 def test_health_without_a_bound_uses_the_liveness_default():
     """No caller wants the GENERATION timeout for a liveness question: with it,
-    `luxe ready` hung 600s (2400s on m5) against a wedged endpoint."""
+    `luxe ready` hung 600s (2400s on the 128 GB host) against a wedged endpoint."""
     from luxe.backend import HEALTH_TIMEOUT_S
     seen: list = []
 

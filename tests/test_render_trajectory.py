@@ -13,7 +13,7 @@ _SPEC = importlib.util.spec_from_file_location(
 rt = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(rt)
 
-# Every kind seen across m5's 4538-run corpus on 2026-10-30, so a kind the
+# Every kind seen across the 128 GB host's 4538-run corpus on 2026-10-30, so a kind the
 # renderer stops classifying fails here instead of becoming [UNKNOWN].
 CORPUS_KINDS = """tool_call tool_step_done action_density_sample read_after_compact
 step_usage pr_step_begin compaction_phase_reached pr_step_end

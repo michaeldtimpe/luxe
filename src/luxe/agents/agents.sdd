@@ -412,7 +412,7 @@ strings; the registry pattern keeps variant cells coupled to runtime.
   tools is unchanged. Pinned in
   `tests/test_loop_context_bounds.py::TestToolSchemasInCalibration`.
 - It can change WHEN compaction fires for every model. Champion no-harm 10x3
-  on m5, same day, interleaved with a shipped-defaults control
+  on the 128 GB host, same day, interleaved with a shipped-defaults control
   (`acceptance/ctx_cal_tools_2026_10/REPORT.md`): 30/30 both arms; 9/10
   fixtures sent byte-identical requests and produced the identical diff in all
   six runs, compaction firing at the same steps; the tenth
@@ -1003,7 +1003,7 @@ reintroduce any of them without new evidence.
   threshold `_MAX_CONSECUTIVE_REPEAT_STEPS` stays in `guardrails.py`.
 - **A step counts toward the streak only when ALL its calls are dedup repeats**
   (2026-12-25). It used to count with one repeat among new calls, which ended
-  runs that were still reading (m5 re-baseline: a mediaexe run stopped at step
+  runs that were still reading (the re-baseline: a mediaexe run stopped at step
   5 with 4 of its last 5 calls new, nothing written). A partly new step RESETS
   the streak; `tool_step_done.step_had_repeat` still says whether any call
   repeated. No flag. Runs that repeat one call next to new ones now end at
@@ -1030,7 +1030,7 @@ reintroduce any of them without new evidence.
 
 ### Prefix-cache accounting + the two cache experiments (2026-10-15)
 
-Evidence: oMLX's own logs on m1 (Qwen3.6 is a hybrid model, so its prefix
+Evidence: oMLX's own logs on the 64 GB host (Qwen3.6 is a hybrid model, so its prefix
 cache resumes only at boundary snapshots: every 4,096 tokens plus the tail of
 each prompt). Within a run, step N+1 reuses step N's whole prompt. Two things
 break that:

@@ -104,7 +104,7 @@ def test_interpreter_bytecode_under_home_is_not_an_escape(monkeypatch):
 ])
 def test_a_host_probe_spawn_is_refused(sandbox_guard, argv, shell):
     """A test that reads this host's process table or keychain asserts the
-    box, not the code (m1's stale oMLX failed a smoke test, 2026-10-21)."""
+    box, not the code (the 64 GB host's stale oMLX failed a smoke test, 2026-10-21)."""
     import subprocess
     with pytest.raises(PermissionError, match="host probe spawned"):
         subprocess.run(argv, shell=shell, capture_output=True, timeout=5)

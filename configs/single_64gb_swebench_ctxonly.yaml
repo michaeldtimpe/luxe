@@ -1,13 +1,13 @@
 omlx_base_url: "http://127.0.0.1:8000"
 
 profile:
-  name: "Single-model — SWE-bench, ctx-only 128K (m5)"
+  name: "Single-model — SWE-bench, ctx-only 128K (128 GB host)"
   description: >-
     CTX-ONLY overlay (2026-11-06): identical to single_64gb_swebench.yaml
     except num_ctx 32768->131072. max_steps (30) and max_tokens_per_turn
     (8192) unchanged. Isolates the ctx-derived tool read budget
     (tools/fs.py budget_for_ctx: ~13.6 KB -> ~54.6 KB per result), which the
-    n=14 unbudgeted smoke implicated. m5 only (128 GB).
+    n=14 unbudgeted smoke implicated. 128 GB host only.
     Original description follows.
     SWE-bench Verified bug-fix variant of the single-model config. Identical
     to single_64gb.yaml except for `task_overlay_id: swebench_strict_only`,

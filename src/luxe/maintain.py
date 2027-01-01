@@ -411,7 +411,7 @@ def _load_model(p: _Pipeline, config_path: str | None) -> None:
 
     # LUXE_BENCH_PY_PATH (default ON since 2026-11-03, an environment fix;
     # tools/shell.py): luxe's venv bin first on the bench bash PATH, so
-    # `python` resolves on hosts whose non-login PATH lacks it (m5, where
+    # `python` resolves on hosts whose non-login PATH lacks it (the 128 GB host, where
     # every model `python ...` exited 127 before). Exact "0" disables it for
     # ablation. Set every run so module state never leaks; the event records
     # which env the run had either way.

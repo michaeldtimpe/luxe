@@ -769,7 +769,7 @@ def main(argv=None) -> int:
                          "matrix marked PENDING. Drives no live turns.")
     ap.add_argument("--backend", default=None,
                     help="`luxe chat --backend <name>` for the live matrix "
-                         "(e.g. local, openrouter, m5). Required for a live "
+                         "(e.g. local, openrouter). Required for a live "
                          "run; a `backends:` entry name from chat.yaml.")
     ap.add_argument("--config", dest="config_path", default=None,
                     help="Passthrough to `luxe chat --config`.")

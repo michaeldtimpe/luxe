@@ -269,7 +269,7 @@ _NOOP_SUFFIXES: tuple[tuple[re.Pattern[str], str], ...] = (
 # LUXE_BENCH_PY_PATH (set by maintain via `set_bench_venv_path`; default ON
 # there since 2026-11-03, exact "0" disables). The benchmark bash env is the
 # process env minus secrets; on a host whose non-login PATH has no
-# unversioned `python` (m5: brew ships `python3` only, and `python3` is not
+# unversioned `python` (the 128 GB host: brew ships `python3` only, and `python3` is not
 # allowlisted) every `python ...` the model ran exited 127. Chat already
 # prepends luxe's venv bin (`_chat_bash_env`); this is the same prepend for
 # the benchmark path (acceptance/bash_noop_ab_2026_11). The module default
@@ -638,7 +638,7 @@ _FLAG_GATED_MARKERS = ("not in allowlist", "operators not allowed",
 def _chat_bash_env() -> dict[str, str]:
     """Chat-only subprocess env: luxe's venv bin prepended to PATH so
     `python`/`python3`/`pytest` always resolve to an interpreter that HAS
-    pytest. Motivation (2026-07-30 m1-vs-m5 head-to-head): the m5's default
+    pytest. Motivation (2026-07-30 head-to-head of two hosts): the 128 GB host's default
     PATH had no `python`, so a write-mode agent could build but not run the
     tests — exit 127 in the exact "fix it and verify" flow the fallback kit
     exists for. Host PATH still wins for everything not in the venv.

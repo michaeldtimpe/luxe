@@ -65,7 +65,7 @@ def _run(cmd: list[str], cwd: Path | None = None) -> tuple[int, str]:
 
 def load_fixtures() -> dict[str, Fixture]:
     """{fixture_id: Fixture} via the shared, host-remapping loader — the
-    literal fixtures.yaml path is another host's home on m1."""
+    literal fixtures.yaml path is another host's home on this one."""
     return {f.id: f for f in _load_fixtures()}
 
 

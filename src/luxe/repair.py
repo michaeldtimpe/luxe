@@ -2,7 +2,7 @@
 
 `luxe.staleproc` DETECTS a brew-managed server still executing from a
 Cellar tree `brew upgrade` deleted. Detection alone was not enough. On
-2026-09-11 (m1) `luxe smoke` printed the diagnosis, a runnable fix, and
+2026-09-11 `luxe smoke` printed the diagnosis, a runnable fix, and
 `NOT READY` — and the fallback kit was still down at the moment it was
 reached for, until a human ran the command it had just printed. The
 third occurrence of the same condition (2026-08-03, 2026-08-04,
@@ -118,7 +118,7 @@ def reset_cooldown() -> None:
 
 
 def _brew_bin() -> str:
-    """Absolute path to `brew`. A non-login shell (`ssh m1 luxe smoke`,
+    """Absolute path to `brew`. A non-login shell (`ssh <host> luxe smoke`,
     launchd) has no Homebrew on PATH, so a bare `brew` fails there even
     though staleproc — which finds the prefix itself — just proved the
     formula is installed. Same prefix, same answer."""

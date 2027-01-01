@@ -44,7 +44,7 @@ def _clean(monkeypatch, tmp_path):
 # --- is_secret_name ----------------------------------------------------------
 
 @pytest.mark.parametrize("name", [
-    "OMLX_API_KEY", "OMLX_API_KEY_M5", "BRAVE_API_KEY", "BRAVE_ANSWERS_API_KEY",
+    "OMLX_API_KEY", "OMLX_API_KEY_REMOTE1", "BRAVE_API_KEY", "BRAVE_ANSWERS_API_KEY",
     "RELAY_TOKEN_NAS1", "GITHUB_TOKEN", "GH_TOKEN", "AWS_SECRET_ACCESS_KEY",
     "DB_PASSWORD", "MYSQL_PASSWD", "GOOGLE_APPLICATION_CREDENTIALS",
     "SSH_PRIVATE_KEY_DATA", "SESSION_COOKIE", "AZURE_DEVOPS_PAT",
@@ -74,7 +74,7 @@ def test_git_env_config_survives_the_scrub(tmp_path, monkeypatch):
     GIT_CONFIG_KEY_0 + GIT_CONFIG_VALUE_0. Scrubbing only the KEY half left
     git reading a count with no key — `fatal: unable to parse command-line
     config` on every git call, which `pr.is_dirty` reports as a dirty tree,
-    so every bench run died at preflight (m5 no-harm A/B, 2026-10-22)."""
+    so every bench run died at preflight (a no-harm A/B, 2026-10-22)."""
     from luxe import pr
     from tests._git import git
     repo = tmp_path / "r"

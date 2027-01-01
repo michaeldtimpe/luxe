@@ -24,7 +24,7 @@ from luxe.config import PipelineConfig, RoleConfig
 _REAL_NETWORK_MOUNTS = origin.network_mounts
 
 LOCAL = "http://127.0.0.1:8000"
-REMOTE = "http://m5.example.ts.net:8000"
+REMOTE = "http://bighost.example.ts.net:8000"
 
 
 class FakeBackend:
@@ -64,7 +64,7 @@ def test_localhost_endpoints_are_local(url):
 
 def test_tailscale_endpoint_is_not_local():
     assert origin.endpoint_is_local(REMOTE) is False
-    assert origin.endpoint_host(REMOTE) == "m5.example.ts.net"
+    assert origin.endpoint_host(REMOTE) == "bighost.example.ts.net"
 
 
 # --- filesystem classification ----------------------------------------------
@@ -143,7 +143,7 @@ def test_remote_endpoint_marks_every_model_remote():
     org = origin.origin_for(b, "Champ")
     assert org.kind == "remote"
     assert org.glyph == "⇅"
-    assert org.detail == "m5.example.ts.net"
+    assert org.detail == "bighost.example.ts.net"
     assert "REMOTE" in org.describe()
     assert b.path_calls == 0          # never asks a remote host for local paths
 
@@ -260,7 +260,7 @@ def test_startup_notice_flags_a_remote_endpoint(slots):
     state = StatusState()
     line = repl.model_origin_notice(slots, state)
     assert state.model_origin == "remote"
-    assert "REMOTE" in line and "m5.example.ts.net" in line
+    assert "REMOTE" in line and "bighost.example.ts.net" in line
     assert "[yellow]" in line          # network crossings are called out
 
 
@@ -363,7 +363,7 @@ def test_model_paths_bound_is_additive():
 def test_startup_origin_notice_is_bounded(url):
     """Regression: `model_origin_notice` runs at TUI mount / REPL startup and
     asked the endpoint with the GENERATION read timeout (600s local, 2400s on
-    m5) — a wedged endpoint hung startup for 10-40 minutes."""
+    on a slow remote entry) — a wedged endpoint hung startup for 10-40 minutes."""
     from types import SimpleNamespace
 
     from luxe.chat.controller import model_origin_notice

@@ -2,7 +2,7 @@
 
 The risky logic is the call-string parser, the normalization, and the whole-conversation
 matcher — all pure + offline, so the bulk needs no data. One data-dependent smoke test is
-skip-guarded on the gitignored m5 rep dir.
+skip-guarded on the gitignored rep dir.
 """
 
 from __future__ import annotations

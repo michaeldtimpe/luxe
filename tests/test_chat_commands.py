@@ -178,7 +178,7 @@ def test_net_renders_report_and_verdict(ctx, monkeypatch):
                                   error="handshake timed out after 5s")],
             verdict=netdiag.V_TLS_BLOCKED,
             advice="plain HTTP may work"),
-        endpoints=[netdiag.Probe("endpoint", "m5 (http://m5:8000)", False,
+        endpoints=[netdiag.Probe("endpoint", "remote1 (http://bighost:8000)", False,
                                  4000.0, error="ConnectError: refused")])
     seen = {}
 
@@ -195,7 +195,7 @@ def test_net_renders_report_and_verdict(ctx, monkeypatch):
     assert seen["cfg"] is ctx.slots.cfg
     assert "verdict: tls-blocked" in out
     assert "handshake timed out" in out
-    assert "m5" in out
+    assert "remote1" in out
 
 
 def test_planeproxy_renders_report_and_verdict(ctx, monkeypatch):
@@ -712,9 +712,9 @@ def test_pull_refuses_off_omlx_like_luxe_pull(tmp_path, monkeypatch, engine, lin
     out = _text(c)
     assert f"cannot fetch weights on a {engine} endpoint" in out
     if engine == "openrouter":
-        assert "bills per token" in out and "neo-models.ini" not in out
+        assert "bills per token" in out and "llama-server preset" not in out
     else:
-        assert "neo-models.ini" in out
+        assert "llama-server preset" in " ".join(out.split())
 
 
 def test_bare_pull_off_omlx_lists_the_local_store_without_the_admin_api(

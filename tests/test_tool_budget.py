@@ -494,7 +494,7 @@ class TestChatDefaultsTheBudgetOn:
     It shipped opt-in on 2026-08-12 with `tools.sdd` forbidding an "alignment"
     with the bench grammar until chat produced its own arm. It has one:
     `acceptance/chat_bigread_2026_08_24/REPORT.md` — planted repo (250,040 B
-    markdown + 70,028 B source), m1/Qwen3.6-35B-A3B-4bit, both arms × 32768 and
+    markdown + 70,028 B source), 64 GB host/Qwen3.6-35B-A3B-4bit, both arms × 32768 and
     131072. OFF hung unrecoverably at BOTH windows (peak context pressure
     1064.2% / 266.0%, process group killed by the drill's timeout); ON
     completed both (60.0s / 79.9s, peak 50.6% / 39.0%, 2 refused reads each)

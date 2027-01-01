@@ -139,7 +139,7 @@ def test_stream_reconstructs_tool_calls_from_fragments():
 
 
 # --- timeout_s plumbing (multi-backend regression) --------------------------
-# The 2400s value briefly lived as a hardcoded Backend default (the m5-tunnel
+# The 2400s value briefly lived as a hardcoded Backend default (the remote-tunnel
 # hack); it now belongs to BackendEntry.timeout_s. Backend must keep its 600s
 # default AND honor an explicit per-endpoint override end-to-end.
 

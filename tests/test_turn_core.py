@@ -519,11 +519,11 @@ def test_abort_hint_only_offered_for_backend_failures(_ctx, monkeypatch):
     'Max steps reached' would name the wrong problem."""
     cfg, session, sm = _ctx
     monkeypatch.setattr(sm, "unreachable_hint",
-                        lambda: "local oMLX unreachable — try /backend m5")
+                        lambda: "local oMLX unreachable — try /backend remote1")
 
     reason, hint = repl.note_aborted_turn(session, sm, _AbortedResult())
     assert reason.startswith("Backend error:")
-    assert hint == "local oMLX unreachable — try /backend m5"
+    assert hint == "local oMLX unreachable — try /backend remote1"
 
     _, hint = repl.note_aborted_turn(session, sm,
                                      _AbortedResult("Max steps reached (30)"))

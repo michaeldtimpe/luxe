@@ -31,7 +31,7 @@ Template sources:
     `chat_template` field of `tokenizer_config.json` (and nothing else from
     it — unrelated tokenizer edits do not move the hash), and
     `additional_chat_templates/*.jinja`.
-  - llama-server (neo): the model's GGUF, found through the backend entry's
+  - llama-server: the model's GGUF, found through the backend entry's
     `models_preset:` ini; the embedded `tokenizer.chat_template*` keys are
     read by `luxe.gguf`. A preset `chat-template-file` / `chat-template`
     override wins, because that is what the server applies.

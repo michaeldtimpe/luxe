@@ -580,7 +580,7 @@ class TestFieldsCharacterization:
             model_origin="network")
         upd = lambda: None  # noqa: E731
         segs = fields(session, _Slots(backends=2, billable=True, budget=1.0,
-                                      backend_name="m5"),
+                                      backend_name="remote1"),
                       "/r", state, on_git_update=upd)
         assert pinned["calls"] == [("/r", True, upd)]
         on = _R("success")
@@ -604,7 +604,7 @@ class TestFieldsCharacterization:
             (1, False, [_sp_("eph ", _D), _sp_("on", _R("warning"))]),
             (3, False, [_sp_("frontier ", _D),
                         _sp_("steps 500 tok 16k loopguard off", _R("warning"))]),
-            (5, False, [_sp_("backend ", _G), _sp_("m5", _D)]),
+            (5, False, [_sp_("backend ", _G), _sp_("remote1", _D)]),
             (4, False, [_sp_("mode ", _D),
                         _sp_("verbose:full reason compact terse:off", _R("info"))]),
             (2, False, [_sp_("code", _R("slot"))]),
@@ -765,7 +765,7 @@ class TestFieldsCharacterization:
 
     @pytest.mark.parametrize("slots_kw,want", [
         ({"backends": 1}, None),
-        ({"backends": 3, "backend_name": "m5"}, "m5"),
+        ({"backends": 3, "backend_name": "remote1"}, "remote1"),
         ({"backends": 2, "backend_name": None}, "?"),
         ({"backends": 2, "boom": True}, None),
     ])

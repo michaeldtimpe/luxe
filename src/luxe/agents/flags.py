@@ -175,7 +175,7 @@ class RunFlags:
 
     # Cache-friendly compaction: phase 1 batches its truncations and never
     # re-truncates an already-truncated result, so the server's prefix cache
-    # is invalidated less often. Default ON since 2026-10-15 (m5 A/B: 30/30,
+    # is invalidated less often. Default ON since 2026-10-15 (A/B on the 128 GB host: 30/30,
     # fires 66->27, prefill -16%, inert where compaction never fires —
     # acceptance/cache_ab_2026_10/REPORT.md). `LUXE_COMPACT_CACHE_FRIENDLY=0`
     # restores the legacy re-truncating phase 1. See agents.sdd.

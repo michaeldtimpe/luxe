@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from benchmarks.maintain_suite.run import FixtureState, _classify_bailout
 
-# Verbatim from ~/.luxe/runs events (oMLX 0.7.0 on m1).
+# Verbatim from ~/.luxe/runs events (oMLX 0.7.0 on the 64 GB host).
 _OMLX_WINDOW_400 = (
     'Backend error: oMLX returned 400: {"error":{"message":"Prompt too long: '
     '37389 tokens exceeds max context window of 32768 tokens","type":'

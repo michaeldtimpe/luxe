@@ -1,13 +1,13 @@
 omlx_base_url: "http://127.0.0.1:8000"
 
 profile:
-  name: "Single-model — SWE-bench, unbudgeted (m5)"
+  name: "Single-model — SWE-bench, unbudgeted (128 GB host)"
   description: >-
     UNBUDGETED overlay (2026-11-05): identical to single_64gb_swebench.yaml
-    except max_steps 30->150, num_ctx 32768->131072 (m5 oMLX
-    max_context_window cap), max_tokens_per_turn 8192->32768 (m5 oMLX
+    except max_steps 30->150, num_ctx 32768->131072 (that host's oMLX
+    max_context_window cap), max_tokens_per_turn 8192->32768 (same oMLX
     max_tokens cap). Measures how much of the gap to the published
-    SWE-bench Verified score is luxe's budget caps. m5 only (128 GB).
+    SWE-bench Verified score is luxe's budget caps. 128 GB host only.
     Original description follows.
     SWE-bench Verified bug-fix variant of the single-model config. Identical
     to single_64gb.yaml except for `task_overlay_id: swebench_strict_only`,

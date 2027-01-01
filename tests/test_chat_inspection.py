@@ -318,7 +318,7 @@ class TestDoctor:
 
         session, sm, repo = doctor_ctx
         monkeypatch.setattr(config_mod, "short_hostname", lambda: "zeta")
-        sm.cfg.hosts = {"m1": HostManifest(main="A", fallback="B")}
+        sm.cfg.hosts = {"midhost": HostManifest(main="A", fallback="B")}
         doc = inspection.run_doctor(session, sm, repo)
         manifest = next(c for c in doc.checks if c.name == "host manifest")
         assert manifest.state == inspection.WARN
@@ -399,11 +399,11 @@ class TestDoctor:
 
     def test_remote_endpoint_warns(self, doctor_ctx):
         session, sm, repo = doctor_ctx
-        sm.backend = _Backend(base_url="http://m5.example.ts.net:8000")
+        sm.backend = _Backend(base_url="http://bighost.example.ts.net:8000")
         doc = inspection.run_doctor(session, sm, repo)
         weights = next(c for c in doc.checks if c.name == "weights")
         assert weights.state == inspection.WARN
-        assert "m5.example.ts.net" in weights.detail
+        assert "bighost.example.ts.net" in weights.detail
 
     def test_stale_index_warns_with_the_two_heads(self, doctor_ctx, monkeypatch):
         from luxe import search as search_mod
@@ -470,7 +470,7 @@ class TestDoctor:
 
 
 class TestDoctorOnALlamaServerEngine:
-    """`backends: {engine: llama-server}` — neo (2026-08-13).
+    """`backends: {engine: llama-server}` — the 8 GB host (2026-08-13).
 
     The chat path is unchanged (every supported engine is OpenAI-compatible);
     what these pin is that the oMLX-ONLY diagnostics stop lying. Each one is a
@@ -730,14 +730,14 @@ class TestDoctorKitReview:
                                                        monkeypatch):
         from luxe.config import BackendEntry
 
-        entry = BackendEntry(base_url="http://m5.example.ts.net:8000",
-                             api_key_env="OMLX_API_KEY_M5")
+        entry = BackendEntry(base_url="http://bighost.example.ts.net:8000",
+                             api_key_env="OMLX_API_KEY_REMOTE1")
         ctx = self._ctx(tmp_path, monkeypatch, entry=entry,
                         backend=_Backend(key="", models=("Main-M",),
                                          base_url=entry.base_url))
         doc = inspection.run_doctor(*ctx)
         key = next(c for c in doc.checks if c.name == "API key")
-        assert "OMLX_API_KEY_M5=" in key.fix
+        assert "OMLX_API_KEY_REMOTE1=" in key.fix
 
     def test_billable_backend_manifest_is_not_a_hosts_warning(self, tmp_path,
                                                               monkeypatch):
@@ -749,7 +749,7 @@ class TestDoctorKitReview:
                              engine="openrouter",
                              api_key_env="OPENROUTER_API_KEY")
         ctx = self._ctx(tmp_path, monkeypatch, entry=entry,
-                        hosts={"m1": HostManifest(main="A", fallback="B")},
+                        hosts={"midhost": HostManifest(main="A", fallback="B")},
                         backend=_Backend(models=("Main-M",),
                                          base_url=entry.base_url))
         ctx[1]._manifest_host = "openrouter"
@@ -764,7 +764,7 @@ class TestDoctorKitReview:
         from luxe.config import BackendEntry, HostManifest
 
         made = _Backend(models=("Main-M", "Fb-M"),
-                        base_url="http://m5.example.ts.net:8000")
+                        base_url="http://bighost.example.ts.net:8000")
         health_calls = []
         made.health = lambda *a, **k: health_calls.append(1) or True
         ctx = self._ctx(tmp_path, monkeypatch,

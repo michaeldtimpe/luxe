@@ -166,7 +166,7 @@ module; honesty guards and SpecDD Lever 2 Forbids enforcement live here.
   GPG_AGENT_INFO) still passes, so ssh push and commit signing work, and so
   does git's env-config protocol: `GIT_CONFIG_KEY_<n>` holds a config key,
   and scrubbing it alone left a count with no key, so every git call failed
-  and the whole bench died at preflight (caught by the m5 no-harm A/B); https
+  and the whole bench died at preflight (caught by a no-harm A/B); https
   credentials come from the configured helper (osxkeychain on the fleet),
   not env. `gh` is NOT scrubbed (`pr._run` with `cmd[0] == "gh"` inherits;
   `_run_net` passes `clone_env(scrub=False)`): it runs no repo hooks and may
@@ -201,7 +201,7 @@ module; honesty guards and SpecDD Lever 2 Forbids enforcement live here.
     git env scrub is what still holds there).
   * `bash -lc` (the maintain test step, spec tests_pass) sources the login
     profile, which could re-export what the scrub removed. Left as is: no
-    login profile on m1/m5/neo exports secrets (checked 2026-10-22). Keep it
+    login profile on every host exports secrets (checked 2026-10-22). Keep it
     that way.
 
 - A tool call never carries a known secret OUT (2026-10-22). The agent loop
@@ -263,7 +263,7 @@ module; honesty guards and SpecDD Lever 2 Forbids enforcement live here.
   other's evidence
 - Chat's flip, benched 2026-08-24:
   `acceptance/chat_bigread_2026_08_24/REPORT.md` (planted repo — 250,040 B
-  markdown + 70,028 B source — m1/Qwen3.6-35B-A3B-4bit, `--backend local`,
+  markdown + 70,028 B source — 64 GB host/Qwen3.6-35B-A3B-4bit, `--backend local`,
   2 arms × 2 windows). OFF **hung unrecoverably** at 32768 (peak context
   pressure 1064.2%) and at 131072 (266.0%): the drill's own timeout killed the
   process group both times. ON completed both windows (60.0s / 79.9s, peak
@@ -375,8 +375,8 @@ module; honesty guards and SpecDD Lever 2 Forbids enforcement live here.
   environment fix; exact "0" disables; set via `shell.set_bench_venv_path`)
   prepends luxe's venv bin to the BENCHMARK bash PATH, the prepend chat
   already does (`_chat_bash_env`). Without it, on a host whose non-login PATH
-  has no unversioned `python` (m5), every model `python ...` exited 127, so
-  m5 bench numbers before 2026-11-03 had a broken `python`. Benched as an arm
+  has no unversioned `python` (the 128 GB host), every model `python ...` exited 127, so
+  that host's bench numbers before 2026-11-03 had a broken `python`. Benched as an arm
   in acceptance/bash_noop_ab_2026_11 (no regression; outcome-neutral). The
   shell module default stays False (only maintain sets it). Graders' own
   commands (`tests_pass`, the PR test step) never read it.

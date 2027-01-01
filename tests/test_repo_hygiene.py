@@ -6,7 +6,7 @@ None of it was needed: a report reads the same with "the backup NAS" or "/Users/
 
 The rule this test keeps: an address, a home path, a tailnet name or a mail address in a tracked text
 file has to be one of the made-up ones below. Use those, or add another made-up one here. Host
-nicknames (m1, m5, neo) are configuration keys of this tool and are not checked.
+nicknames are not checked here (older reports have them); the config's are in test_site_profiles.py.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def test_the_rules_catch_the_kinds_that_were_found(text):
 
 
 @pytest.mark.parametrize("text", [
-    "/Users/USER/Downloads", "http://m5.example.ts.net:8000", "http://m5.tailnet.ts.net:8000", "192.168.1.10",
+    "/Users/USER/Downloads", "http://bighost.example.ts.net:8000", "http://bighost.tailnet.ts.net:8000", "192.168.1.10",
     "the tailnet range 100.64.0.0/10", "t@example.com", "git@github.com:owner/repo.git", "version 10.2.31.4 of it",
     "user@host.local", "nas1:/volume1/media",
 ])

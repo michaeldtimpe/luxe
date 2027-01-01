@@ -1,6 +1,6 @@
 """Read the chat template embedded in a GGUF file — header only, stdlib only.
 
-neo serves GGUF weights through llama.cpp's `llama-server` with `jinja =
+The 8 GB host serves GGUF weights through llama.cpp's `llama-server` with `jinja =
 true`, so the template that runs on every prompt is the one stored in the
 file's metadata (`tokenizer.chat_template`, plus any named
 `tokenizer.chat_template.<name>` variants). `luxe.modelpins` hashes and lints

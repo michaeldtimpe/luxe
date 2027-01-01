@@ -1,5 +1,5 @@
 """Tests for luxe.secrets — API-key resolution that doesn't depend on shell
-hygiene (env → ~/.luxe/secrets.env → keychain). The 2026-07-30 m5 401."""
+hygiene (env → ~/.luxe/secrets.env → keychain). The 2026-07-30 remote 401."""
 
 from __future__ import annotations
 
@@ -31,14 +31,14 @@ def test_file_fallback_parses_plain_export_and_quoted(monkeypatch, tmp_path):
         "# oMLX keys\n"
         "\n"
         "OMLX_API_KEY=omlx-plain\n"
-        "export OMLX_API_KEY_M5=\"omlx-m5-quoted\"\n"
+        "export OMLX_API_KEY_REMOTE1=\"omlx-remote1-quoted\"\n"
         "OTHER='single'\n"
     )
     monkeypatch.setattr(secrets, "SECRETS_PATH", f)
     monkeypatch.delenv("OMLX_API_KEY", raising=False)
-    monkeypatch.delenv("OMLX_API_KEY_M5", raising=False)
+    monkeypatch.delenv("OMLX_API_KEY_REMOTE1", raising=False)
     assert secrets.resolve_api_key("OMLX_API_KEY") == "omlx-plain"
-    assert secrets.resolve_api_key("OMLX_API_KEY_M5") == "omlx-m5-quoted"
+    assert secrets.resolve_api_key("OMLX_API_KEY_REMOTE1") == "omlx-remote1-quoted"
     assert secrets.resolve_api_key("OTHER") == "single"
 
 
@@ -63,9 +63,9 @@ def test_slot_manager_resolves_entry_key_via_secrets(monkeypatch, tmp_path):
     from luxe.config import BackendEntry, PipelineConfig, RoleConfig
 
     f = tmp_path / "secrets.env"
-    f.write_text("OMLX_API_KEY_M5=tailnet-key\n")
+    f.write_text("OMLX_API_KEY_REMOTE1=tailnet-key\n")
     monkeypatch.setattr(secrets, "SECRETS_PATH", f)
-    monkeypatch.delenv("OMLX_API_KEY_M5", raising=False)
+    monkeypatch.delenv("OMLX_API_KEY_REMOTE1", raising=False)
     _no_keychain(monkeypatch)
 
     seen = {}
@@ -79,8 +79,8 @@ def test_slot_manager_resolves_entry_key_via_secrets(monkeypatch, tmp_path):
     cfg = PipelineConfig(
         models={"monolith": "Champ"},
         roles={"monolith": RoleConfig(model_key="monolith")},
-        backends={"m5": BackendEntry(base_url="http://m5:8000",
-                                     api_key_env="OMLX_API_KEY_M5",
+        backends={"remote1": BackendEntry(base_url="http://bighost:8000",
+                                     api_key_env="OMLX_API_KEY_REMOTE1",
                                      default=True)},
     )
     slots_mod.SlotManager(cfg)

@@ -396,7 +396,7 @@ def test_render_lines_marks_failures():
     report = NetReport(
         ladder=LadderReport(host="h", probes=[
             _P("dns", True), _P("tls", False, error="handshake timed out")]),
-        endpoints=[_P("endpoint", False, target="m5", error="unreachable")])
+        endpoints=[_P("endpoint", False, target="remote1", error="unreachable")])
     lines = netdiag.render_lines(report)
     assert [ok for ok, _ in lines] == [True, False, False]
     assert "handshake timed out" in lines[1][1]

@@ -35,7 +35,7 @@ def test_loopback_urls_recognised(url):
 
 
 @pytest.mark.parametrize("url", [
-    "http://m5.tailnet.ts.net:8000",
+    "http://bighost.tailnet.ts.net:8000",
     "https://openrouter.ai/api/v1",
     "http://192.168.1.10:8000",     # LAN is not loopback — it is a network hop
     "",                             # no host: NOT positively loopback
@@ -82,5 +82,5 @@ def test_endpoint_probe_skips_the_proxy_on_loopback(monkeypatch):
     netdiag.probe_endpoint("local", "http://127.0.0.1:8000")
     assert seen["trust_env"] is False
 
-    netdiag.probe_endpoint("m5", "http://m5.tailnet.ts.net:8000")
+    netdiag.probe_endpoint("remote1", "http://bighost.tailnet.ts.net:8000")
     assert seen["trust_env"] is True

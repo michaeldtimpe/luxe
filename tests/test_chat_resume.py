@@ -73,12 +73,12 @@ def test_list_resumable_empty():
 
 def test_meta_backend_fields_round_trip():
     meta = session_store.new_session(
-        repo_path="/tmp/repo", backend_name="m5",
-        base_url="http://m5.example.ts.net:8000")
+        repo_path="/tmp/repo", backend_name="remote1",
+        base_url="http://bighost.example.ts.net:8000")
     loaded = session_store.load_meta(meta.session_id)
     assert loaded is not None
-    assert loaded.backend_name == "m5"
-    assert loaded.base_url == "http://m5.example.ts.net:8000"
+    assert loaded.backend_name == "remote1"
+    assert loaded.base_url == "http://bighost.example.ts.net:8000"
 
 
 def test_meta_defaults_empty_backend_fields():
@@ -113,7 +113,7 @@ def test_assistant_records_stamped_with_backend_ignored_by_pairing():
     meta = session_store.new_session()
     session_store.append_turn(meta.session_id, "user", text="q", slot="chat")
     session_store.append_turn(meta.session_id, "assistant", text="a",
-                              run_id="r0", backend="m5")
+                              run_id="r0", backend="remote1")
     s = ChatSession()
     assert resume_mod.resume_into(meta.session_id, s, _console()) is True
     assert s.turns[0].assistant == "a"

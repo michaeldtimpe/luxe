@@ -236,7 +236,7 @@ def test_doctor_is_silent_for_a_remote_endpoint(monkeypatch):
     monkeypatch.setattr(staleproc, "check_omlx",
                         lambda: pytest.fail("must not probe for a remote endpoint"))
     doc = inspection.Doctor()
-    inspection._add_stale_check(doc, "http://m5.example:8000")
+    inspection._add_stale_check(doc, "http://bighost.example:8000")
     assert [c for c in doc.checks if c.name == "oMLX build"] == []
 
 

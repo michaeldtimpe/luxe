@@ -46,7 +46,7 @@ def _iso(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
 
 
-def _remote(glyph="⇅", label="remote", describe="served by m5 over the tailnet"):
+def _remote(glyph="⇅", label="remote", describe="served by bighost over the tailnet"):
     return SimpleNamespace(is_over_the_network=True, glyph=glyph, label=label,
                            describe=lambda: describe)
 
@@ -285,12 +285,12 @@ def test_explicit_id_hidden_by_roster(ctx, monkeypatch):
 
 def test_remote_origin_and_toolless_model_are_both_announced(ctx, monkeypatch):
     monkeypatch.setattr(origin_mod, "origin_for",
-                        lambda b, m: _remote(describe="streams from m5 (remote endpoint)"))
+                        lambda b, m: _remote(describe="streams from bighost (remote endpoint)"))
     monkeypatch.setattr(modelcaps, "for_model", lambda b, m: _NO_TOOLS)
     cmd.dispatch("/model chat gemma-3", ctx)
     assert _lines(ctx) == [
         "✓ slot chat → gemma-3 (swaps on next chat turn)",
-        "  ⇅ streams from m5 (remote endpoint)",
+        "  ⇅ streams from bighost (remote endpoint)",
         "  ⚠ gemma-3 cannot call tools — its chat template has no tool markers. "
         "luxe will withhold the tool surface on its turns: conversation only, "
         "no reading or editing files.",

@@ -187,7 +187,7 @@ def _server_perf(usage: dict[str, Any], timings: Any) -> dict[str, Any]:
 # server's template parser never sees a `<tool_call>` tag, and the response
 # arrives with `tool_calls: null` and the call sitting in prose. The agent
 # then counts 0 tool calls and the turn dies. (Root-caused 2026-08-03 during
-# the neo bake-off; micro-mind's equivalent recovery path measured
+# the 8 GB host's bake-off; micro-mind's equivalent recovery path measured
 # native=0/recovered=1 on every Qwen2.5-Coder turn.)
 #
 # Recovery is deliberately narrow, mirroring micro-mind's belt-and-braces
@@ -812,10 +812,10 @@ class Backend:
         base_url: str = "http://127.0.0.1:8000",
         model: str = "",
         # 600s suits the local box. Slow remote endpoints need more — dense
-        # 16384-tok turns over the m5 Tailscale link can run ~25 min, and a 600s
+        # 16384-tok turns over a Tailscale link can run ~25 min, and a 600s
         # read-timeout there left dead-request hangs. That case is now expressed
         # per-endpoint via BackendEntry.timeout_s (configs/chat.yaml `backends:`
-        # m5 → 2400), NOT by raising this default.
+        # a remote Mac → 2400), NOT by raising this default.
         timeout_s: float = 600.0,
         api_key: str = "",
         max_attempts: int = _DEFAULT_MAX_ATTEMPTS,
@@ -1015,7 +1015,7 @@ class Backend:
             body["num_ctx"] = num_ctx
         if repeat_penalty is not None:
             # Two spellings because the fleet runs two servers: llama.cpp
-            # (`repeat_penalty`, neo/micro-mind) and oMLX (`repetition_penalty`
+            # (`repeat_penalty`, llama-server/micro-mind) and oMLX (`repetition_penalty`
             # — a real field on its request model). Each ignores the other's.
             # Sending one spelling is how the C10 experiment came back a
             # "measured no-op": it was inert by construction. See lessons.md
@@ -1439,7 +1439,7 @@ class Backend:
         # `timeout_s` overrides the client's per-read deadline for THIS probe
         # only. None (every pre-2026-08-24 caller) keeps the client's own
         # value, which is sized for GENERATION — 600s locally, 2400s for the
-        # m5 entry. That is the right bound for a chat completion and the wrong
+        # slow remote entry. That is the right bound for a chat completion and the wrong
         # one for a liveness question asked on a failure path: a hung endpoint
         # that accepts the socket and never answers would hold the probe for
         # the full read timeout. `chat/slots.unreachable_hint` passes a few
@@ -1448,7 +1448,7 @@ class Backend:
         # None now means `HEALTH_TIMEOUT_S`, not the client's generation
         # timeout (2026-09 review): every caller asks a liveness question, and
         # most passed nothing — `luxe ready` ("seconds") and the degrade path
-        # could hang 10 min locally / 40 min on m5 against a wedged endpoint.
+        # could hang 10 min locally / 40 min remotely against a wedged endpoint.
         try:
             r = self._client.get(
                 "/v1/models",
