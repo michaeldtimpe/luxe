@@ -182,6 +182,11 @@ backends:              # same fields as `backends:` in configs/chat.yaml
   remote1:
     base_url: "http://bighost:8000"
     api_key_env: OMLX_API_KEY_REMOTE1   # the variable's NAME, never the key
+download_dir: ~/Saved  # where web_download saves (default ~/Downloads/luxe-downloads)
+capture:               # your own page-capture program, for web_capture
+  command: ["pagegrab", "{url}", "--headless"]   # argv; {url} exactly once
+guidance:              # your own notes, shown to the chat model (12 lines at most)
+  - "Work on remote1: quit and run start-remote1; changes there need unlock-remote1 first"
 ```
 
 `luxe site` shows the file's path, this host's profile and the private backends;
@@ -275,6 +280,29 @@ use it for quick factual questions, and `web_search` + `web_fetch` when you
 want the model to read and verify sources itself. Start a session with the
 surface already on via `luxe chat --web`; the status bar always carries a
 `web on`/`web off` chip alongside `write`/`bash`.
+
+**Downloads (`/web` and `/write`):** `web_download` saves ONE video or ONE file
+per call into `download_dir`, and only something you asked for in the
+conversation. A video goes through `yt-dlp` (`brew install yt-dlp`; any site it
+supports, one item, no live streams; `quality` is `best`, `1080p` or `audio`); a
+file is fetched by luxe itself with a size limit (`download_max_mb`) and its
+sha256 reported. The model gives a URL and never a path or an option, nothing is
+overwritten, and a session stops at 20 downloads. With `/web` on and `/write`
+off the tool is withheld and says why.
+
+**Blocked pages:** when the site file names a `capture:` command, `web_capture`
+runs it on a page `web_fetch` could not read (bot check, empty shell) and returns
+the text it saved. The program must exit 0 and print, on its first line, the
+path of the text file or of a directory holding `text_file` (default `page.md`).
+yt-dlp and the capture command make their own requests: luxe checks the first
+URL, not what they do after it.
+
+**What the model knows about the session:** a chat tells the model which of
+these are off and how you turn them on (`/web`, `/write`, `/bash`), which MCP
+servers are configured but not attached (they attach at startup:
+`luxe chat --mcp <name>`; give a server a one-line `description:` in the MCP
+config), and your `guidance:` lines from the site file. So a request that needs
+something off gets the exact switch or command, not "luxe cannot do that".
 
 Egress is guarded: only public http/https addresses are reachable. Private,
 loopback, link-local and **tailnet (100.64.0.0/10)** hosts are refused, on every

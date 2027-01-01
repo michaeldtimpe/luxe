@@ -299,6 +299,18 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   every redirect hop; `is_private` is NOT enough (tailnet 100.64.0.0/10 reports
   non-private — use `is_global`). `src/luxe/web/` is the ONLY web/browser stack
   (absorbed `browser.py` 2026-08-03) — don't add a second.
+- **`web_download` / `web_capture` (2027-01-01; `web/download.py`, `web/capture.py`,
+  `web/proc.py`).** Download = ONE video (yt-dlp, fixed argv, checked URL after
+  `--`) or ONE file (pinned transport) into `download_dir`; offered only with
+  `/web` AND write mode on, never a model-chosen path or option, 20 per session.
+  Capture = the operator's own program from the site file's `capture:` section,
+  for pages `web_fetch` cannot read; never named in this repo. Both programs do
+  their own network I/O outside the egress guard (web.sdd, known residual).
+- **Session guide + `/research` (2027-01-01).** `prompts.session_guide` tells the
+  model what is off and how the user turns it on (`/web`, `/bash`, unattached
+  MCP servers with their start command, the site file's `guidance:` lines); it
+  is the last hint in `<session_mode>` and part of the carry frame. `/research`
+  is one read-only turn with a hard web budget in code (`chat/research.py`).
 - **`--ephemeral` / `/ephemeral` leaves nothing behind (2026-08-11;
   `luxe.ephemeral`).** Per-site suppression of every luxe write site (sessions,
   runs, `.luxe/memory.md`+facts, reports, gitkit, caches). **Keep that list
