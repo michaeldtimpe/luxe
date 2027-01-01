@@ -1370,9 +1370,9 @@ about them". Two separate things, only one a bug.
 process start; `luxe-chat` never passes it, so a plain chat session has no
 relay surface, and there is no way to attach one mid-session (telling the
 model "I started the relay" does nothing). The wrappers are
-`luxe-nas1`/`luxe-nas2`/`luxe-router`/`luxe-all` (`~/dotfiles/bin/luxe-relay`
+the per-relay wrappers `luxe-<relay>` and `luxe-all` (`~/dotfiles/bin/luxe-relay`
 + `~/dotfiles/luxe/relays.yaml`, both in the private dotfiles repo). Verified
-working end-to-end: `luxe-nas1` → 20 tools, and off a bare "Is my NAS
+working end-to-end: the media NAS's wrapper → 20 tools, and off a bare "Is my NAS
 healthy?" the champion chained `performance` → `storage_health` →
 `disk_usage` → `pending_updates` → `list_containers` → `firewall_status` and
 wrote a correct operator report (46s, 6 tool calls). No prompt work was
@@ -1573,8 +1573,8 @@ the TUI got three usability fixes. All on `main`, full suite 1866 passed.
 
 1. **MCP servers in interactive sessions** (`94632fb`). Generic support only
    in this repo — relay hostnames/tokens live in PRIVATE dotfiles
-   (`luxe/relays.yaml` + `bin/luxe-relay` → symlinks `luxe-nas1`,
-   `luxe-nas2`, `luxe-router`, `luxe-all`). `mcp/client.py`:
+   (`luxe/relays.yaml` + `bin/luxe-relay` → symlinks, one
+   `luxe-<relay>` per relay and `luxe-all`). `mcp/client.py`:
    `streamable_http` transport, `api_key_env` bearer auth via `luxe.secrets`,
    `gate_tools`/`only_tools` fnmatch filters, and a single `_async_lifetime`
    task owning all connection contexts (anyio same-task rule — see

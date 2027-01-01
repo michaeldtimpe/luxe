@@ -19,7 +19,7 @@ dependencies = [
     # is a major bump touching the client API that src/luxe/mcp/client.py
     # drives the fleet relays with, and this pin buys the security fix
     # without that risk. Lifting it is its own change, with a real relay
-    # drill (luxe-nas1 / luxe-nas2) as the gate.
+    # drill (the per-relay `luxe-<relay>` wrappers) as the gate.
     "mcp>=1.28.1,<2",
     "rank_bm25>=0.2.2",
     "tree-sitter>=0.20",

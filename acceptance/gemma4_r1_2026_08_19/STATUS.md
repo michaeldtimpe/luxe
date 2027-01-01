@@ -77,7 +77,7 @@ it is only data.
 
 ## 2. What was pulled
 
-All three from HuggingFace via `luxe pull --hf --yes` (kappa is not mountable
+All three from HuggingFace via `luxe pull --hf --yes` (the backup NAS is not mountable
 from m5). **64.7 GB in 6m33s wall — ~165 MB/s aggregate.**
 
 | ref | size | wall |

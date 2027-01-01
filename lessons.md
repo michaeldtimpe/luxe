@@ -944,8 +944,8 @@ objects — and a hook that rebases silently makes the window invisible.
 ### [2026-07-31] One unreachable MCP server silently disarmed every healthy one
 
 **What happened**: the mage-hands relays (nas1 · nas2 · router) were wired
-into chat via `~/dotfiles/luxe/relays.yaml` and the `luxe-nas1`/`luxe-nas2`/
-`luxe-router`/`luxe-all` wrappers. `luxe-nas1` worked perfectly — 20 tools,
+into chat via `~/dotfiles/luxe/relays.yaml` and the per-relay
+`luxe-<relay>` wrappers. The media NAS's worked perfectly — 20 tools,
 and the champion chained six of them unprompted off "Is my NAS healthy?".
 `luxe-all` published **zero** tools, while the startup line claimed
 `· MCP: 0 tool(s) from 2 server(s): nas1, nas2` — counting as "up" two
@@ -1239,7 +1239,7 @@ failure recurred anyway, now reported as a relay-side error
 
 **Root cause**: two stacked timeouts. The mage-hands relay runs `docker ps`
 via `subprocess.run(..., timeout=60)` INSIDE the relay; luxe's `timeout_s`
-only bounds how long the client waits. The DS718+'s Docker daemon
+only bounds how long the client waits. The NAS's Docker daemon
 intermittently takes >60s to answer `ps` under load, so the inner cap fired
 no matter what the outer one was set to. The relay's own stderr (via
 `container_logs` on the relay container itself) held the definitive

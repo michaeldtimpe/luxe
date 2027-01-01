@@ -97,7 +97,7 @@ when reached for — availability over capability. Concretely:
   failing a turn on a healthy endpoint → the session switches to the declared
   fallback and says so (status line, `/doctor`, debug.log). See chat.sdd.
 - **Manifest models are locally cached, verified, and protected**:
-  `luxe pull` provisions (kappa mount preferred, HF via oMLX admin API),
+  `luxe pull` provisions (NAS mount preferred, HF via oMLX admin API),
   `/doctor` + `luxe pull --list` detect DANGLING store symlinks (the
   HF-cache-wipe signature — a listed model the server can't load),
   `luxe pull <name> --remove` deletes but refuses manifest models sans
