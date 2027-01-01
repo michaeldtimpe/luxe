@@ -8,7 +8,7 @@ No network needed to read it, no network needed to run anything on it except
 
 ```
 luxe ready              # host preflight, seconds, no model. exit 0 = go
-luxe ready --backend m5 # judge another host's endpoint instead
+luxe ready --backend <name>  # judge another host's endpoint (`luxe site` lists them)
 ```
 
 Every `✗`/`!` line prints a runnable `→ fix` under it. Do those first.
@@ -39,23 +39,24 @@ gate, not a missing feature — `/write`.
 
 ## 3. Per-host cheat sheet
 
-| host | RAM | engine | interactive main | fallback | also cached |
+| profile | RAM | engine | interactive main | fallback | also cached |
 |------|-----|--------|------------------|----------|-------------|
-| m5 | 128 GB | oMLX | `Muse-Glimmer-1.5-30B-6bit` | `Qwen3.6-35B-A3B-6bit` | — |
-| m1 | 64 GB | oMLX | `Qwen3.6-35B-A3B-4bit` (`luxe code`: `Qwen3.6-27B-4bit`) | `Qwen3.6-27B-4bit` (`luxe code`: the MoE) | `Muse-Glimmer-1.5-30B-4bit` |
-| ~~m4~~ | — | — | retired 2026-10 | — | — |
-| neo | 8 GB | llama-server :8080 | `Qwen3-4B-Instruct-2507` | same model, said loudly | — |
+| `big` | 128 GB | oMLX | `Muse-Glimmer-1.5-30B-6bit` | `Qwen3.6-35B-A3B-6bit` | — |
+| `mid` | 64 GB | oMLX | `Qwen3.6-35B-A3B-4bit` (`luxe code`: `Qwen3.6-27B-4bit`) | `Qwen3.6-27B-4bit` (`luxe code`: the MoE) | `Muse-Glimmer-1.5-30B-4bit` |
+| none | 8 GB | llama-server :8080 | `Qwen3-4B-Instruct-2507` | same model, said loudly | — |
 
-- Weak host, strong model: `luxe chat --backend m5` (needs `OMLX_API_KEY_M5` + the tailnet).
+- Which profile is this machine? `luxe site` says; `luxe site profile <name>` sets it
+  (`~/.luxe/site.yaml`, private). None = `luxe ready` fails and names the command.
+- Weak host, strong model: `luxe chat --backend <name>` (needs that entry's key + the tailnet).
 - Main missing or failing? The session auto-degrades to the fallback and says
   so — in the status line, in `/doctor`, and in `debug.log`.
 
-**neo is different on purpose**: 8 GB can't hold an MLX model at production
+**The 8 GB host is different on purpose**: it can't hold an MLX model at production
 context, so it serves a GGUF through llama.cpp. Config lives outside this repo
-(`~/dotfiles/luxe/neo.yaml` — wrappers pass it, `$LUXE_CONFIG` covers the rest).
+(`~/dotfiles/luxe/<host>.yaml` — wrappers pass it, `$LUXE_CONFIG` covers the rest).
 No API key, no `brew services`, no `luxe pull`. **Its server does not survive a
 reboot yet** (a macOS Login-Items approval, not luxe — see
-`~/dotfiles/luxe/README-neo-router.md`); after any reboot of neo:
+the router README beside that config); after any reboot of it:
 
 ```sh
 launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.micromind.llama-server.plist
@@ -74,7 +75,7 @@ luxe repair                      # restart a STALE oMLX (brew upgraded under it)
 luxe update                      # fetch → rebase onto origin/main → uv sync
 luxe smoke                       # real generation drill: weights → endpoint → turn → tool call
 luxe smoke --chat --code         # agentic drills in a planted scratch repo
-luxe smoke --backend m5          # drill a remote host's manifest from here
+luxe smoke --backend <name>      # drill a remote host's manifest from here
 luxe net                         # DNS → TCP → TLS → HTTP ladder + every backend
 luxe claudecode                  # Anthropic, or your own billing path? plan vs API key
 ```

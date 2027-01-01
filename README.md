@@ -168,6 +168,28 @@ to local-git signals and notes that `gh` was unavailable. `gh` is invoked
 out-of-band — it is never added to the agent's bash allowlist, so the benchmark
 tool surface stays byte-identical.
 
+### Profiles and the site file
+
+`configs/chat.yaml` is public, so it describes roles and no machines: `profiles:`
+says what each class of machine runs (`big` = 128 GB, `mid` = 64 GB: main and
+fallback model, windows, limits). Which machine has which profile, and any
+private endpoint, goes in `~/.luxe/site.yaml`, which is never committed:
+
+```yaml
+hosts:                 # short hostname -> profile
+  bighost: big
+backends:              # same fields as `backends:` in configs/chat.yaml
+  remote1:
+    base_url: "http://bighost:8000"
+    api_key_env: OMLX_API_KEY_REMOTE1   # the variable's NAME, never the key
+```
+
+`luxe site` shows the file's path, this host's profile and the private backends;
+`luxe site profile big` and `luxe site backend remote1 --url http://bighost:8000`
+edit it. A host with no profile still starts, on the champion model, but says so,
+and `luxe ready` fails with the command to run. Only the chat front-end reads the
+site file; `maintain` and the benchmarks never do.
+
 ### Interactive chat tiers
 
 > **Front-end:** `luxe chat` is a full-screen **Textual TUI** by default (live
@@ -175,8 +197,8 @@ tool surface stays byte-identical.
 > line-based REPL is the automatic **fallback** for non-TTY environments or when
 > Textual isn't installed; the commands and behavior below apply to both.
 
-`luxe chat` wraps this host's main model (`hosts:` in `configs/chat.yaml`; with
-no entry, the champion `Qwen3.6-35B-A3B-6bit`) in the agentic loop. How much luxe *harness* sits on top of the model is a spectrum
+`luxe chat` wraps this host's main model (its profile, see
+[Profiles and the site file](#profiles-and-the-site-file); with none, the champion `Qwen3.6-35B-A3B-6bit`) in the agentic loop. How much luxe *harness* sits on top of the model is a spectrum
 controlled by the `LUXE_*` substrate flags (`src/luxe/agents/loop.py`) and the
 role's prompt overlay. Three shortcuts pin the useful points (the wrappers live
 in `~/dotfiles/bin`, synced across hosts; they assume luxe at `~/Downloads/luxe`,
