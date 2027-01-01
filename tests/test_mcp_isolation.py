@@ -227,8 +227,8 @@ def test_server_status_empty_when_no_servers():
 # Regression for the multi-server poisoning bug: every server used to share ONE
 # AsyncExitStack in ONE task, so an unreachable server's anyio CancelledError
 # (a BaseException, which `except Exception` misses) escaped and tore down the
-# sessions of servers that had already connected. `--mcp alpha --mcp kappa`
-# returned 0 tools while reporting both servers "up"; alpha alone returned 20.
+# sessions of servers that had already connected. `--mcp nas1 --mcp nas2`
+# returned 0 tools while reporting both servers "up"; nas1 alone returned 20.
 
 def _http_server(name: str) -> MCPServerConfig:
     return MCPServerConfig(name=name, transport="streamable_http",

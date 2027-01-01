@@ -523,7 +523,7 @@ def test_model_list_flags_where_each_model_lives(ctx, tmp_path, monkeypatch):
     origin_mod.reset_cache()
     mount = tmp_path / "Volumes" / "nas"
     monkeypatch.setattr(origin_mod, "network_mounts",
-                        lambda **k: [(str(mount), "smbfs", "//kappa/models")])
+                        lambda **k: [(str(mount), "smbfs", "//nas2/models")])
     monkeypatch.setattr(ctx.slots.backend, "model_paths",
                         lambda: {"Champ": str(tmp_path / "local" / "Champ"),
                                  "Faraway": str(mount / "Faraway")},

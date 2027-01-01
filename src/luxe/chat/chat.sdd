@@ -1223,7 +1223,7 @@ never touches this module.
   `_async_server_lifetime`). Sharing one stack across servers meant a failing
   transport's anyio `CancelledError` — a BaseException that `except Exception`
   does not catch — escaped and tore down sessions that had already connected:
-  `--mcp alpha --mcp kappa` published 0 tools while alpha alone published 20.
+  `--mcp nas1 --mcp nas2` published 0 tools while nas1 alone published 20.
   Two invariants follow. (a) The connect boundary catches `BaseException`, not
   `Exception`. (b) A server with no session is DOWN — `start()` sweeps for that
   state and `discover_tools` skips it, so the startup count can never report a

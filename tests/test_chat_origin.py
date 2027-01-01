@@ -80,11 +80,11 @@ def test_local_path_is_local(tmp_path):
 def test_path_on_a_network_mount_is_network(tmp_path, monkeypatch):
     mount = tmp_path / "Volumes" / "models"
     monkeypatch.setattr(origin, "network_mounts",
-                        lambda **k: [(str(mount), "smbfs", "//kappa/models")])
+                        lambda **k: [(str(mount), "smbfs", "//nas2/models")])
     org = origin.classify_path(mount / "Champ")
     assert org.kind == "network"
     assert org.glyph == "☁"
-    assert "kappa" in org.detail and "smbfs" in org.detail
+    assert "nas2" in org.detail and "smbfs" in org.detail
     assert org.is_over_the_network is True
 
 
@@ -98,7 +98,7 @@ def test_symlink_into_a_network_mount_is_network(tmp_path, monkeypatch):
     link.parent.mkdir(parents=True)
     link.symlink_to(real)
     monkeypatch.setattr(origin, "network_mounts",
-                        lambda **k: [(str(mount), "smbfs", "//kappa/models")])
+                        lambda **k: [(str(mount), "smbfs", "//nas2/models")])
 
     assert origin.classify_path(link).kind == "network"
 

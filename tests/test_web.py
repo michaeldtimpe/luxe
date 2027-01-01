@@ -109,7 +109,7 @@ def test_allowlist_does_not_replace_the_ip_guard(monkeypatch):
         lambda *a, **k: [(2, 1, 6, "", ("100.64.0.5", 443))])
     from luxe.web.fetch import _assert_public
     with pytest.raises(WebError) as e:
-        _assert_public("https://kappa.internal.test/")
+        _assert_public("https://nas2.internal.test/")
     assert "100.64.0.5" in str(e.value)
 
 

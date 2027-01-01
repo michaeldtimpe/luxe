@@ -388,7 +388,7 @@ class TestDoctor:
         session, sm, repo = doctor_ctx
         mount = tmp_path / "nas"
         monkeypatch.setattr(origin_mod, "network_mounts",
-                            lambda **k: [(str(mount), "smbfs", "//kappa/m")])
+                            lambda **k: [(str(mount), "smbfs", "//nas2/m")])
         sm.backend = _Backend(paths={"Champ": str(mount / "Champ")})
 
         doc = inspection.run_doctor(session, sm, repo)

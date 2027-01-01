@@ -336,7 +336,7 @@ class MCPClientManager:
            `CancelledError` — a BaseException. When every server shared one
            stack in one task, one unreachable server cancelled that scope and
            tore down the sessions of servers that had already connected fine:
-           `--mcp alpha --mcp kappa` yielded 0 tools even though alpha alone
+           `--mcp nas1 --mcp nas2` yielded 0 tools even though nas1 alone
            yielded 20. Per-task stacks contain that blast radius.
 
         `return_exceptions=True` keeps one task's death from cancelling its

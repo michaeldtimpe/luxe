@@ -202,7 +202,7 @@ def _tools(args, ctx: CommandContext) -> CommandResult:
                                       f"[dim]— {s['down_reason']}[/]")
     else:
         # Say it out loud. There is NO way to attach a server mid-session, so
-        # a user telling the model "use the kappa relay" in a plain session
+        # a user telling the model "use the NAS relay" in a plain session
         # would otherwise get an unexplained "I have no such tool".
         ctx.console.print("[bold]MCP tools[/] [dim](none)[/]")
         ctx.console.print("  [dim]MCP servers attach at STARTUP only — restart "

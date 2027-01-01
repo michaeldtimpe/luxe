@@ -143,7 +143,7 @@ def _weights_fix(mid: str, state: str, hf_repo_for) -> str:
     if repo:
         return (f"`luxe pull {repo}` (re-fetch from HuggingFace — the "
                 "dangling entry pointed there)")
-    return f"`luxe pull {mid}` (kappa mount; `luxe pull <org>/{mid}` for HF)"
+    return f"`luxe pull {mid}` (NAS mount; `luxe pull <org>/{mid}` for HF)"
 
 
 def weights_checks(models: list[str], *, main: str, fallback: str = ""

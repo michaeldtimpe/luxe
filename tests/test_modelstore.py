@@ -162,7 +162,7 @@ class TestMountDiscovery:
     def test_defaults_to_network_mounts(self, tmp_path, monkeypatch):
         _model_dir(tmp_path / "Champ")
         monkeypatch.setattr(ms, "network_mounts",
-                            lambda: [(str(tmp_path), "smbfs", "//kappa/models")])
+                            lambda: [(str(tmp_path), "smbfs", "//nas2/models")])
         found = ms.scan_mounts_for("Champ")
         assert len(found) == 1 and found[0].note == str(tmp_path)
 
@@ -461,7 +461,7 @@ class TestResolveSources:
     def test_mounted_copy_outranks_huggingface(self, tmp_path, monkeypatch):
         _model_dir(tmp_path / "Champ")
         monkeypatch.setattr(ms, "network_mounts",
-                            lambda: [(str(tmp_path), "smbfs", "//kappa/m")])
+                            lambda: [(str(tmp_path), "smbfs", "//nas2/m")])
         srcs = ms.resolve_sources("mlx-community/Champ", admin=None)
         assert [s.kind for s in srcs] == ["mount", "hf"]
 
@@ -490,7 +490,7 @@ class TestPullSourceParity:
     def test_matches_resolve_sources_when_no_from_path(self, tmp_path, monkeypatch):
         _model_dir(tmp_path / "Champ")
         monkeypatch.setattr(ms, "network_mounts",
-                            lambda: [(str(tmp_path), "smbfs", "//kappa/m")])
+                            lambda: [(str(tmp_path), "smbfs", "//nas2/m")])
         direct = ms.resolve_sources("mlx-community/Champ", admin=None)
         viapull = ms.resolve_pull_sources("mlx-community/Champ", admin=None)
         assert [(s.kind, s.ref, s.name) for s in viapull] == \
@@ -509,7 +509,7 @@ class TestPullSourceParity:
     def test_include_mounts_false_skips_the_scan(self, tmp_path, monkeypatch):
         _model_dir(tmp_path / "Champ")
         monkeypatch.setattr(ms, "network_mounts",
-                            lambda: [(str(tmp_path), "smbfs", "//kappa/m")])
+                            lambda: [(str(tmp_path), "smbfs", "//nas2/m")])
         srcs = ms.resolve_pull_sources("org/Champ", include_mounts=False)
         assert [s.kind for s in srcs] == ["hf"]
 
@@ -594,7 +594,7 @@ def _xsym(path: Path, target: str) -> Path:
 class TestXsymStubs:
     """An HF-cache snapshot copied off a Synology share is all XSym stubs; a
     naive copy imports 1067-byte files instead of weights (the trap that broke
-    a manual champion recovery — memory project_champion_weights_recovery_kappa).
+    a manual champion recovery — see the memory note on it).
     """
 
     def _snapshot(self, tmp_path: Path, *, weight_bytes: int = 8192) -> Path:

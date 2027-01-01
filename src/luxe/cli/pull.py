@@ -45,7 +45,7 @@ def pull_cmd(ref: str, search_query: str, list_state: bool, from_path: str,
              base_url: str, models_dir: str):
     """Fetch model weights: `luxe pull <hf-repo-id>` or `luxe pull <name> --from <dir>`.
 
-    Prefers a copy already on a mounted volume (kappa/alpha over SMB) — same
+    Prefers a copy already on a mounted volume (a NAS over SMB) — same
     bytes at LAN speed — and falls back to HuggingFace via the oMLX downloader.
     Pulls only from `trusted_publishers` unless --allow-untrusted, and pins
     the new model's chat template (`--pin` / `--show-template` for weights

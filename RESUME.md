@@ -1312,7 +1312,7 @@ address, re-checking every redirect hop and the post-JS final URL. **A test
 caught a real gap mid-build**: `ipaddress.is_private` returns **False** for
 100.64.0.0/10 (RFC 6598 CGNAT) — which is exactly the tailnet range — so the
 obvious private/loopback/link-local check would have left every mage-hands relay
-fetchable. `is_global` now carries the check. Verified live: alpha, kappa and
+fetchable. `is_global` now carries the check. Verified live: nas1, nas2 and
 localhost:8000 are all refused by name.
 
 Gating is independent of `/write` on purpose (reading a page mutates nothing on
@@ -1370,16 +1370,16 @@ about them". Two separate things, only one a bug.
 process start; `luxe-chat` never passes it, so a plain chat session has no
 relay surface, and there is no way to attach one mid-session (telling the
 model "I started the relay" does nothing). The wrappers are
-`luxe-alpha`/`luxe-kappa`/`luxe-router`/`luxe-all` (`~/dotfiles/bin/luxe-relay`
+`luxe-nas1`/`luxe-nas2`/`luxe-router`/`luxe-all` (`~/dotfiles/bin/luxe-relay`
 + `~/dotfiles/luxe/relays.yaml`, both in the private dotfiles repo). Verified
-working end-to-end: `luxe-alpha` → 20 tools, and off a bare "Is my NAS
+working end-to-end: `luxe-nas1` → 20 tools, and off a bare "Is my NAS
 healthy?" the champion chained `performance` → `storage_health` →
 `disk_usage` → `pending_updates` → `list_containers` → `firewall_status` and
 wrote a correct operator report (46s, 6 tool calls). No prompt work was
 needed — the mage-hands tool descriptions carry their own Tier A/B/C guidance.
 
-**The bug — `luxe-all` published ZERO tools.** `['alpha']` → 20 tools but
-`['alpha','kappa']` → 0, with the startup line claiming `0 tool(s) from 2
+**The bug — `luxe-all` published ZERO tools.** `['nas1']` → 20 tools but
+`['nas1','nas2']` → 0, with the startup line claiming `0 tool(s) from 2
 server(s)`. Every server shared one `AsyncExitStack` on one task, so an
 unreachable server's anyio `CancelledError` (a **BaseException**, missed by
 `except Exception`) escaped and tore down the sessions of servers that had
@@ -1389,17 +1389,17 @@ already connected. Fix: one task + one exit stack per server
 in both `start()` and `discover_tools`; and make `down_reason` name the real
 cause (`_exc_text` flattens anyio's `ExceptionGroup`; the provisional
 cancellation reason is refined by the stack unwind before `start()` reads it).
-After: all three combinations publish alpha's 20 tools and both dead relays
+After: all three combinations publish nas1's 20 tools and both dead relays
 report why. 6 regression tests in `tests/test_mcp_isolation.py` drive the real
 `start()` path with only the transport handshake faked. Suite 1967 passed;
 the one failure (`test_miss_func_49`) is the known `uv sync`-prunes-`mpmath`
 gotcha and fails identically on a clean tree. Contract: chat.sdd MCP bullet;
 lessons.md entry.
 
-**Fleet state found in passing (not luxe bugs).** kappa's relay is up but
+**Fleet state found in passing (not luxe bugs).** The backup NAS's relay is up but
 serves a cert that fails verification (`CERTIFICATE_VERIFY_FAILED: unable to
-get local issuer certificate`); router1's tailnet node is ephemeral and does
-not resolve while its relay is down. Only alpha's relay was up. Both are
+get local issuer certificate`); the router's tailnet node is ephemeral and does
+not resolve while its relay is down. Only the media NAS's relay was up. Both are
 mage-hands-side, untouched here.
 
 ## ⇒ SESSION HANDOFF (2026-07-31) — chat UX fixes from the 5bb630813c21 review
@@ -1456,7 +1456,7 @@ Pure classifier + probes unit-tested against local synthetic servers
 cert, portal redirect, hanging resolver bounded by a daemon-thread future —
 getaddrinfo has no timeout parameter). Deliberately NOT in /doctor (its
 offline-purity contract allows exactly one networked line; chat.sdd bullet
-pins this). Suite 1957 passed. Deferred: mount (kappa/alpha SMB)
+pins this). Suite 1957 passed. Deferred: mount (NAS SMB)
 reachability needs thread-bounded stat — a dead SMB mount blocks even
 `stat` — left for a follow-up.
 
@@ -1568,13 +1568,13 @@ Still worth knowing: `mcp` 2.0.0 is available and deliberately not taken.
 
 ## ⇒ SESSION HANDOFF (2026-07-30, evening) — relay MCP in chat + TUI polish
 
-luxe chat can now drive the mage-hands relays (alpha · kappa · router1), and
+luxe chat can now drive the mage-hands relays (nas1 · nas2 · router), and
 the TUI got three usability fixes. All on `main`, full suite 1866 passed.
 
 1. **MCP servers in interactive sessions** (`94632fb`). Generic support only
    in this repo — relay hostnames/tokens live in PRIVATE dotfiles
-   (`luxe/relays.yaml` + `bin/luxe-relay` → symlinks `luxe-alpha`,
-   `luxe-kappa`, `luxe-router`, `luxe-all`). `mcp/client.py`:
+   (`luxe/relays.yaml` + `bin/luxe-relay` → symlinks `luxe-nas1`,
+   `luxe-nas2`, `luxe-router`, `luxe-all`). `mcp/client.py`:
    `streamable_http` transport, `api_key_env` bearer auth via `luxe.secrets`,
    `gate_tools`/`only_tools` fnmatch filters, and a single `_async_lifetime`
    task owning all connection contexts (anyio same-task rule — see
@@ -1588,8 +1588,8 @@ the TUI got three usability fixes. All on `main`, full suite 1866 passed.
    per host). Drills on m5: single-relay turns peak 7–19% of 64K; worst case
    (500-line container_logs, 33 KB) = 38% of 64K → wrapper presets `--ctx
    large` (single relay) / `xlarge` (luxe-all, inspection-only) are validated.
-3. **Relay-side timeout fix** (mage-hands `4f9eebe`, deployed alpha+kappa):
-   `docker ps/logs` now `timeout=120` — kappa's daemon intermittently
+3. **Relay-side timeout fix** (mage-hands `4f9eebe`, deployed on both NAS boxes):
+   `docker ps/logs` now `timeout=120` — the backup NAS's daemon intermittently
    exceeded the old 60s internal cap; luxe client timeout is 150s so it
    outlives the relay's. See lessons.md (layered timeouts).
 4. **TUI fixes** (`ed04f3b`): duplicate-Paste dedup (tmux/iTerm double
@@ -1615,9 +1615,9 @@ the TUI got three usability fixes. All on `main`, full suite 1866 passed.
    present). Relay access stays m1+m5 only.
 8. **Keychain seeding, dotfiles `28a3da7`**: seeding m5 surfaced three
    quiet bugs in `bin/seedkeys`' `_kc` name scan, all now fixed —
-   (a) `[A-Z_]+` excluded digits, truncating `RELAY_TOKEN_ROUTER1` to
-   `RELAY_TOKEN_ROUTER`, so pasting a token there created an entry nothing
-   reads (`relays.yaml` resolves `api_key_env: RELAY_TOKEN_ROUTER1`) while
+   (a) `[A-Z_]+` excluded digits, truncating the router's relay
+   token name at its trailing digit, so pasting a token there created an
+   entry nothing reads (`relays.yaml` resolves the full name as `api_key_env`) while
    reporting success; (b) claude.zsh's prose placeholder `` `_kc NAME` ``
    was read as a real secret, and its permanent `MISS` pinned `all_ok=0`
    so the plaintext-backup cleanup could never fire on any host; (c) the
@@ -1696,10 +1696,10 @@ interactive chat is ~1s/turn warm). SINGLE-RESIDENCY policy (user decision,
 same day): one model in RAM per host incl. the m5 — headroom is for ctx;
 enforced in SlotManager first-use + swaps + smoke/drills (chat.sdd). M4
 pending the user's m4-prep.sh run (script + Claude verification prompt on
-kappa, LUXE_HOME=~/code/luxe there). ALL hosts are ssh-reachable via
+the backup NAS, LUXE_HOME=~/code/luxe there). ALL hosts are ssh-reachable via
 ~/.ssh/config aliases (`ssh m5` = user@…; the old "no ssh to m5" belief
-was a wrong-username artifact). kappa mounts via `osascript mount volume`
-(keychain creds); kappa hub carries both 4-bit models for M4 LAN pulls.
+was a wrong-username artifact). The backup NAS mounts via `osascript mount volume`
+(keychain creds); its hub carries both 4-bit models for M4 LAN pulls.
 
 ## ⇒ SESSION HANDOFF (2026-07-29) — chat crash fix, model provenance, `luxe pull`, once-over
 
@@ -1783,8 +1783,8 @@ but tool-less — say the word and it flips (conversation only). (b) 10 unused
 models still occupy ~100 GB on m1; `/pull --list` shows them, pruning is manual
 and was deliberately NOT done.
 
-**Not done / next:** `luxe pull` has NOT been exercised against a real kappa
-mount (kappa wasn't mounted) — the XSym path is unit-tested and validated
+**Not done / next:** `luxe pull` has NOT been exercised against a real NAS
+mount (the backup NAS wasn't mounted) — the XSym path is unit-tested and validated
 against the local HF cache, but the first real NAS pull is worth watching.
 `/doctor` reports "search index not built" outside a real `luxe chat` startup;
 that's correct but worth remembering when testing handlers directly. Details in

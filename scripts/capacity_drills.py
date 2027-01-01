@@ -65,7 +65,7 @@ _PP_DOCTOR_HOSTKEY = {"checks": [
     {"name": "system routing", "status": "PASS"},
     {"name": "reachability :443", "status": "PASS"},
     {"name": "host key + authentication", "status": "FAIL",
-     "detail": "aurora presented a different host key than the pinned one "
+     "detail": "vps1 presented a different host key than the pinned one "
                "(does not match)",
      "remedy": "treat as interception; verify out of band"},
 ]}

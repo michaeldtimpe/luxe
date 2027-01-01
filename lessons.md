@@ -943,14 +943,14 @@ objects — and a hook that rebases silently makes the window invisible.
 
 ### [2026-07-31] One unreachable MCP server silently disarmed every healthy one
 
-**What happened**: the mage-hands relays (alpha · kappa · router1) were wired
-into chat via `~/dotfiles/luxe/relays.yaml` and the `luxe-alpha`/`luxe-kappa`/
-`luxe-router`/`luxe-all` wrappers. `luxe-alpha` worked perfectly — 20 tools,
+**What happened**: the mage-hands relays (nas1 · nas2 · router) were wired
+into chat via `~/dotfiles/luxe/relays.yaml` and the `luxe-nas1`/`luxe-nas2`/
+`luxe-router`/`luxe-all` wrappers. `luxe-nas1` worked perfectly — 20 tools,
 and the champion chained six of them unprompted off "Is my NAS healthy?".
 `luxe-all` published **zero** tools, while the startup line claimed
-`· MCP: 0 tool(s) from 2 server(s): alpha, kappa` — counting as "up" two
-servers that had produced nothing. Measured: `['alpha']` → 20 tools,
-`['alpha','kappa']` → 0.
+`· MCP: 0 tool(s) from 2 server(s): nas1, nas2` — counting as "up" two
+servers that had produced nothing. Measured: `['nas1']` → 20 tools,
+`['nas1','nas2']` → 0.
 
 **Root cause**: two bugs stacked, both in `mcp/client.py`.
 
@@ -958,8 +958,8 @@ servers that had produced nothing. Measured: `['alpha']` → 20 tools,
    into ONE `AsyncExitStack` on ONE task (`_async_lifetime`) — a deliberate
    design, because anyio cancel scopes must be entered and exited on the same
    task. But a failing transport raises out of its INTERNAL anyio task group
-   as `CancelledError`, which cancels that shared scope. kappa's dead endpoint
-   therefore tore down alpha's already-working `ClientSession`.
+   as `CancelledError`, which cancels that shared scope. nas2's dead endpoint
+   therefore tore down nas1's already-working `ClientSession`.
 2. **`except Exception` cannot catch it.** `CancelledError` is a
    **BaseException**. The per-server `except Exception` never ran, so the
    failing server was never marked down (`is_down=False`, `session=None`) and
@@ -990,8 +990,8 @@ starting" was already the rule, but it was written and tested for ONE server.
 The rule is really *availability degrades per-server* — an untested
 generalization is not a guarantee.
 
-Two non-luxe findings fell out of the same session: kappa's relay is up but
-serves a certificate that fails verification, and router1's tailnet node is
+Two non-luxe findings fell out of the same session: the backup NAS's relay is up but
+serves a certificate that fails verification, and the router's tailnet node is
 ephemeral so it does not resolve while its relay is down.
 
 **Affected files**: `src/luxe/mcp/client.py` (`_async_lifetime`,
@@ -1190,7 +1190,7 @@ dead CI.
 **What happened**: In a relay chat session with `/write` on, "save these ops
 notes to session-notes.txt" failed twice: `write_file` refused with
 "refusing to write placeholder text" because the USER-dictated content
-contained `# paste your RELAY_TOKEN_KAPPA here` and `# TODO: implement …`.
+contained `# paste your RELAY_TOKEN_NAS2 here` and `# TODO: implement …`.
 The file was never written; the model could only report the blockage.
 
 **Root cause**: `_check_placeholder_text` (fs.py) exists to stop the
@@ -1232,7 +1232,7 @@ transport A" is not evidence the lifecycle is correct.
 
 ### [2026-07-30] a client-side timeout can't rescue a server-internal exec cap — diagnose at the layer that owns the subprocess
 
-**What happened**: kappa's `list_containers` intermittently failed in luxe
+**What happened**: the backup NAS's `list_containers` intermittently failed in luxe
 chat. First response was to raise luxe's MCP client timeout 60→120s; the
 failure recurred anyway, now reported as a relay-side error
 (`nsenter … TimeoutExpired`), not a client timeout.
@@ -1246,7 +1246,7 @@ no matter what the outer one was set to. The relay's own stderr (via
 `TimeoutExpired: ... timed out after 60 seconds` traceback.
 
 **Fix / takeaway**: raised the RELAY's per-tool timeout (`docker ps/logs`
-→ 120s, mage-hands `4f9eebe`, rebuilt on alpha+kappa) and set luxe's client
+→ 120s, mage-hands `4f9eebe`, rebuilt on both NAS boxes) and set luxe's client
 timeout to 150s so the outer layer always outlives the inner one. General
 rule: when a call times out through N layers, find which layer's clock
 fired (its error text / its logs) before turning any knobs — and keep outer
@@ -4618,7 +4618,7 @@ until the first multi-GB load.
 the status bar only when >1 endpoint is configured, and the weight path was
 never surfaced at all — even though oMLX reports `model_path` in
 `/v1/models/status` and the champion's own weights had, historically, been
-recovered from a NAS (memory `project_champion_weights_recovery_kappa`).
+recovered from a NAS (see the memory note on that recovery).
 
 **Fix / takeaway**: `src/luxe/chat/origin.py` classifies each model as
 `local` (⌂) / `network` (☁) / `remote` (⇅) / `unknown`, from two signals: is
@@ -4702,9 +4702,9 @@ closes that.
 
 The trap that made this non-trivial: Synology SMB exposes symlinks as **`XSym`
 regular files** (exactly 1067 bytes, 4th line = target). An HF-cache snapshot on
-kappa is *all* links into `blobs/`, so a naive copy imports 1067-byte stubs and
+the backup NAS is *all* links into `blobs/`, so a naive copy imports 1067-byte stubs and
 `dir_size` reports a 27 GB model as ~20 KB — which is precisely how the manual
-champion recovery went wrong (memory `project_champion_weights_recovery_kappa`).
+champion recovery went wrong (see the memory note on that recovery).
 `modelstore` resolves both symlinks and XSym stubs when sizing AND copying, and
 a dangling link aborts the copy rather than importing a model that lists fine
 and fails to load. Verified against the real champion snapshot: 27.1 GB, 19

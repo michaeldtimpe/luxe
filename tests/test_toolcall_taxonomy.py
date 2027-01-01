@@ -86,7 +86,7 @@ class TestUnknownToolNames:
         assert b["unknown_tool_name"].count == 0
 
     def test_mcp_namespaced_tools_are_known(self, luxe):
-        _run(luxe, "s1-0", [{"kind": "tool_call", "name": "mcp__kappa__ls"}])
+        _run(luxe, "s1-0", [{"kind": "tool_call", "name": "mcp__nas2__ls"}])
         b, _ = _collect(luxe)
         assert b["unknown_tool_name"].count == 0
 

@@ -36,10 +36,10 @@ def test_load_streamable_http_fields(tmp_path):
     p = _write_cfg(tmp_path, """
         client:
           servers:
-            - name: alpha
+            - name: nas1
               transport: streamable_http
-              url: "https://alpha.example/mcp"
-              api_key_env: RELAY_TOKEN_ALPHA
+              url: "https://nas1.example/mcp"
+              api_key_env: RELAY_TOKEN_NAS1
               headers:
                 X-Custom: "v"
               gate_tools: ["run", "restart_*", "firewall_set_rules"]
@@ -51,8 +51,8 @@ def test_load_streamable_http_fields(tmp_path):
     assert len(cfg.servers) == 1
     s = cfg.servers[0]
     assert s.transport == "streamable_http"
-    assert s.url == "https://alpha.example/mcp"
-    assert s.api_key_env == "RELAY_TOKEN_ALPHA"
+    assert s.url == "https://nas1.example/mcp"
+    assert s.api_key_env == "RELAY_TOKEN_NAS1"
     assert s.headers == {"X-Custom": "v"}
     assert s.gate_tools == ["run", "restart_*", "firewall_set_rules"]
     assert s.only_tools == ["system_info", "disk_*"]
@@ -94,17 +94,17 @@ def test_tool_allowed_empty_means_all():
 
 def test_manager_is_write_gated_resolves_namespaced_names():
     cfg = MCPClientConfig(servers=[
-        MCPServerConfig(name="alpha", gate_tools=["run", "restart_*"]),
-        MCPServerConfig(name="router1", gate_tools=["reboot_router"]),
+        MCPServerConfig(name="nas1", gate_tools=["run", "restart_*"]),
+        MCPServerConfig(name="router", gate_tools=["reboot_router"]),
     ])
     mgr = MCPClientManager(cfg)
     for s in cfg.servers:
         mgr._servers[s.name] = _ServerRuntime(cfg=s)
-    assert mgr.is_write_gated("mcp__alpha__run")
-    assert mgr.is_write_gated("mcp__alpha__restart_container")
-    assert not mgr.is_write_gated("mcp__alpha__system_info")
-    assert mgr.is_write_gated("mcp__router1__reboot_router")
-    assert not mgr.is_write_gated("mcp__router1__run")  # not gated on router1
+    assert mgr.is_write_gated("mcp__nas1__run")
+    assert mgr.is_write_gated("mcp__nas1__restart_container")
+    assert not mgr.is_write_gated("mcp__nas1__system_info")
+    assert mgr.is_write_gated("mcp__router__reboot_router")
+    assert not mgr.is_write_gated("mcp__router__run")  # not gated on router
     assert not mgr.is_write_gated("mcp__unknown__run")  # unknown server
     assert not mgr.is_write_gated("read_file")          # not namespaced
 
@@ -175,8 +175,8 @@ def test_http_read_timeout_outlasts_the_server_timeout(
 
 def test_mcptools_registry_roundtrip():
     assert mcptools.active() is None
-    d1 = ToolDef(name="mcp__alpha__system_info", description="d", parameters={"type": "object"})
-    d2 = ToolDef(name="mcp__alpha__run", description="d", parameters={"type": "object"})
+    d1 = ToolDef(name="mcp__nas1__system_info", description="d", parameters={"type": "object"})
+    d2 = ToolDef(name="mcp__nas1__run", description="d", parameters={"type": "object"})
     surf = mcptools.MCPSurface(always_defs=[d1], gated_defs=[d2],
                                fns={d1.name: lambda a: ("", None),
                                     d2.name: lambda a: ("", None)})
@@ -196,8 +196,8 @@ def test_gated_mcp_fns_are_stubbed_while_the_mcp_gate_is_closed():
     tool's real fn must not be registered under `/mcp off`, or a model that
     names it anyway runs a mutating remote operation."""
     calls = []
-    d1 = ToolDef(name="mcp__alpha__system_info", description="d", parameters={"type": "object"})
-    d2 = ToolDef(name="mcp__alpha__firewall_disable", description="d", parameters={"type": "object"})
+    d1 = ToolDef(name="mcp__nas1__system_info", description="d", parameters={"type": "object"})
+    d2 = ToolDef(name="mcp__nas1__firewall_disable", description="d", parameters={"type": "object"})
     surf = mcptools.MCPSurface(
         always_defs=[d1], gated_defs=[d2],
         fns={d1.name: lambda a: (calls.append(d1.name) or "ok", None),

@@ -10,7 +10,7 @@ Two sources, one command (`luxe pull` / `/pull`):
   leave models the server can't see. Admin routes need a session cookie from
   `/admin/api/login` (the `Authorization: Bearer` key alone is rejected), so
   `OmlxAdmin` logs in once and reuses the cookie.
-- **A mounted volume** (kappa/alpha over SMB, an external disk) is a plain
+- **A mounted volume** (a NAS over SMB, an external disk) is a plain
   directory copy into the oMLX models dir. When the weights are already on the
   LAN this is far cheaper than re-fetching them from the internet — the reason
   the champion was recovered from the NAS rather than re-downloaded.
@@ -119,8 +119,8 @@ def dir_size(path: str | os.PathLike[str]) -> int:
 # fixed 1067-byte blob whose 4th line is the link target. A plain copy of an
 # HF-cache snapshot from the NAS therefore yields 1067-byte stubs where the
 # weights should be — the exact trap that made a manual champion recovery fail
-# (memory: project_champion_weights_recovery_kappa). We resolve them on the way
-# in, so an imported model is real files.
+# (see the memory note on that recovery). We resolve them on the way in,
+# so an imported model is real files.
 _XSYM_MAGIC = b"XSym"
 _XSYM_SIZE = 1067
 
@@ -933,7 +933,7 @@ def plan_pull(ref: str, *, admin: OmlxAdmin | None = None,
     HF-cache copy, `models--org--Name`); a plain directory on a mount has
     no structural publisher, and is allowed as UNKNOWN (`trusted` None): the
     mount is this fleet's own NAS, the trust decision was taken when the
-    weights first landed there, and refusing would break the kappa recovery
+    weights first landed there, and refusing would break the NAS recovery
     path the fallback kit depends on. The template pin `luxe pull` records
     afterwards is what catches a later swap either way.
     """

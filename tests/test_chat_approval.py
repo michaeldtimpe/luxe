@@ -8,10 +8,10 @@ from luxe.chat import approval, refs
 from luxe.chat.approval import Approver
 from luxe.tools.base import ToolDef
 
-RUN = ToolDef("mcp__kappa__run", "root command", {
+RUN = ToolDef("mcp__nas2__run", "root command", {
     "type": "object", "properties": {"command": {"type": "string"},
                                      "exec_token": {"type": "string"}}})
-RESTART = ToolDef("mcp__kappa__restart_container", "restart", {
+RESTART = ToolDef("mcp__nas2__restart_container", "restart", {
     "type": "object", "properties": {"name": {"type": "string"}}})
 
 
@@ -32,7 +32,7 @@ def _wrapped(mode="gated", answer="y", *, unrestricted=False, cancel=None,
     def _fn(name):
         return lambda args: (ran.append((name, args)), (f"{name} ok", None))[1]
 
-    names = [RUN.name, RESTART.name, "bash", "read_file", "mcp__kappa__disk_usage"]
+    names = [RUN.name, RESTART.name, "bash", "read_file", "mcp__nas2__disk_usage"]
     fns = Approver(mode, _ask if ask == "default" else ask, cancel).wrap(
         {n: _fn(n) for n in names}, gated_defs=[RUN, RESTART],
         unrestricted_bash=unrestricted, mcp_mode=mcp)
@@ -137,10 +137,10 @@ def test_unknown_mode_is_an_error():
 def index(tmp_path):
     root = tmp_path / "index"
     (root / ".git").mkdir(parents=True)
-    (root / ".git" / "config").write_text("kappa secret\n")
-    (root / ".env").write_text("TOKEN=kappa\n")
-    (root / "services.md").write_text("".join(f"row {i} kappa\n" for i in range(900)))
-    (tmp_path / "outside.md").write_text("kappa outside\n")
+    (root / ".git" / "config").write_text("nas2 secret\n")
+    (root / ".env").write_text("TOKEN=nas2\n")
+    (root / "services.md").write_text("".join(f"row {i} nas2\n" for i in range(900)))
+    (tmp_path / "outside.md").write_text("nas2 outside\n")
     (root / "link.md").symlink_to(tmp_path / "outside.md")
     refs.set_refs([str(root)])
     yield refs.tools()[1]
@@ -149,11 +149,11 @@ def index(tmp_path):
 
 def test_ref_read_windows_and_reports_the_rest(index):
     out, err = index["ref_read"]({"ref": "index", "path": "services.md"})
-    assert err is None and out.startswith("1\trow 0 kappa")
+    assert err is None and out.startswith("1\trow 0 nas2")
     assert out.endswith("[lines 1-400 of 900; continue with offset=400]")
     out, _ = index["ref_read"]({"ref": "index", "path": "services.md",
                                 "offset": 899})
-    assert out == "900\trow 899 kappa"
+    assert out == "900\trow 899 nas2"
 
 
 @pytest.mark.parametrize("path", ["../outside.md", "link.md", ".env",
@@ -164,7 +164,7 @@ def test_ref_read_stays_inside_and_skips_hidden(index, path):
 
 
 def test_ref_grep_and_list_skip_hidden_files_and_links(index):
-    out, _ = index["ref_grep"]({"pattern": "KAPPA"})
+    out, _ = index["ref_grep"]({"pattern": "NAS2"})
     assert "stopped at 100" in out
     assert "outside" not in out and "secret" not in out and "TOKEN" not in out
     assert index["ref_list"]({})[0].startswith("index/services.md (")

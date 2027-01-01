@@ -151,7 +151,7 @@ auto-memory.
   case-insensitive) unless `allow_untrusted`, and a mount source whose path
   names an org (`models--org--Name`) the same way; a mount path with no org
   is allowed as publisher-UNKNOWN (the NAS is the fleet's own; refusing would
-  break kappa recovery). Publisher is read from STRUCTURE only — never from a
+  break NAS recovery). Publisher is read from STRUCTURE only — never from a
   README/config inside the weights, which a re-upload controls. (b)
   `luxe/modelpins.py` owns `~/.luxe/model_pins.json` (per host): written
   ONLY by a successful `luxe pull`/`/pull` and by `luxe pull --pin`, atomic

@@ -110,7 +110,7 @@ _ADVICE = {
     PP_HOST_KEY_MISMATCH: (
         "STOP. The network is presenting a different host key — treat as "
         "interception. Never install a network's CA certificate and never "
-        "disable certificate verification; verify aurora's key out of band "
+        "disable certificate verification; verify the VPS's key out of band "
         "before using the tunnel."
     ),
     PP_CAPTIVE_PORTAL: (
