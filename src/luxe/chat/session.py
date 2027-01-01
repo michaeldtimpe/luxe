@@ -17,6 +17,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from luxe import quoteguard
+from luxe.agents.flags import RunFlags
 from luxe.agents.prompts import (
     GIT_WORKFLOW_HINT,
     MCP_ALL_HINT,
@@ -495,13 +497,17 @@ class ChatSession:
         """The staged `/attach` payload as one `<attached_files>` block, or "".
         ONE-SHOT: moved to `consumed_attachments` (re-staged by
         `turn.restore_attachments` if the turn fails) so it feeds exactly the
-        next turn; later turns recall it via history."""
+        next turn; later turns recall it via history.
+        LUXE_TOOLCALL_QUOTE_GUARD breaks tool-call markup in the block, as it
+        does in tool results; `consumed_attachments` keeps the file as read."""
         if not self.attachments:
             return ""
         file_blocks = "\n".join(
             f'<file path="{a["path"]}">\n{a["content"]}\n</file>'
             for a in self.attachments
         )
+        if RunFlags.from_env().toolcall_quote_guard:
+            file_blocks, _ = quoteguard.neutralise(file_blocks)
         self.consumed_attachments = list(self.attachments)
         self.attachments = []
         return ("<attached_files>\nThe user attached these files for this "

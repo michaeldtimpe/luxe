@@ -197,7 +197,8 @@ override with `LUXE_HOME`):
   `LUXE_ADAPTIVE_SCORE_TREND` `LUXE_ADAPTIVE_POLICY` `LUXE_WRITE_PRESSURE`
   `LUXE_EARLY_BAIL` `LUXE_ACTION_DENSITY_GATE` `LUXE_CONVERGENCE_GATE`
   `LUXE_CTX_CAL_DAMP` `LUXE_TOOL_RESULT_CLAMP` `LUXE_REASONING_ROUNDTRIP`
-  `LUXE_IDLE_NARROW` `LUXE_FAILED_OUTPUT` `LUXE_REFLECT`<!-- /bare-env -->.
+  `LUXE_IDLE_NARROW` `LUXE_FAILED_OUTPUT` `LUXE_TOOLCALL_QUOTE_GUARD`
+  `LUXE_REFLECT`<!-- /bare-env -->.
   It points `chat` at `configs/chat_bare.yaml` (identical to `chat.yaml` minus
   the `task_overlay_id: manage_strict_only` line → `RoleConfig` baseline
   prompts). One limit stays on: file reads still scale with the context window

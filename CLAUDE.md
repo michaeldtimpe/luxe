@@ -681,6 +681,9 @@ invariants in its `.sdd` you must read before enabling:
   refuses paths outside the repo and git network commands. On by itself with
   SWE-bench image exec (`=0` disables): a run had read the upstream fix from
   the host's `pip/_vendor`. An argument check, not a sandbox. See `tools.sdd`.
+- **Tool-call quote guard** (`LUXE_TOOLCALL_QUOTE_GUARD=1`, 2026-12-31,
+  unbenched): tool-call markup in tool results and `/attach` text is broken
+  before the model sees it, so a quotation is not run. See `agents.sdd`.
 - **Removed 2026-10-22** (refuted or inert, off by default): cohort priors,
   trajectory-shape and commit-only early_bail, post-write idle repeat
   counting, repeat-read stub, re-read note, `commit_first` — see `agents.sdd`

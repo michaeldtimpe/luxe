@@ -218,6 +218,14 @@ class RunFlags:
     # byte-identical (golden snapshots unchanged).
     failed_output: bool = False
 
+    # LUXE_TOOLCALL_QUOTE_GUARD (opt-in, exact "1"; 2026-12-31, unbenched). A
+    # tool result that holds literal tool-call markup is a call waiting to be
+    # quoted: the server's parser or the text fallback runs the quotation. On:
+    # `luxe.quoteguard.neutralise` breaks such markers in every tool result,
+    # right after the secret redaction (and in chat's /attach block). Off =
+    # byte-identical (golden snapshots unchanged).
+    toolcall_quote_guard: bool = False
+
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "RunFlags":
         """Read the switches. `env` defaults to `os.environ`.
@@ -341,6 +349,8 @@ class RunFlags:
             save_messages=e.get("LUXE_SAVE_MESSAGES") == "1",
             # Opt-in: only the exact string "1" enables it.
             failed_output=e.get("LUXE_FAILED_OUTPUT") == "1",
+            # Opt-in: only the exact string "1" enables it.
+            toolcall_quote_guard=e.get("LUXE_TOOLCALL_QUOTE_GUARD") == "1",
         )
 
     def for_role(self, role_cfg: Any,

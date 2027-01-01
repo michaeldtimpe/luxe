@@ -53,6 +53,7 @@ _BARE_SUBSTRATE_ENV = {
     "LUXE_REASONING_ROUNDTRIP": "0",
     "LUXE_IDLE_NARROW": "0",
     "LUXE_FAILED_OUTPUT": "0",
+    "LUXE_TOOLCALL_QUOTE_GUARD": "0",
     # opt-in levers read outside RunFlags
     "LUXE_REFLECT": "0",
 }

@@ -577,6 +577,37 @@ strings; the registry pattern keeps variant cells coupled to runtime.
   the local server sees), and the BFCL adapter's synthetic tools (it
   dispatches outside the loop).
 
+### Tool-call markup in tool results (2026-12-31, opt-in, unbenched)
+
+- `LUXE_TOOLCALL_QUOTE_GUARD=1` (`RunFlags.toolcall_quote_guard`, exact "1").
+  Why: a page or file holding a literal `<tool_call>{...}</tool_call>` turns
+  into a real call when the model quotes it, either in the server's parser or
+  in luxe's text recoveries.
+- What: `loop._neutralise_markup` passes `result` and `error` of every
+  dispatched call (built-in, web, MCP) through `luxe.quoteguard.neutralise`,
+  right after `_redact_secrets` and before the failed-output join and the
+  clamp. Marker delimiters become look-alikes one for one (`<>` to U+2039 and
+  U+203A, `[]` to U+27E6 and U+27E7), and so do the braces of JSON directly
+  after a call-opening marker, because the recoveries accept a bare object
+  too. Idempotent; no marker means the same string object. The marker set is
+  the two patterns in `quoteguard.py`. `bytes_out` is unchanged.
+- Chat's `/attach` block takes the same function in
+  `ChatSession._consume_attachments` (no event there: it has no run).
+- Event `toolcall_markup_neutralised` (`step`, tool `name`, `count` of
+  markers), only when something was altered; never text.
+- Off: byte-identical; the golden snapshots pass UNCHANGED. Pinned by
+  `tests/test_quoteguard.py`.
+- Does NOT protect against: a model that rebuilds a call from the altered
+  text; a structured call the server invents from the user's own message;
+  bare call JSON that no marker wraps (ordinary data, never altered, and
+  still run if quoted); markup still encoded in the result (`&lt;`, `\u003c`)
+  that the model decodes; a payload that hides a marker inside one of its own
+  strings (the JSON after that marker stays intact); the task prompt, history
+  and memory.
+- Cost: in a file that really contains such markup the model sees the altered
+  characters, so an `edit_file` that copies them does not match, and a
+  `write_file` writes them. Leave it off when working on templates or parsers.
+
 ### Truncated-turn retry (pinned 2026-08-10, DEFAULT-ON, BENCHED)
 
 - `LUXE_TRUNCATED_TURN_RETRY=1` (`RunFlags.truncated_turn_retry`): when a turn
