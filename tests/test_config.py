@@ -399,7 +399,7 @@ def test_dense_remote_yaml_defaults_to_the_remote_backend():
     """The remote dense-27B config folds the old hardcoded-timeout/tunnel hack
     into the backends scheme: the remote entry is the default, with the long
     timeout."""
-    p = Path(__file__).parent.parent / "configs" / "dense_27b_6bit_m5.yaml"
+    p = Path(__file__).parent.parent / "configs" / "dense_27b_6bit_remote.yaml"
     cfg = load_config(p)
     name = cfg.default_backend_name()
     assert name != "local" and cfg.backend_entry(name).is_shared()
