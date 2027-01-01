@@ -71,7 +71,7 @@ gate (at least 8/10 per cell), which a 2-fixture slice cannot clear.
    typecheck ran, git_diff reviewed, and "Tests: Not run (no test command
    detected)".
 
-**Bench tree:** `ddc6073` on m5 = this branch at `20653e8` + PR #50's
+**Bench tree:** `ddc6073` on the 128 GB host = this branch at `20653e8` + PR #50's
 `0294940` cherry-picked (detached, never pushed). Every arm, ctl included,
 runs with the lint fix.
 
@@ -82,7 +82,7 @@ the rest is left to the hand read.
 
 ## Steps
 
-1. Implement and test (RED on old code, full suite green). Done: m1 4449 passed.
+1. Implement and test (RED on old code, full suite green). Done: 4449 passed on the 64 GB host.
 2. Slice: 1 rep x {lpe-rope-calc-implement-strict-flag,
    neon-rain-implement-reset-shortcut} x {menu, pack}. Read the injected
    blocks and reports by hand.

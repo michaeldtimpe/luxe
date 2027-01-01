@@ -1,6 +1,6 @@
 # Hand-verify: omlx6 arm (Qwen3.6-35B-A3B-6bit, oMLX), maintain_suite, 10 fixtures x 3 reps
 
-Host: m5. Read-only throughout (no repos/branches/outputs modified, no processes touched).
+Host: the 128 GB host. Read-only throughout (no repos/branches/outputs modified, no processes touched).
 Method: same as HV-omlx-luxe.md / HV-splash-*.md — diffs read via
 `git -C <clone> diff <base_sha> origin/<branch>` (branches confirmed pushed today,
 `git log -1 --format=%ci origin/<branch>` timestamps match the rep windows

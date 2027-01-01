@@ -1,9 +1,9 @@
 # Qwen3.8-27B elimination bake-off — REPORT
 
-**Date:** 2026-08-17/18 (overnight) · **Host:** m5 (M5 Max, 128 GB) · **Substrate:** commit `1bcc325`, server-truth ctx calibration ON, tiered compact ON, truncated-turn retry ON
+**Date:** 2026-08-17/18 (overnight) · **Host:** big-host (M5 Max, 128 GB) · **Substrate:** commit `1bcc325`, server-truth ctx calibration ON, tiered compact ON, truncated-turn retry ON
 **Arms:** `Qwen3.6-27B-6bit` (incumbent thick fallback, fresh reference) vs `mlx-community/Qwen3.8-27B-{4bit, 8bit, bf16}` (converted via mlx-vlm 0.6.8, uploaded 2026-08-14)
 **Apparatus:** maintain_suite, 10 fixtures, temp=0, `--per-fixture-timeout 1800`, pinned work-dir. Offline max = 4/5 per fixture (`pr_opened` can't fire). Run-id manifest: `acceptance/qwen38_27b_run_id_manifest.tsv`.
-**Data:** `acceptance/qwen38_27b_r1_2026_08_17/` (full 4×10), `acceptance/qwen38_27b_r2_rep2/`, `_rep3/` (targeted reps: 6 doc/manage fixtures × 3 surviving arms). All local to m5.
+**Data:** `acceptance/qwen38_27b_r1_2026_08_17/` (full 4×10), `acceptance/qwen38_27b_r2_rep2/`, `_rep3/` (targeted reps: 6 doc/manage fixtures × 3 surviving arms). All local to the 128 GB host.
 
 ## Verdict
 
@@ -47,6 +47,6 @@ Reading of the quant gradient: bf16 converges to a write (slowly), 8bit sometime
 
 ## Standing decisions / re-open triggers
 
-1. **Fallback manifests unchanged** (m5 = 27B-6bit, m1/m4 = 27B-4bit remain Qwen3.6). Champion `Qwen3.6-35B-A3B-6bit` was never in question — Qwen3.8 has no MoE at runnable scale (only 2.4T-A95B).
+1. **Fallback manifests unchanged** (the 128 GB host = 27B-6bit, mid-host/old-host = 27B-4bit remain Qwen3.6). Champion `Qwen3.6-35B-A3B-6bit` was never in question — Qwen3.8 has no MoE at runnable scale (only 2.4T-A95B).
 2. **Weights retention:** suggest keeping 8bit (27.5 GB) for opt-in `/model` sessions (262K ctx is a real capability), dropping bf16 (51 GB, no role now that the quality question is answered), 4bit optional. User call — nothing removed.
 3. **Re-open if:** (a) an official/community **6bit** MLX quant lands (true like-for-like vs the incumbent pin); (b) oMLX exposes **thinking-off** for Qwen3.8 (most of the wall gap is reasoning tokens; a no-think arm is a cheap, high-value rebench); (c) write-pressure thresholds are ever retuned per-model — the intervention provably doesn't land on this family as configured.

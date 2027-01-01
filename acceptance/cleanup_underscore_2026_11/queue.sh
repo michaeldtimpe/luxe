@@ -1,5 +1,5 @@
 #!/bin/bash
-# Live check for the `_`-stem fix (2026-11-20, m5): isomer-implement-healthcheck x3 on
+# Live check for the `_`-stem fix (2026-11-20, big-host): isomer-implement-healthcheck x3 on
 # shipped defaults at the fix commit. Waits for the image-exec follow-up's predictions
 # (PREDICT_DONE) so the GPU is not shared; grading of that run may overlap (CPU only).
 # Usage: queue.sh <fix-sha>

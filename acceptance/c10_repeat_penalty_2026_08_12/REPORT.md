@@ -1,6 +1,6 @@
 # C10 re-run — repeat_penalty 1.05, first live measurement — 2026-08-12
 
-**Run:** m5, 2 cells × 8 fixtures = 16 runs, single rep per cell (the
+**Run:** big-host, 2 cells × 8 fixtures = 16 runs, single rep per cell (the
 original C10 design), settled 2026-08-12 tree. Script:
 `scripts/run_c10_repeat_penalty.sh` (re-pointed here; the hardcoded API key
 it used to carry is scrubbed). The 2026-06-11 "no-op" result was RETRACTED

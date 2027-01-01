@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Reps 2 and 3 of ctxonly vs control (2026-11-06, m5). Serial like rep 1 (run_n75.sh);
+# Reps 2 and 3 of ctxonly vs control (2026-11-06, big-host). Serial like rep 1 (run_n75.sh);
 # arm order alternates (rep2: control, ctxonly; rep3: ctxonly, control) to spread drift.
 cd ~/Downloads/luxe
 OUT=$HOME/Downloads/luxe/acceptance/swebench/n75_ab_2026_11_06

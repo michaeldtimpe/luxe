@@ -9,12 +9,12 @@
 > unredacted original sits beside this file as `plan.private.md`, which the default
 > `acceptance/*` ignore keeps out of git.
 
-**Executor:** Opus 5, running autonomously from m5 in `~/Downloads/luxe`.
+**Executor:** Opus 5, running autonomously from the 128 GB host in `~/Downloads/luxe`.
 **Verifier:** a separate Claude session will double-check everything against §8 after you finish — write the report it expects (§9).
 **User decisions already made (do not re-ask):**
 - The three capabilities ship as **opt-in MCP server modules** invocable from `luxe chat`/`luxe code`.
 - **Only the PDF module is public** (lives in the luxe repo). Modules A and B are **private** — no private hostnames, paths, project names, or private tooling in the public luxe repo.
-- All three modules must work on **all three hosts: m5, m1, neo**. neo is the **backup host** for module A and must be genuinely ready, not just "installed".
+- All three modules must work on **all three hosts: the 128 GB host, the 64 GB host, the 8 GB host**. The 8 GB host is the **backup host** for module A and must be genuinely ready, not just "installed".
 - PDF scope: convert, **unlock own PDFs** (remove owner-password/permission "Adobe blocks" — very common on government forms that are marked read-only yet intended to be filled), fill forms, print.
 - Verification is **full-live including exactly one real print job** (one page, laser printer only — never the Acme_QL_820NWB label printer).
 
@@ -22,9 +22,9 @@
 
 ## 0. Ground truth (verified 2026-08-04 — re-verify cheaply, don't re-derive)
 
-| | m5 (this box) | m1 | neo |
+| | big-host (this box) | mid-host | small-host |
 |---|---|---|---|
-| user / ssh | `<user>` (local) | `<user-m1>` (`ssh m1`) | `<user>` (`ssh neo`) |
+| user / ssh | `<user>` (local) | `<user-mid-host>` (`ssh mid-host`) | `<user>` (`ssh small-host`) |
 | role | dev box, 128 GB, runs oMLX :8000 | primary module A/B machine | **backup host for module A** |
 | brew / uv | yes / yes | yes / (check) | **NO brew, NO uv**, system python3 only (macOS 26.5.2) |
 | qpdf, poppler, sox, ffmpeg | all present | all present | **all MISSING** |
@@ -35,7 +35,7 @@
 | `~/Downloads/luxe` | yes @ 6e870d2 | yes @ a48d47e (diverged — reconcile via `luxe update`, i.e. fetch+rebase onto origin/main; investigate before discarding anything) | yes (check) |
 | printers (lpstat -p) | **none configured** | Acme_LaserDoc_2350 + Acme_QL_820NWB (label — never print to it) | Acme_LaserDoc_2350 |
 
-SSH from m5 to m1/neo works key-based (`BatchMode=yes`). `timeout(1)` does not exist on macOS — don't use it in scripts.
+SSH from the 128 GB host to mid-host/small-host works key-based (`BatchMode=yes`). `timeout(1)` does not exist on macOS — don't use it in scripts.
 
 Key luxe facts (from CLAUDE.md / chat.sdd — read them first):
 - MCP servers attach **at startup only**: `luxe chat --mcp <name> --mcp-config <path>` (repeatable `--mcp`). Default config `configs/mcp.yaml` ships with `client.servers: []` — keep it that way; public repo gets a **commented** example stanza only.
@@ -48,19 +48,19 @@ Key luxe facts (from CLAUDE.md / chat.sdd — read them first):
 
 ## 1. Phase 1 — Host provisioning (everything else depends on this)
 
-### 1a. neo (biggest lift)
+### 1a. small-host (biggest lift)
 1. Install Homebrew (non-interactive: `NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`). If Command Line Tools are missing, `xcode-select --install` won't work headless — use `softwareupdate --list` / `softwareupdate -i` for the CLT label. Verify `brew --version` over a fresh ssh (PATH: `/opt/homebrew/bin`).
 2. `brew install qpdf poppler sox ffmpeg uv`.
-3. Clone and build the private support repo module B needs, the same way dotfiles `install.sh` does on m1 (read that script; mirror it, don't invent).
+3. Clone and build the private support repo module B needs, the same way dotfiles `install.sh` does on the 64 GB host (read that script; mirror it, don't invent).
 4. Make sure `~/dotfiles` is current (`git -C ~/dotfiles pull --rebase`).
 
-### 1b. m5
-1. Clone module A's private repo (SSH remote; the https remote on m1 is fine too).
-2. Clone/build module B's support repo (as on neo).
-3. Add the laser printer: `lpadmin -p Acme_LaserDoc_2350 -E -v "ipp://<printer-host>/ipp/print" -m everywhere`. Discover the address first (`dns-sd -B _ipp._tcp local.` briefly, or read `lpstat -v` on m1 to copy its device URI). If the printer isn't reachable from m5's network segment, skip and note it — m1 remains the print-verified host.
+### 1b. big-host
+1. Clone module A's private repo (SSH remote; the https remote on the 64 GB host is fine too).
+2. Clone/build module B's support repo (as on the 8 GB host).
+3. Add the laser printer: `lpadmin -p Acme_LaserDoc_2350 -E -v "ipp://<printer-host>/ipp/print" -m everywhere`. Discover the address first (`dns-sd -B _ipp._tcp local.` briefly, or read `lpstat -v` on the 64 GB host to copy its device URI). If the printer isn't reachable from the 128 GB host's network segment, skip and note it — the 64 GB host remains the print-verified host.
 4. `uv --version`, `qpdf --version` etc. already present — just confirm.
 
-### 1c. m1
+### 1c. mid-host
 1. `luxe update` (reconcile the diverged luxe checkout — it may contain an unpushed local commit `a48d47e`; if it's ahead of origin, **stop and report** rather than discard).
 2. Confirm `uv` present (install via brew if not).
 
@@ -144,43 +144,43 @@ Phase 3.
    Paths differ per host **only** in $HOME — use paths relative to `~` if luxe's config loader expands them (check `chat` MCP config code; if it doesn't expand `~`, add expansion or use per-host absolute paths via env interpolation).
 2. New wrappers in `~/dotfiles/bin` (modeled on `luxe-relay`/`luxe-chat`), one per module — each `exec`s `luxe chat --repo "$PWD" --mcp <name> --mcp-config ~/dotfiles/luxe/relays.yaml "$@"` so extra `--mcp` flags stack.
 3. luxe public README: PDF module only. dotfiles README: all three, one line each.
-4. Note for neo sessions: neo runs no oMLX — wrapper or docs should point neo's luxe chat at a remote backend (`--backend m5`, already public in configs/chat.yaml).
+4. Note for the 8 GB host sessions: the 8 GB host runs no oMLX — wrapper or docs should point the 8 GB host's luxe chat at a remote backend (`--backend remote1`, already public in configs/chat.yaml).
 
 ---
 
 ## 6. Phase 6 — Autonomous verification (Opus runs this before handing off)
 
-Run on **each host** (m5 local; m1/neo via ssh). Record every command + outcome in the report (§9).
+Run on **each host** (the 128 GB host local; mid-host/small-host via ssh). Record every command + outcome in the report (§9).
 
 **PDF (all hosts):**
 1. Author a synthetic restricted form: qpdf-encrypt a generated AcroForm PDF with `--print=none --modify=none`.
 2. `pdf_info` shows restrictions → `pdf_unlock` → `pdf_info` shows them gone → `pdf_fill` three fields → read values back → `pdf_to_images` renders → `pdf_merge` two files.
-3. Headless end-to-end through luxe itself on at least m5: `printf 'Use the pdf tools to report the form fields of <path>\n/quit\n' | luxe chat --repo <scratch> --mcp pdf --mcp-config ~/dotfiles/luxe/relays.yaml` and confirm the tool actually fired (session debug.log).
-4. **One real print job, exactly one, total**: from m1, `pdf_print` the filled synthetic one-pager to `Acme_LaserDoc_2350`; verify via `lpstat -W completed` that the job completed. On m5/neo, verify with `lp` argv-level dry checks / `lpstat -p` only.
+3. Headless end-to-end through luxe itself on at least the 128 GB host: `printf 'Use the pdf tools to report the form fields of <path>\n/quit\n' | luxe chat --repo <scratch> --mcp pdf --mcp-config ~/dotfiles/luxe/relays.yaml` and confirm the tool actually fired (session debug.log).
+4. **One real print job, exactly one, total**: from the 64 GB host, `pdf_print` the filled synthetic one-pager to `Acme_LaserDoc_2350`; verify via `lpstat -W completed` that the job completed. On big-host/small-host, verify with `lp` argv-level dry checks / `lpstat -p` only.
 
 **Private modules A and B (all hosts):** verification steps summarised — each module's tools were exercised end-to-end on every host against scratch copies, never against source data, with the servers stopped afterwards. Detail omitted here; see the unredacted original.
 
-**Luxe repo health:** full `uv run pytest` green on m5; `luxe smoke` still exits 0 on m5; benchmark path untouched (no diffs outside the new module + docs + configs comment).
+**Luxe repo health:** full `uv run pytest` green on the 128 GB host; `luxe smoke` still exits 0 on the 128 GB host; benchmark path untouched (no diffs outside the new module + docs + configs comment).
 
 ---
 
 ## 7. Safety rails (hard rules — violating any of these is a failed run)
 
-- **Never modify an original**: the private data workspace on m1, module A's originals, any project files. All pipeline verification happens on copies in scratch dirs.
+- **Never modify an original**: the private data workspace on the 64 GB host, module A's originals, any project files. All pipeline verification happens on copies in scratch dirs.
 - The private data workspace is not a git repo — never `git init`/commit/push it, never copy its contents into any repo except the single `PLAYBOOK.md` into private dotfiles.
 - Nothing private (hostnames, tailnet names, project or data names, printer names, module-B tooling) lands in the **luxe public repo** — code, tests, comments, or commit messages.
 - No secret values in YAML/code anywhere.
 - Exactly **one** physical print job; laser printer only.
 - Don't leave module A's server running after verification; don't restart/unload the oMLX server on any host.
-- If m1's diverged luxe commit (`a48d47e`) is ahead of origin, stop and report — don't discard work.
+- If the 64 GB host's diverged luxe commit (`a48d47e`) is ahead of origin, stop and report — don't discard work.
 - Rebase-only git; feature branches; luxe suite green before push.
 
 ---
 
 ## 8. Acceptance criteria (what the verifier will independently re-test)
 
-1. On each of m5/m1/neo: the three wrappers exist and start a chat session whose tool list contains that module's tools (gated ones appear after `/write`).
-2. PDF: a qpdf-restricted government-form-style fixture can be unlocked, filled, flattened, and (argv-verified) printed on every host; `lpstat -W completed` on m1 shows the one real job.
+1. On each of big-host/mid-host/small-host: the three wrappers exist and start a chat session whose tool list contains that module's tools (gated ones appear after `/write`).
+2. PDF: a qpdf-restricted government-form-style fixture can be unlocked, filled, flattened, and (argv-verified) printed on every host; `lpstat -W completed` on the 64 GB host shows the one real job.
 3. Private module A: its lifecycle and diagnostic tools work on all three hosts, with no FAIL lines other than hardware-absent WARNs.
 4. Private module B: its end-to-end operation on a scratch copy passes every gate its playbook defines, on all three hosts.
 5. luxe test suite green; `configs/mcp.yaml` default servers still `[]`; no private strings in the public diff (verifier greps the luxe diff against the fleet's private-token list).
@@ -188,4 +188,4 @@ Run on **each host** (m5 local; m1/neo via ssh). Record every command + outcome 
 
 ## 9. Handoff report (required)
 
-Write `acceptance/mcp_modules_2026_08/REPORT.md` on m5 containing: per-phase outcomes, per-host verification matrix (command → result), the luxe commit SHAs pushed, private-repo commit SHAs, deviations from this plan with reasons, and anything left WARN (e.g. m5 printer unreachable) as an explicit list. The verifier session starts from that file.
+Write `acceptance/mcp_modules_2026_08/REPORT.md` on the 128 GB host containing: per-phase outcomes, per-host verification matrix (command → result), the luxe commit SHAs pushed, private-repo commit SHAs, deviations from this plan with reasons, and anything left WARN (e.g. The 128 GB host printer unreachable) as an explicit list. The verifier session starts from that file.

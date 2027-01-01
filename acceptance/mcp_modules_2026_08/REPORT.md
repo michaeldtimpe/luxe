@@ -9,13 +9,13 @@
 > unredacted original sits beside this file as `REPORT.private.md`, which the default
 > `acceptance/*` ignore keeps out of git.
 >
-> **Correction (2026-08-10):** as written this report twice said neo runs
-> 1.5B GGUFs. neo's champion became `Qwen3-4B-Instruct-2507-Q4_K_M` on
+> **Correction (2026-08-10):** as written this report twice said the 8 GB host runs
+> 1.5B GGUFs. The 8 GB host's champion became `Qwen3-4B-Instruct-2507-Q4_K_M` on
 > 2026-08-03 — the day before this run — so 4B was already correct at
 > execution time. Corrected in place; nothing else about those passages
 > changed.
 
-**Executed:** 2026-08-04, autonomously from m5, per `acceptance/mcp_modules_2026_08/plan.md`.
+**Executed:** 2026-08-04, autonomously from the 128 GB host, per `acceptance/mcp_modules_2026_08/plan.md`.
 **Outcome:** All six phases complete. All three modules built, deployed, and
 verified on all three hosts. **All follow-ups from the first draft of this
 report are now closed, including the §8.4 recommendation** — see §8, kept
@@ -33,7 +33,7 @@ for the record.
 
 Modules were deployed to all three hosts at
 `dotfiles=<sha2> · module A=<sha> · luxe=ad2a9b8`; `d033f0f` is a
-docs-only follow-up on m5.
+docs-only follow-up on the 128 GB host.
 
 A feature branch `feat/mcp-pdf` was used for the luxe work and fast-forwarded
 into `main` — no merge commits, history stays linear.
@@ -42,7 +42,7 @@ into `main` — no merge commits, history stays linear.
 
 ## Phase 1 — host provisioning
 
-| | m5 | m1 | neo |
+| | big-host | mid-host | small-host |
 |---|---|---|---|
 | Homebrew | present | present | **installed** (non-interactive; CLT already present via Xcode) |
 | qpdf · poppler · sox · ffmpeg · uv | present | present | **installed** |
@@ -52,12 +52,12 @@ into `main` — no merge commits, history stays linear.
 | luxe checkout | current | **updated a48d47e → 6e870d2** | current |
 | laser printer | **added** | present | present |
 
-**m1's diverged luxe commit was NOT a hard stop.** `a48d47e` was 0 ahead / 8
+**The 64 GB host's diverged luxe commit was NOT a hard stop.** `a48d47e` was 0 ahead / 8
 behind `origin/main` — an ancestor, already pushed, nothing unpublished. The
 plan's stop-and-report condition did not trigger; `luxe update` fast-forwarded
 cleanly.
 
-**m5 printer added:** the laser was discoverable over mDNS from m5's segment,
+**big-host printer added:** the laser was discoverable over mDNS from the 128 GB host's segment,
 so the plan's "skip and note if unreachable" fallback was not needed:
 `lpadmin -p Acme_LaserDoc_2350 -E -v "dnssd://…" -m everywhere`.
 
@@ -149,12 +149,12 @@ Any combination composes in one session.
 `luxe-relay` pattern.
 
 **Deviation from the plan, deliberate:** the plan didn't mention
-`luxe-hostconfig.sh`, but the wrappers must source it — neo is an 8 GB box
+`luxe-hostconfig.sh`, but the wrappers must source it — the 8 GB host is an 8 GB box
 that runs a 4B GGUF through the llama.cpp router and needs
-`~/dotfiles/luxe/neo.yaml`. Without it a module wrapper on neo would try the
+`~/dotfiles/luxe/neo.yaml`. Without it a module wrapper on the 8 GB host would try the
 fleet's 35B config. `luxe-module` sources it exactly as `luxe-chat` does. This
-also supersedes the plan's §5.4 note about pointing neo at `--backend m5`:
-neo now has its own local config, though `--backend m5` still works as an
+also supersedes the plan's §5.4 note about pointing the 8 GB host at `--backend remote1`:
+The 8 GB host now has its own local config, though `--backend remote1` still works as an
 override.
 
 **Bug found and fixed during verification (`<dotfiles sha2>`):** a stdio MCP server is
@@ -172,16 +172,16 @@ now does too.
 
 | host | pdf | module A | module B |
 |---|---|---|---|
-| m5 | ✅ 13 tools (4 always / 9 gated) | ✅ 8 (6/2) | ✅ 8 (4/4) |
-| m1 | ✅ 13 (4/9) | ✅ 8 (6/2) | ✅ 8 (4/4) |
-| neo | ✅ 13 (4/9) | ✅ 8 (6/2) | ✅ 8 (4/4) |
+| big-host | ✅ 13 tools (4 always / 9 gated) | ✅ 8 (6/2) | ✅ 8 (4/4) |
+| mid-host | ✅ 13 (4/9) | ✅ 8 (6/2) | ✅ 8 (4/4) |
+| small-host | ✅ 13 (4/9) | ✅ 8 (6/2) | ✅ 8 (4/4) |
 
 ### PDF (all three hosts)
 
 Synthetic government-form-style fixture: AcroForm with 3 fields, then
 `qpdf --encrypt --print=none --modify=none`.
 
-| step | m5 | m1 | neo |
+| step | big-host | mid-host | small-host |
 |---|---|---|---|
 | `pdf_info` shows restrictions (`annotate, assemble, form, modify, print, print_high_res`) | ✅ | ✅ | ✅ |
 | `pdf_unlock` → `blocked_after=[]`, `encrypted=False` | ✅ | ✅ | ✅ |
@@ -191,7 +191,7 @@ Synthetic government-form-style fixture: AcroForm with 3 fields, then
 | `pdf_print` dry-run argv correct | ✅ | ✅ | ✅ |
 | label printer refused | n/a (none configured) | ✅ refused | n/a |
 
-**Headless end-to-end through luxe itself (m5)** — session `ee34d699adc7`:
+**Headless end-to-end through luxe itself (big-host)** — session `ee34d699adc7`:
 
 ```
 printf '…report the form fields of form.pdf…\n/quit\n' \
@@ -206,7 +206,7 @@ printf '…report the form fields of form.pdf…\n/quit\n' \
 `MCP gated by read-only mode (/write enables 9)` listing `pdf_unlock`,
 `pdf_print` etc.; after `/write` they appear. ✅
 
-**The one real print job** — exactly one, laser only, from m1 (see §8.2 for
+**The one real print job** — exactly one, laser only, from the 64 GB host (see §8.2 for
 the caveat on confirming it):
 
 ```
@@ -232,10 +232,10 @@ is passed.
 
 ### luxe repo health
 
-- **Full suite green on m5: 2095 passed, 1 skipped.** (Note: `uv sync` prunes
+- **Full suite green on the 128 GB host: 2095 passed, 1 skipped.** (Note: `uv sync` prunes
   `mpmath` and reddens `test_miss_func_49` — the documented gotcha; re-add
   `--extra bfcl`.)
-- `tests/test_mcp_pdf.py` green on all three hosts (42 · 41 · 41 — m1/neo were
+- `tests/test_mcp_pdf.py` green on all three hosts (42 · 41 · 41 — mid-host/small-host were
   one commit behind for the XFA test at the time of that run and are now current).
 - **Benchmark path untouched.** Diff `6e870d2..ad2a9b8` touches only
   `README.md`, `configs/mcp.yaml`, `pyproject.toml`, `src/luxe/mcp/client.py`,
@@ -243,10 +243,10 @@ is passed.
   `configs/single*`, `agents/`, `tools/`, or `backend.py`. A test asserts no
   `pdf_*` name reaches `_build_full_tool_surface`.
 - `configs/mcp.yaml` `client.servers` is still `[]` (commented example only).
-- **`luxe smoke` exits 0 (READY) on m5 and m1** after the §8.3 fix.
+- **`luxe smoke` exits 0 (READY) on the 128 GB host and the 64 GB host** after the §8.3 fix.
 - **No private strings in the public diff.** Grepped added lines for the
   fleet's private-token list — tailnet name, both private project names, both
-  private repo names, printer vendor, module B's support tool, the m1
+  private repo names, printer vendor, module B's support tool, the 64 GB host
   username, the release shell function, and every hostname → clean. (The literal token list lives in the
   unredacted copy; see the note at the top of this file.) Two scrubs were
   needed during the work: real printer names in tests (now
@@ -272,38 +272,38 @@ is passed.
 
 ## 8. Follow-ups — all closed
 
-### 8.1 ✅ RESOLVED — m1's github key
+### 8.1 ✅ RESOLVED — mid-host's github key
 
 **You asked me to fix this mid-run.** Root cause: it was a fleet
 inconsistency, not a broken key.
 
 | host | key | passphrase | unattended github |
 |---|---|---|---|
-| m5 | `<hostkey>` | none | works |
-| neo | `<hostkey>` | none | works |
-| **m1** | `<hostkey>` | **has one** | **fails** |
+| big-host | `<hostkey>` | none | works |
+| small-host | `<hostkey>` | none | works |
+| **mid-host** | `<hostkey>` | **has one** | **fails** |
 
-m1's key needed its passphrase from the login Keychain, which is only
+The 64 GB host's key needed its passphrase from the login Keychain, which is only
 reachable while that Keychain is unlocked — so it worked early in the session
 and stopped ~20 minutes later, mid-deploy.
 
-Per your choice, m1 now has a **new passphrase-less per-host key**, matching
-m5 and neo. The old key is preserved at
+Per your choice, the 64 GB host now has a **new passphrase-less per-host key**, matching
+the 128 GB host and the 8 GB host. The old key is preserved at
 `~/.ssh/<hostkey>.passphrase-backup-<date>` (and `.pub`).
 
 **Registered by the user 2026-08-04 and verified working:**
 
 ```
-m1 $ ssh -T git@github.com
+mid-host $ ssh -T git@github.com
 Hi <owner>! You've successfully authenticated…
-m1 $ cd ~/dotfiles && git pull --rebase     →  <sha0>..<sha2>  main -> origin/main
-m1 $ cd <module A checkout> && git pull   →  Already up to date.
+mid-host $ cd ~/dotfiles && git pull --rebase     →  <sha0>..<sha2>  main -> origin/main
+mid-host $ cd <module A checkout> && git pull   →  Already up to date.
 ```
 
-m1 now pulls the private repos unattended, matching m5 and neo. During the run
-(before the key existed) m1 was brought current via `git bundle` over ssh from
-m5 — a proper git operation landing identical SHAs — so deployment was never
-blocked. m1's module A remote was also switched from https to `git@` to match
+The 64 GB host now pulls the private repos unattended, matching the 128 GB host and the 8 GB host. During the run
+(before the key existed) the 64 GB host was brought current via `git bundle` over ssh from
+the 128 GB host — a proper git operation landing identical SHAs — so deployment was never
+blocked. The 64 GB host's module A remote was also switched from https to `git@` to match
 its other repos.
 
 ### 8.2 ✅ RESOLVED — the print job
@@ -314,19 +314,19 @@ at 08:20:16. But `lpstat -W completed` does **not** show job 77 — this host
 does not preserve job history (numbering jumps 8 → 77 with nothing between,
 `PreserveJobHistory` unset in `cupsd.conf`, `error_log` untouched since July).
 
-So the plan's acceptance test "`lpstat -W completed` on m1 shows the one real
+So the plan's acceptance test "`lpstat -W completed` on the 64 GB host shows the one real
 job" **cannot be satisfied on this host as written** — not a failure, a host
 config fact. Everything up to the spooler was verified in software.
 
 **The user confirmed the page physically printed.** The §6.4 requirement —
 exactly one real print job, one page, laser printer only — is met.
 
-### 8.3 ✅ RESOLVED — `luxe smoke` on m5 (and m1, which was also broken)
+### 8.3 ✅ RESOLVED — `luxe smoke` on big-host (and mid-host, which was also broken)
 
 **Originally reported as pre-existing and out of scope; the user asked me to
 fix it, and the real cause turned out to be a one-line host fix.**
 
-Plan §6 asks for `luxe smoke` exit 0 on m5. It exited 1, and did so before any
+Plan §6 asks for `luxe smoke` exit 0 on the 128 GB host. It exited 1, and did so before any
 of my work — verified by checking out baseline `6e870d2` into a worktree and
 running its own smoke: identical failure.
 
@@ -356,18 +356,18 @@ lsof -p 76834 | grep -o "Cellar/omlx/[0-9.]*"  →  0.5.5
 ls -d /opt/homebrew/Cellar/omlx/*/             →  0.5.7   (created 06:42)
 ```
 
-**m1 was in the same state and nobody had noticed** — running 0.5.4 against an
+**The 64 GB host was in the same state and nobody had noticed** — running 0.5.4 against an
 installed 0.5.7, three versions stale, with its fallback turn broken too. That
 means the loud-auto-degrade path the fallback kit exists to provide was
-silently unavailable on the primary interactive host. neo runs no oMLX (it
+silently unavailable on the primary interactive host. The 8 GB host runs no oMLX (it
 serves a 4B GGUF through the llama.cpp router), so it was unaffected.
 
 **Fix:** `brew services restart omlx` on both.
 
 | host | before | after |
 |---|---|---|
-| m5 | NOT READY, exit 1 | **READY (8s), exit 0** — fallback turn 2.9s |
-| m1 | stale 0.5.4, fallback broken | **READY (19s), exit 0** — fallback turn 6.7s |
+| big-host | NOT READY, exit 1 | **READY (8s), exit 0** — fallback turn 2.9s |
+| mid-host | stale 0.5.4, fallback broken | **READY (19s), exit 0** — fallback turn 6.7s |
 
 Recorded in `lessons.md` (`d033f0f`). The previous entry's rule was too
 narrow — it named `[Errno 2]` as the tell. Generalised: **any "impossible"
@@ -376,12 +376,12 @@ stale-process signature, whatever the errno.** If the installed venv
 demonstrably has what the running process cannot import, the running process
 is not using the installed venv. Check `lsof` against the installed version
 *before* installing or upgrading anything — and check the whole fleet, since
-this recurrence was silent on m1 until someone looked.
+this recurrence was silent on the 64 GB host until someone looked.
 
 ### 8.4 ✅ DONE — the stale-process check now ships (`0ba1324`)
 
 Nothing detected the §8.3 condition; it bit twice in two days and sat silently
-on m1 the second time. Now `luxe.staleproc` answers the question directly and
+on the 64 GB host the second time. Now `luxe.staleproc` answers the question directly and
 both `/doctor` and `luxe smoke` carry an **`oMLX build`** line.
 
 ```
@@ -411,7 +411,7 @@ Three design choices, all pinned by tests:
   health, so they must not render as one. `conclusive` is a separate field
   from `stale` for exactly that reason.
 - **Local endpoints only.** A remote host's process table is its own doctor's
-  problem — `--backend m5` must not probe this box and report on that one.
+  problem — `--backend remote1` must not probe this box and report on that one.
 
 Offline-pure (pgrep/lsof/stat), so it doesn't touch doctor's one-networked-line
 budget. Never raises — the guard is in the module, not just the call sites,
@@ -423,9 +423,9 @@ Contracts updated in `chat.sdd` (both the `/doctor` and `luxe smoke` bullets).
 
 | host | verdict |
 |---|---|
-| m5 | conclusive via lsof — `0.5.7 (matches installed)` |
-| m1 | conclusive via lsof — `0.5.7 (matches installed)` |
-| neo | inconclusive, prints nothing — no oMLX (llama.cpp router) ✓ correct |
+| big-host | conclusive via lsof — `0.5.7 (matches installed)` |
+| mid-host | conclusive via lsof — `0.5.7 (matches installed)` |
+| small-host | inconclusive, prints nothing — no oMLX (llama.cpp router) ✓ correct |
 
 ### 8.5 Smaller notes
 
@@ -433,9 +433,9 @@ Contracts updated in `chat.sdd` (both the `/doctor` and `luxe smoke` bullets).
   documented in that project's own README: one missing optional input, and a
   staleness warning that is an rsync artifact rather than a real mismatch.
   Clearing the second would overwrite hand-edited data, so I left it alone.
-- **neo's non-interactive ssh PATH lacks `/opt/homebrew/bin`.** Interactive
-  shells are fine, so `luxe chat` on neo finds qpdf; only unattended `ssh neo
-  <cmd>` needs `export PATH=/opt/homebrew/bin:$PATH`. Worth adding to neo's
+- **The 8 GB host's non-interactive ssh PATH lacks `/opt/homebrew/bin`.** Interactive
+  shells are fine, so `luxe chat` on the 8 GB host finds qpdf; only unattended `ssh small-host
+  <cmd>` needs `export PATH=/opt/homebrew/bin:$PATH`. Worth adding to small-host's
   `.zshenv` if you want cron-style access.
 - **`luxe-pdf` overlaps `pdfsign`** on purpose — `pdfsign` remains the fast
   one-shot CLI; `luxe-pdf` is the same capability inside a conversation,

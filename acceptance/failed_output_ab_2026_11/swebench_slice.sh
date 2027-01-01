@@ -1,5 +1,5 @@
 #!/bin/zsh
-# LUXE_FAILED_OUTPUT SWE-bench slice (2026-11-19, m5; modeled on
+# LUXE_FAILED_OUTPUT SWE-bench slice (2026-11-19, big-host; modeled on
 # acceptance/swebench/diag_misses_2026_11/run.sh). The real test of the flag:
 # 13 C/D flip targets + 12 no-harm instances (subset fo_slice_2026_11.json,
 # per_instance_role says which), arms control vs fo, 3 reps interleaved

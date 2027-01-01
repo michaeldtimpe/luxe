@@ -1,5 +1,5 @@
 #!/bin/bash
-# 0.8.0 champion re-baseline + oversize-window arm (2026-11-20, m5; from failed_output_ab_2026_11). Arms: ctl = shipped defaults, ow = LUXE_READ_OVERSIZE_WINDOW=1.
+# 0.8.0 champion re-baseline + oversize-window arm (2026-11-20, big-host; from failed_output_ab_2026_11). Arms: ctl = shipped defaults, ow = LUXE_READ_OVERSIZE_WINDOW=1.
 # Arms: ctl (shipped defaults) vs fo=LUXE_FAILED_OUTPUT=1. See PLAN.md.
 # Usage (from the bench worktree):
 #   run_arms.sh <model_id> <label> <reps> <arm>=<ENV...> [<arm>=<ENV...> ...]

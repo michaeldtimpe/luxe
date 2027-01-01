@@ -5,7 +5,7 @@
 **Method:** every diff read by hand from the fixture-cache branch (or the clone's
 reflog commit where the branch was never created), judged against the fixture's
 goal text — not against either grader.
-**Verified from:** m5 `~/Downloads/luxe/acceptance/gemma4_r1_2026_08_19/`, read-only.
+**Verified from:** the 128 GB host `~/Downloads/luxe/acceptance/gemma4_r1_2026_08_19/`, read-only.
 
 ---
 

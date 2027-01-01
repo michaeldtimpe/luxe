@@ -41,7 +41,7 @@ the model sees until the exit.
 
 ## Design
 
-- Model: champion `Qwen3.6-35B-A3B-6bit` on oMLX, m5.
+- Model: champion `Qwen3.6-35B-A3B-6bit` on oMLX, the 128 GB host.
 - Fixtures: all 10 maintain_suite fixtures, 3 reps, interleaved (each rep
   runs every arm once before the next rep starts).
 - Arms:
@@ -52,7 +52,7 @@ the model sees until the exit.
   be present in every wide and capped run and absent in ctl; `analyze.py`
   prints it in the `liveness` column.
 
-## Launch (m5, bench worktree on this branch, oMLX up with the champion)
+## Launch (big-host, bench worktree on this branch, oMLX up with the champion)
 
 ```sh
 nohup acceptance/idle_capped_ab_2026_11/run_arms.sh Qwen3.6-35B-A3B-6bit champ 3 \

@@ -1,4 +1,4 @@
-# DaisyRose-27B probe (2026-11-19, m5): aborted after rep 1, not promoted
+# DaisyRose-27B probe (2026-11-19, big-host): aborted after rep 1, not promoted
 
 ## What and why
 
@@ -10,7 +10,7 @@ benchmark results found. The question was whether the RL fixed the write-avoidan
 Qwen 27B line showed on `document-config` (Qwen3.8-27B, 2026-08-18: 0-1/3).
 
 Agreed probe (memory reminder, set 2026-11-19): `nothing-ever-happens-document-config`,
-3 reps on m5, record tok/s. Abort below 3/3 or above 1.5x ThinkingCap's wall on that cell.
+3 reps on the 128 GB host, record tok/s. Abort below 3/3 or above 1.5x ThinkingCap's wall on that cell.
 
 ## Setup
 

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# SWE-bench image-exec slice (2026-11-20, m5; from
+# SWE-bench image-exec slice (2026-11-20, big-host; from
 # acceptance/failed_output_ab_2026_11/swebench_slice.sh). Arms:
 #   control  shipped defaults
 #   fo       LUXE_FAILED_OUTPUT=1
@@ -20,7 +20,7 @@ export PYTHONFAULTHANDLER=1 PYTHONUNBUFFERED=1 LUXE_LOG_TOOL_CALLS=1
 export DOCKER_HOST=unix://$HOME/.colima/default/docker.sock
 SUB=${SUB:-$HOME/Downloads/luxe/benchmarks/swebench/subsets/fo_slice_2026_11.json}
 REPS=${1:-3}
-# Harness workers for grading (2026-11-20: 2 took ~3.7 h for 9 cells on m5's 8-CPU colima).
+# Harness workers for grading (2026-11-20: 2 took ~3.7 h for 9 cells on big-host's 8-CPU colima).
 GRADE_WORKERS=${GRADE_WORKERS:-4}
 typeset -A ARM_ENV ARM_CFG ARM_FLAGS
 # Follow-up arms (2026-11-20, after G3's 23/75 step-limit hits; TAG=followup ARMS="ix ix60 ix60nb"):

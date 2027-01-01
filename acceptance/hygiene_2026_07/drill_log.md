@@ -1,7 +1,7 @@
 # `luxe code` drill log — hygiene sweep 2026-07-30
 
 Measuring what the fallback kit can actually repair, on real cards from
-this sweep's queue. Host m1, interactive main `Qwen3.6-35B-A3B-4bit`
+this sweep's queue. Host the 64 GB host, interactive main `Qwen3.6-35B-A3B-4bit`
 (per-host manifest — deliberately not the champion).
 
 **Result: 1 pass / 2 attempts.** Both attempts also produced findings about

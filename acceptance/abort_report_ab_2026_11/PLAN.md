@@ -32,7 +32,7 @@ hand-checks every fallback report.
 
 ## Design
 
-- Model: champion `Qwen3.6-35B-A3B-6bit` on oMLX, m5.
+- Model: champion `Qwen3.6-35B-A3B-6bit` on oMLX, the 128 GB host.
 - Fixtures: all 10 maintain_suite fixtures, 3 reps, interleaved (each rep
   runs every arm once before the next rep starts).
 - Warm-up: before rep 1, one throwaway run of `isomer-implement-healthcheck`
@@ -49,7 +49,7 @@ hand-checks every fallback report.
   `idle_narrow_mode` must be present in every wide run and absent in ctl
   (the `liveness` column).
 
-## Launch (m5, bench worktree on this branch, oMLX up with the champion)
+## Launch (big-host, bench worktree on this branch, oMLX up with the champion)
 
 ```sh
 nohup acceptance/abort_report_ab_2026_11/run_arms.sh Qwen3.6-35B-A3B-6bit champ 3 \

@@ -1,6 +1,6 @@
 # LUXE_CTX_SERVER_TRUTH acceptance — 2026-08-12
 
-**Run:** 09:40→10:07, m5, `Qwen3.6-35B-A3B-6bit`, 3 reps × 10 fixtures = 30
+**Run:** 09:40→10:07, big-host, `Qwen3.6-35B-A3B-6bit`, 3 reps × 10 fixtures = 30
 runs, tree at `7eaceaa` (+ uncommitted parallel work, see caveats). **No env
 overrides** — the treatment is the shipped default from `967124d`.
 Variants: `benchmarks/maintain_suite/variants_ctx_server_truth_3rep.yaml`

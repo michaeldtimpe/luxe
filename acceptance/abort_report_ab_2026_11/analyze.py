@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-run table + per-arm aggregates for abort_report_ab_2026_11 (from idle_capped_ab_2026_11).
 
-Run on m5 from the bench worktree:  python3 <this> [label ...]   (default: champ)
+Run on big-host from the bench worktree:  python3 <this> [label ...]   (default: champ)
 Reads <D>/<label>-<arm>/<variant>/<fixture>/{result,diagnostics}.json + diff.patch
 and ~/.luxe/runs/<run_id>/{events.jsonl,synthesizer.md}. Writes runs.json next
 to itself and prints the tables. Read-only otherwise.

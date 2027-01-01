@@ -32,7 +32,7 @@ the first write, and many test commands are refused by the bash validator),
 so this run is a no-harm check, not the efficacy test. Expect few
 `failed_output_shown` events; a low count is not a failure of the arm.
 
-- Model: champion `Qwen3.6-35B-A3B-6bit` on oMLX, m5.
+- Model: champion `Qwen3.6-35B-A3B-6bit` on oMLX, the 128 GB host.
 - Fixtures: all 10 maintain_suite fixtures, 3 reps, interleaved (each rep
   runs every arm once before the next rep starts).
 - Warm-up: before rep 1, one throwaway run of `isomer-implement-healthcheck`
@@ -48,7 +48,7 @@ so this run is a no-harm check, not the efficacy test. Expect few
   empty (bytes_out 0); runs with at least one post-last-write bash that ran;
   prompt tokens (per-arm table, matched and overall).
 
-### Launch (m5, bench worktree on this branch, oMLX up with the champion)
+### Launch (big-host, bench worktree on this branch, oMLX up with the champion)
 
 ```sh
 nohup acceptance/failed_output_ab_2026_11/run_arms.sh Qwen3.6-35B-A3B-6bit champ 3 \

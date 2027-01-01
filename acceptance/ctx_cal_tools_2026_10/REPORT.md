@@ -1,4 +1,4 @@
-# LUXE_CTX_CAL_TOOLS — champion no-harm (2026-10-20, m5)
+# LUXE_CTX_CAL_TOOLS — champion no-harm (2026-10-20, big-host)
 
 **Verdict: no harm. Promoted to default-ON.** For the champion the lever corrects the
 measurement and leaves outcomes alone: 9 of 10 fixtures sent byte-identical requests in
@@ -20,7 +20,7 @@ neon-reset.
   `--work-dir ~/.luxe/bench-workspace`, per-fixture timeout 1800 s.
 - Arms: **ctl** = shipped defaults (flag unset, then opt-in), **cal** = `LUXE_CTX_CAL_TOOLS=1`.
 - 3 reps, interleaved ctl/cal per rep on the same day (19:23–20:08 CDT), driver
-  `m5:~/luxe-bench-tmp/calt/noharm.sh`.
+  `big-host:~/luxe-bench-tmp/calt/noharm.sh`.
 - Then 3 Glimmer neon-reset diagnostic runs with the flag (`diagrun.sh`, 30 steps).
 
 ## Results

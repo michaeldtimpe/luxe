@@ -1,4 +1,4 @@
-# SWE-bench Verified n=75: read-budget / context A/B, m5, 2026-11-06
+# SWE-bench Verified n=75: read-budget / context A/B, big-host, 2026-11-06
 
 **Verdict: HOLD. No default change.** Over 3 reps the 128K-context arm (ctxonly) and the
 stock 32K control both average **35.7/75**. Rep 1's +4 (38 vs 34) was noise: rep 2 went
@@ -9,7 +9,7 @@ instances, deterministically, but the wins and losses cancel.
 
 - **Code:** luxe main `65fd43c`, unchanged for all 7 arm-reps. The bench imported from the
   `~/Downloads/luxe` tree, which was not modified during the runs.
-- **Model:** champion `Qwen3.6-35B-A3B-6bit` on m5 (M5 Max, 128 GB), oMLX, temp 0.
+- **Model:** champion `Qwen3.6-35B-A3B-6bit` on the 128 GB host (M5 Max), oMLX, temp 0.
 - **Subset:** frozen `benchmarks/swebench/subsets/v1_baseline_n75.json`.
 - **Grading:** official Docker harness, swebench 4.1.0, colima + Rosetta, 1800 s per-instance test timeout.
 - **Arms** (each config differs from `configs/single_64gb_swebench.yaml` only in the lines listed):
@@ -89,7 +89,7 @@ does not prove the budget is the only thing that changed.
   `os.path.dirname('/')` is `'/'`, so the loop never ends on an absolute path, and the test
   run hit the 1800 s timeout (`test_output.txt` stops after `unittest_lint.py`). The two
   patches are byte-identical. Counted as unresolved (model_behavior). No regrade needed; the
-  attempted 3600 s regrade was stopped before the m5 reboot and is superseded.
+  attempted 3600 s regrade was stopped before the 128 GB host reboot and is superseded.
 - **psf__requests 1724/1766/1921/2317: ungradeable.** Their tests call live httpbin over TLS
   and fail `SSL CERTIFICATE_VERIFY_FAILED` with the instance image's bundled CA certs,
   whatever the patch. TLS verification was not disabled. They are **flagged, not dropped**:
@@ -115,7 +115,7 @@ does not prove the budget is the only thing that changed.
 
 - `control/`, `ctxonly/`, `unbudgeted/` (rep 1); `rep2/<arm>/`, `rep3/<arm>/`: each has
   `predictions.json`, `summary.json` and `harness/harness_summary.json` (committed), plus
-  per-instance JSON and `harness/logs/` (local to m5 only).
+  per-instance JSON and `harness/logs/` (local to the 128 GB host only).
 - `tabulate.py`: reproduces every number above from those files plus `~/.luxe/runs`.
   `tabulate.json` is its output from 2026-11-06 18:44.
 - `run_n75.sh`, `run_reps.sh`: the launchers. `STATUS`: the run log.

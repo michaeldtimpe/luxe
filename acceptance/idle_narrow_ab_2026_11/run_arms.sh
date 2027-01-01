@@ -1,5 +1,5 @@
 #!/bin/bash
-# narrow idle test A/B driver (2026-11-03, m5; copied from bash_noop_ab_2026_11).
+# narrow idle test A/B driver (2026-11-03, big-host; copied from bash_noop_ab_2026_11).
 # Usage (from the bench worktree):
 #   run_arms.sh <model_id> <label> <reps> <arm>=<ENV...> [<arm>=<ENV...> ...]
 # Interleaved: for each rep, every arm runs the 10 fixtures once, so arms

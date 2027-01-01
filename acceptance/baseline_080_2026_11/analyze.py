@@ -10,7 +10,7 @@ duplicates, empty output). A non-zero exit that printed output counts as ran
 in BOTH arms (tool_call events carry no exit status); fo_shown is the only
 record of how many of those were failures.
 
-Run on m5 from the bench worktree:  python3 <this> [label ...]   (default: champ)
+Run on big-host from the bench worktree:  python3 <this> [label ...]   (default: champ)
 Reads <D>/<label>-<arm>/<variant>/<fixture>/{result,diagnostics}.json + diff.patch
 and ~/.luxe/runs/<run_id>/{events.jsonl,synthesizer.md}. Writes runs.json next
 to itself and prints the tables. Read-only otherwise.

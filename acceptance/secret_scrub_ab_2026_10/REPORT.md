@@ -52,5 +52,5 @@ The launch script exported all of `secrets.env` into the environment on purpose,
   trt rep1–2.
 - **Verdict:** no harm.
 
-Smoke after deploy (`20b39b2`): `luxe ready` and `luxe smoke --chat --code` READY on m1 (107 s), m5 (10 s) and neo
+Smoke after deploy (`20b39b2`): `luxe ready` and `luxe smoke --chat --code` READY on the 64 GB host (107 s), the 128 GB host (10 s) and the 8 GB host
 (43 s).

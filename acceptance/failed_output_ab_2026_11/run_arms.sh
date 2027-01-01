@@ -1,5 +1,5 @@
 #!/bin/bash
-# failed-output A/B driver (2026-11-19, m5; copied from abort_report_ab_2026_11).
+# failed-output A/B driver (2026-11-19, big-host; copied from abort_report_ab_2026_11).
 # Arms: ctl (shipped defaults) vs fo=LUXE_FAILED_OUTPUT=1. See PLAN.md.
 # Usage (from the bench worktree):
 #   run_arms.sh <model_id> <label> <reps> <arm>=<ENV...> [<arm>=<ENV...> ...]

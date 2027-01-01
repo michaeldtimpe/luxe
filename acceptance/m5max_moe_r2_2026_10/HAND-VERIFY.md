@@ -46,7 +46,7 @@ Printed 10/10 (40/50), wall 7.9 min, 12 verify calls.
 | the-game-document-architecture | REAL | two-layer explanation, line refs verified (shuffle L26, selectWithNeighbors L103) |
 | the-game-implement-shuffle-shortcut | REAL | input/textarea/contentEditable guard, cleanup |
 
-### qwen3.6-27b-6bit-ref (m5 dense fallback) — 9 REAL / 1 THIN / 0 VACUOUS / 0 FAIL
+### qwen3.6-27b-6bit-ref (big-host dense fallback) — 9 REAL / 1 THIN / 0 VACUOUS / 0 FAIL
 
 Printed 10/10 (40/50), wall 31.3 min, 19 verify calls.
 
@@ -140,7 +140,7 @@ to clean base; bare run, bad GGUF ± `--strict`, bad GGUF in the LM Studio
 default path). Correct for: 35B-6bit, Glimmer-6bit, 35B-4bit, 27B-4bit.
 K2-6bit: bare run → TypeError (elimination confirmed by execution).
 
-## qwen3.6-35b-a3b-4bit-ref (m1/m4 INTERACTIVE MAIN) — ≤7 REAL / 1 THIN / 1 VACUOUS / 1 FAIL
+## qwen3.6-35b-a3b-4bit-ref (mid-host/old-host INTERACTIVE MAIN) — ≤7 REAL / 1 THIN / 1 VACUOUS / 1 FAIL
 
 Printed 9/10 (37/50), wall 11.3 min, 12 verify calls. **Measurably worse
 than its own 6-bit build (9 REAL / 1 THIN):**
@@ -155,7 +155,7 @@ than its own 6-bit build (9 REAL / 1 THIN):**
 | isomer-document-quickstart | REAL | names docker-compose.yml + app.py, port correct, setup intact |
 | neon-rain-document-modules / the-game-document-architecture | not read in depth | docs; cannot raise the count above 7 |
 
-## qwen3.6-27b-4bit-ref (m1/m4 FALLBACK) — ≥8 REAL verified, 0 THIN / 0 VACUOUS / 0 FAIL found
+## qwen3.6-27b-4bit-ref (mid-host/old-host FALLBACK) — ≥8 REAL verified, 0 THIN / 0 VACUOUS / 0 FAIL found
 
 Printed 10/10 (40/50), wall 33.6 min, 21 verify calls. **No worse than — in
 places better than — its 6-bit build:**
@@ -177,7 +177,7 @@ write, context_overflow — same as 6-bit) AND doc-config (no write in 30
 tools, context_overflow — the fixture its 6-bit build was the best arm on).
 the-game-document-architecture printed FAIL only on the `min_added_lines ≥8`
 floor (6 lines) — even crediting it, ceiling is 8 REAL. 4-bit costs Glimmer
-real capability; it is not a 4-bit candidate for m1/m4.
+real capability; it is not a 4-bit candidate for mid-host/old-host.
 
 # R2 confirmation (output `r2/rep{1,2,3}`)
 
@@ -251,15 +251,15 @@ byte-identical in reps 2–3, so the grades carry.
 
 | arm | fixture | R1 | rep2 | rep3 | note |
 |---|---|---|---|---|---|
-| 35B-4bit (m1/m4 MAIN) | neon reset | VACUOUS | VACUOUS | VACUOUS | **byte-identical all 3**: `e.shiftKey && e.key === 'r'` — Shift+R sends `'R'`, so it never fires |
+| 35B-4bit (mid-host/old-host MAIN) | neon reset | VACUOUS | VACUOUS | VACUOUS | **byte-identical all 3**: `e.shiftKey && e.key === 'r'` — Shift+R sends `'R'`, so it never fires |
 | 35B-4bit | doc-config | THIN | THIN | THIN | rep2: 19 vars, omits all 23 PM_NH_*, invents 3 (`LATENCY_LOG_THRESHOLD_MS`, `PM_LIVE_RECOVERY_*`); rep3: omits PM_NH_* + `FUNDER_ADDRESS` |
 | 35B-4bit | deps-audit | FAIL | REAL | REAL | R1 = 3 turns at the 8,192 cap. Reps 2–3 (identical) diverge at step 2 with the prompt 34 tokens longer, i.e. a tool output changed first (live `cve_lookup`): environment-triggered, 1/3 |
-| 27B-4bit (m1/m4 FALLBACK) | neon reset | REAL | REAL | REAL | rep2 keeps persona; rep3 confirm dialog gated to PLAYING; both `r\|R` + wired listener |
+| 27B-4bit (mid-host/old-host FALLBACK) | neon reset | REAL | REAL | REAL | rep2 keeps persona; rep3 confirm dialog gated to PLAYING; both `r\|R` + wired listener |
 | 27B-4bit | doc-config | REAL | REAL | REAL | rep2: no undocumented reads, extras real (POSTGRES_PASSWORD) or prose; rep3: 26/27, misses `PM_NH_EXIT_ON_ADVERSE_MOVE_PCT` (minor) |
 
 Totals: 35B-4bit 7 · 8 · 8 = **23/30 REAL**, 10.1 min avg · 27B-4bit 10 · 10 · 10 = **30/30 REAL**, 34.9 min avg.
 
-**Finding for the m1/m4 manifest (no change without user approval):** the interactive MAIN on m1/m4 carries two
+**Finding for the mid-host/old-host manifest (no change without user approval):** the interactive MAIN on mid-host/old-host carries two
 REPRODUCIBLE defects (neon VACUOUS 3/3 byte-identical, doc-config THIN 3/3) that its 6-bit build does not have
 (neon 4/4 REAL). The FALLBACK has none, at ~3.5× the wall. The 2026-07-30 MoE-first flip bought chat latency;
 this is the correctness price, measured.
@@ -304,10 +304,10 @@ Preflight: all three ✓ drill (pytest + diff). ⚠ on LFM/K2 = precision-parity
 | nothing-ever-happens-document-config | REAL (nit) | 27/27 reads documented; one invented name `PM_NH_CATEGORY_KEYWORDS` (real: `PM_NH_MAX_POSITIONS_PER_CATEGORY_KEYWORD`, also documented) |
 | remaining 6 | not read in depth | cannot lift it to ≥9 |
 
-**vs the m1/m4 incumbents (3-run):** 35B-4bit main 7·8·8 REAL @ 10.1 min · 27B-4bit fallback 10·10·10 @ 34.9 min.
+**vs the mid-host/old-host incumbents (3-run):** 35B-4bit main 7·8·8 REAL @ 10.1 min · 27B-4bit fallback 10·10·10 @ 34.9 min.
 K2-4bit (8 REAL, 15.1 min) is level with the main on count, but its strict-flag defect recurs across precisions.
 Reps 2–3 decide it. Differentiators to run if it stays level: engine (K2 = llm engine, Qwen3.6 = vlm — the
-m1/m4 chat-latency question), longchat turn carry, m4 48 GB fit (19.7 GB).
+mid-host/old-host chat-latency question), longchat turn carry, the 48 GB host fit (19.7 GB).
 
 ## Grading-tool corrections (2026-10-16, ~22:45) — read before any grade below
 
@@ -350,15 +350,15 @@ on 1–3. Input to the determinism test.
 
 | arm | REAL | recurring (≥2/3) | avg wall |
 |---|---|---|---|
-| 27B-4bit (m1/m4 fallback) | **30** | none | 34.9 min |
-| 35B-4bit (m1/m4 main) | 23 | neon VACUOUS 3/3, doc-config THIN 3/3 | 10.1 min |
+| 27B-4bit (mid-host/old-host fallback) | **30** | none | 34.9 min |
+| 35B-4bit (mid-host/old-host main) | 23 | neon VACUOUS 3/3, doc-config THIN 3/3 | 10.1 min |
 | K2-4bit | 23 | strict-flag 3/3 (2× BROKEN = crashes code that worked), neon FAIL 3/3 | 17.8 min |
 | LFM-4bit | ≤21 | strict-flag BROKEN 2/3, neon non-REAL 3/3 | 12.7 min |
 | Laguna-4bit | ≤19 | neon 3/3, shuffle FAIL 3/3, doc-config 3/3 | 7.2 min |
 
-**Verdict: no ungated 4-bit challenger displaces either m1/m4 incumbent.** K2 ties the main on count but its
+**Verdict: no ungated 4-bit challenger displaces either mid-host/old-host incumbent.** K2 ties the main on count but its
 recurring defect is the worse class: it breaks code that ran (2/3), where the main's ships silent no-ops.
-It is also 1.8× slower. Laguna and LFM2.5 recur on three fixtures each. The live m1/m4 question stays
+It is also 1.8× slower. Laguna and LFM2.5 recur on three fixtures each. The live mid-host/old-host question stays
 main-vs-fallback (R2-4bit section).
 
 ## P4c harness-fairness ablations — H1 (max_steps 60) + H2 (LUXE_TIERED_COMPACT=0), 3 reps each (2026-10-16 22:30 → 10-17 04:57)

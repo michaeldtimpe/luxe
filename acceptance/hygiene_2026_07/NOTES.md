@@ -14,7 +14,7 @@ lessons.md index.
    Forbids globs in `luxe.sdd`. No feature flag may resurrect them.
 2. **Single champion** `Qwen3.6-35B-A3B-6bit` (benchmark pin). The only
    sanctioned fan-out is chat slots + per-host manifests, chat-only. The
-   m1/m4 interactive default is deliberately NOT the champion.
+   mid-host/old-host interactive default is deliberately NOT the champion.
 3. **Bench path byte-identical.** temp=0.0, pinned `--work-dir`,
    `on_token=None` ⇒ `stream=False`. Now mechanised by
    `tests/test_golden_request.py` (Phase 0.5).

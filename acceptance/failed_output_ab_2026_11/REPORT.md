@@ -1,4 +1,4 @@
-# LUXE_FAILED_OUTPUT, Part 1: maintain_suite no-harm (2026-11-20, m5)
+# LUXE_FAILED_OUTPUT, Part 1: maintain_suite no-harm (2026-11-20, big-host)
 
 **Verdict: no harm, and unexercised. Part 1 cannot say anything about efficacy.** In 60 runs no
 bash call exited non-zero, so the flag never had output to show. Efficacy moves to the SWE-bench

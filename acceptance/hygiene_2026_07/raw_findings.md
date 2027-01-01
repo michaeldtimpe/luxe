@@ -222,7 +222,7 @@ had been going for ten minutes in another process, on the same endpoint
 (`loaded_count` went 1 → 0). oMLX reloads on demand so it is recoverable,
 not corrupting, but it costs a reload and can interrupt an in-flight request.
 
-This matters more than it looks: `configs/chat.yaml` `backends:` makes m5 a
+This matters more than it looks: `configs/chat.yaml` `backends:` makes the 128 GB host a
 **shared fleet endpoint**. Under that topology one host quitting a chat
 session unloads the models another host is actively using.
 
@@ -256,7 +256,7 @@ re-discover it as new.
 | Bare `except:` in `src/` | None. |
 | `/help` rows vs the command dispatch table | Consistent. 35 help rows, 41 dispatch entries; all 6 extras (`/exit`, `/q`, `/gitsummary`, `/gitreview`, `/gitrefactor`, `/gitplan`) are commented as intentional hidden aliases. The 2026-07-30 `/help` audit holds. |
 | TODO/FIXME/XXX backlog | 2 hits in `src/`, both explanatory prose about the placeholder guard. No backlog. |
-| Skipped tests | 6, each with a justification (4× un-vendored BFCL data, 1× absent m5 artifacts, 1× deferred compaction integration with a documented substitute test). No cards. |
+| Skipped tests | 6, each with a justification (4× un-vendored BFCL data, 1× absent big-host artifacts, 1× deferred compaction integration with a documented substitute test). No cards. |
 | Flaky tests | None. Three full runs: 1877/1877/1882 (the +5 is this sweep's golden tests), identical skip sets. |
 | Slow tests > 5s | Exactly one, and it is A3. Nothing else in the suite exceeds 0.6s. |
 | `subprocess` without `timeout` | 12 sites; the risky class (running user-controlled commands) is already capped — `spec_validator.py:258` has `timeout=600`, `gitkit/apply.py:104` and `chat/smoke.py:257` are capped. The remainder are local `git` invocations, plus `chat/commands.py:1329` `subprocess.call([editor, …])` where a timeout would be actively wrong. Only the two clones (B1) are exposed. |

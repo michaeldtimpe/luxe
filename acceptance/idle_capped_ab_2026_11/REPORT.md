@@ -1,11 +1,11 @@
 # Capped refusal spares (ctl / wide / capped): A/B report
 
-2026-11-19, m5. Plan and gates: `PLAN.md`. Per-run data: `runs.json`
+2026-11-19, big-host. Plan and gates: `PLAN.md`. Per-run data: `runs.json`
 (written by `analyze.py champ`; every row carries its `run_id`). Hand-verify:
 `HAND-VERIFY.json`. Run order and timing: `arms.log`. Raw cells:
 `champ-<arm>/mono__champ-rep<N>/<fixture>/` (`diff.patch`, `result.json`,
 `diagnostics.json`). Per-run events, reports and saved conversations are in
-m5's `~/.luxe/runs/<run_id>/` (`events.jsonl`, `synthesizer.md`,
+the 128 GB host's `~/.luxe/runs/<run_id>/` (`events.jsonl`, `synthesizer.md`,
 `messages.jsonl.gz`).
 
 ## Verdicts
@@ -117,7 +117,7 @@ Failure classification for the empty reports:
 - **neon rep 1 in wide: infrastructure.** oMLX returned 500, "Model output
   contains an unrecoverable tool call. Previously delivered tool calls must not
   be executed again on retry", at step 26 (run `8cc28e27b1fd`), after the patch
-  was written (REAL). The string appears in 5 run dirs in m5's `~/.luxe/runs`,
+  was written (REAL). The string appears in 5 run dirs in the 128 GB host's `~/.luxe/runs`,
   one of them from this A/B.
 - **neon reps 2 and 3 in capped: model_behavior hitting the budget.** Both spent
   the 4 spares on Python `lint`/`typecheck` against `.js` files and on

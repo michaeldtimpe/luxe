@@ -1,14 +1,14 @@
-# m5max_moe_r2 — REPORT (2026-10-15 → 10-17, m5)
+# m5max_moe_r2 — REPORT (2026-10-15 → 10-17, big-host)
 
-**Verdict: nothing changes.** No challenger displaces the champion, the m5 dense
-fallback, or either m1/m4 4-bit model. Every elimination recurs in ≥2 of 3 runs,
+**Verdict: nothing changes.** No challenger displaces the champion, the 128 GB host dense
+fallback, or either mid-host/old-host 4-bit model. Every elimination recurs in ≥2 of 3 runs,
 and neither harness lever (step budget, compaction) converts a single challenger
-failure. One open decision for the user (m1/m4 main vs fallback, §3).
+failure. One open decision for the user (mid-host/old-host main vs fallback, §3).
 
 Evidence: `HAND-VERIFY.md` (every printed pass read, strict-flag executed,
 doc-config checked against the source), `PLAN.md` (phases, rules).
-Raw outputs on m5 under this directory (`r1*`, `r2*`, `h1_steps60`,
-`h2_nocompact`, `determinism`). Grading tools: `m5:~/luxe-bench-tmp/r2/`
+Raw outputs on the 128 GB host under this directory (`r1*`, `r2*`, `h1_steps60`,
+`h2_nocompact`, `determinism`). Grading tools: `big-host:~/luxe-bench-tmp/r2/`
 (`collect.py`, `attrcheck.py`, `envcheck.py`, `strict_test.sh`, `diverge.py`).
 
 Grades: **REAL** (works, correct against base) · THIN (materially incomplete) ·
@@ -27,7 +27,7 @@ worse than base) · FAIL (no usable output). Advance bar ≥ 9 REAL / 10.
 None reaches parity, and none is faster than the champion. The bar
 (≥ parity AND a material wall win) is missed on both counts.
 
-## 2. m5 dense fallback — Qwen3.6-27B-6bit stays
+## 2. big-host dense fallback — Qwen3.6-27B-6bit stays
 
 | arm (6-bit) | REAL / 40 | neon reset | doc-config | avg wall |
 |---|---|---|---|---|
@@ -37,9 +37,9 @@ None reaches parity, and none is faster than the champion. The bar
 Glimmer wrote the best single config doc of the round (R1), but its neon failure
 is total and it is 1.6× slower. Eliminated under the 3-rep rule.
 
-## 3. m1/m4 (4-bit) — no challenger; one decision for the user
+## 3. mid-host/old-host (4-bit) — no challenger; one decision for the user
 
-| arm (4-bit, run on m5) | REAL / 30 | recurring defect | avg wall |
+| arm (4-bit, run on big-host) | REAL / 30 | recurring defect | avg wall |
 |---|---|---|---|
 | **Qwen3.6-27B-4bit (current FALLBACK)** | **30** | none | 34.9 min |
 | Qwen3.6-35B-A3B-4bit (current MAIN) | 23 | neon VACUOUS 3/3, byte-identical (`e.key === 'r'` under Shift); doc-config THIN 3/3 | 10.1 min |
@@ -98,7 +98,7 @@ code is where the MoE's 4-bit defects land and chat is where its latency matters
 
 - **P6 long smoke tests** were scoped to new survivors; there are none, so they
   were not run. The incumbents are already covered by `luxe smoke`.
-- **Weights cleanup (waiting for the user's OK):** delete from m5 the losers' weights
+- **Weights cleanup (waiting for the user's OK):** delete from the 128 GB host the losers' weights
   (K2-6bit + 4-bit self-conversions, the K2 bf16 checkpoint, Laguna 6/4,
   LFM2.5 6/4, Glimmer 6/4). Gemma 4 is kept. The incumbents' weights are untouched.
 - `bailout_type` relabel (above), if wanted.

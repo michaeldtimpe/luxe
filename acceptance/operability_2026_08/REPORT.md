@@ -1,6 +1,6 @@
 # luxe operability cycle — execution report
 
-**Executor:** Opus 5, autonomous, on m5 in `~/Downloads/luxe`.
+**Executor:** Opus 5, autonomous, on the 128 GB host in `~/Downloads/luxe`.
 **Date:** 2026-08-04.
 **Plan:** `~/Downloads/luxe-operability-plan.md` (the contract).
 **Branch:** `feat/operability`, pushed to `origin`. Linear, no merge commits.
@@ -8,10 +8,10 @@
 | | |
 |---|---|
 | Suite | `uv run pytest` → **2218 passed, 1 skipped, 4 deselected** (was 2141 at branch point; +77 tests) |
-| `luxe ready` (m5) | **exit 0**, READY, ~1s |
+| `luxe ready` (big-host) | **exit 0**, READY, ~1s |
 | `luxe ready --config <dead port>` | **exit 1**, NOT READY, every ✗/! carries a runnable fix |
 | `luxe outage` / `luxe doctor` | **exit 0** |
-| `luxe smoke` (m5) | **exit 0**, READY (9s), all 10 steps ✓ |
+| `luxe smoke` (big-host) | **exit 0**, READY (9s), all 10 steps ✓ |
 | Benchmark path | **byte-identical** — `git diff origin/main -- agents/loop.py tools/base.py tools/fs.py agents/single.py backend.py` is EMPTY |
 | Monitoring/cron/launchd | **none added**, per §6 |
 
@@ -78,7 +78,7 @@ The last row was found by a test I wrote to assert the property
   work right now → gates table → per-host cheat sheet → recovery → forensics →
   if luxe itself is broken. Every flag was checked against live `--help`
   output while writing; no invented flags. No secrets, no tailnet hostnames
-  beyond the m1/m4/m5 short names already in CLAUDE.md.
+  beyond the short machine names already in CLAUDE.md.
 - `src/luxe/outage.py` is the single reader (`load_card`), importing only
   `re`/`pathlib`. `luxe outage [--plain]` renders Rich markdown on a tty and
   plain text otherwise; `/outage` prints the same bytes into a session.
@@ -106,8 +106,8 @@ The last row was found by a test I wrote to assert the property
 |---|---|---|
 | `/attach` binary | "looks binary — refused" | + "ask the model to read it instead — it has read_file/bash" |
 | `/attach` turn cap | "128KB total cap reached" | + "attachments are one-shot: send this turn, then `/attach` on the next" |
-| `/model <slot> <explicit-id>` | accepted silently, failed at swap time a turn later | `_warn_model_not_offered` distinguishes **hidden by `visible_models:`** (supported — how the m5 capacity model is selected) from **not in this catalog** (`/pull …`) |
-| `/backend` health-fail | "unreachable (staying on X)" | + "`/net` to diagnose; a remote entry needs $OMLX_API_KEY_M5 set (and `/planeproxy` up)" |
+| `/model <slot> <explicit-id>` | accepted silently, failed at swap time a turn later | `_warn_model_not_offered` distinguishes **hidden by `visible_models:`** (supported — how the big-host capacity model is selected) from **not in this catalog** (`/pull …`) |
+| `/backend` health-fail | "unreachable (staying on X)" | + "`/net` to diagnose; a remote entry needs $OMLX_API_KEY_REMOTE1 set (and `/planeproxy` up)" |
 | `/tools` with no MCP | **printed nothing at all** | "MCP tools (none) — MCP servers attach at STARTUP only — restart with `luxe chat --mcp <name>`" |
 
 All are chat-only console strings. No benchmark-path error text changed.
@@ -345,12 +345,12 @@ survive; every touched dir's `.sdd` updated in the same commit.
    is a one-line change if the user prefers a longer brief, but 2,000 was the
    plan's number and it leaves room for curated text under `render_block`'s
    4,000-char budget.
-2. **Notes cost one extra model call per session** (~5s on m5). Disable with
+2. **Notes cost one extra model call per session** (~5s on the 128 GB host). Disable with
    `notes: false` in `configs/chat.yaml`.
 3. **The notes distillation depends on the champion emitting column-0
    bullets.** Recovery is deterministic and the failure mode is safe (write
    nothing, log it), but a model that answers in unbulleted prose produces no
-   notes. Observed rate on m5 after the fix: 0 failures in 2 consecutive live
+   notes. Observed rate on the 128 GB host after the fix: 0 failures in 2 consecutive live
    sessions; before the `max_tokens` bump it failed roughly half the time.
 4. **`luxe smoke --chat --code` was not run** (only plain `luxe smoke`, exit
    0). Nothing in this cycle touches the agentic drill path, but the verifier

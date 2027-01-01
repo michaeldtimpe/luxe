@@ -1,4 +1,4 @@
-# SWE-bench Verified n=75 baseline — m5, 2026-09-28
+# SWE-bench Verified n=75 baseline — big-host, 2026-09-28
 
 ## 3-rep summary (added after reps 2–3)
 
@@ -28,12 +28,12 @@ are in `rep2/` and `rep3/`, graded together, with each instance's image pulled o
 ## Rep 1 detail
 
 - **Code:** luxe main `1693d06`, after the 2026-09 review (PRs #10–#29).
-- **Model:** champion `Qwen3.6-35B-A3B-6bit` on m5 (M5 Max, 128 GB).
+- **Model:** champion `Qwen3.6-35B-A3B-6bit` on the 128 GB host (M5 Max).
 - **Config:** default `configs/single_64gb_swebench.yaml`, with the full intervention stack on (the runner defaults).
 - **Subset:** frozen `benchmarks/swebench/subsets/v1_baseline_n75.json`.
 - **Reps:** 1.
 
-Grading used the official Docker harness (swebench 4.1.0) on m5, with colima and Rosetta (amd64 images), in 5
+Grading used the official Docker harness (swebench 4.1.0) on the 128 GB host, with colima and Rosetta (amd64 images), in 5
 batches of 15. Each batch's images were removed before the next, keeping disk use bounded.
 
 ## Result
@@ -52,7 +52,7 @@ non-empty FAIL_TO_PASS successes and zero PASS_TO_PASS failures.
 
 ## Context (not a like-for-like comparison)
 
-Earlier harness-graded n=75 runs were on m1, with older code and different intervention stacks:
+Earlier harness-graded n=75 runs were on the 64 GB host, with older code and different intervention stacks:
 
 | Run | Resolved | Empty patch |
 |---|---|---|

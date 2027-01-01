@@ -1,6 +1,6 @@
 # Hand-verify: splash4 (Qwen3.6-35B-A3B-Splash) — DOCUMENT/MANAGE fixtures, reps 1-3
 
-Host: m5. All 3 maintain_rep{1,2,3} dirs had summary.json already (no polling needed).
+Host: the 128 GB host. All 3 maintain_rep{1,2,3} dirs had summary.json already (no polling needed).
 Read-only throughout: no fixture repos, branches, or bench outputs were modified.
 
 ## Verdicts

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# SWE-bench Verified n=75 overnight (2026-11-06), current HEAD, m5.
+# SWE-bench Verified n=75 overnight (2026-11-06), current HEAD, big-host.
 # Order: ctxonly (128K ctx only), unbudgeted (arm A overlay), control (stock budgeted).
 # Each arm: preds-only run, then official swebench 4.1.0 Docker grading (colima).
 # Control runs last so the two treatment arms finish first; it can be killed.

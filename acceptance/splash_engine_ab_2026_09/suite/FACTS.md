@@ -1,6 +1,6 @@
-# splash_engine_ab_2026_09 — facts (m5, read-only collection 2026-09-25)
+# splash_engine_ab_2026_09 — facts (big-host, read-only collection 2026-09-25)
 
-Root: `~/Downloads/luxe/acceptance/splash_engine_ab_2026_09/suite/` on m5.
+Root: `~/Downloads/luxe/acceptance/splash_engine_ab_2026_09/suite/` on the 128 GB host.
 All steps below rc=0 per `progress.log` / `addendum/progress.log` — no failed steps found.
 **A5 (`bfcl_multi_turn_base_omlx6`) is still running** (started 2026-09-25T04:14:48) — not read/touched.
 

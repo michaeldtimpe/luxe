@@ -33,7 +33,7 @@ Events: `idle_narrow_spared(step, name, reason, bytes_out)` per spare,
 
 ## Design
 
-Champion `Qwen3.6-35B-A3B-6bit`, m5, all 10 maintain_suite fixtures, 3 reps,
+Champion `Qwen3.6-35B-A3B-6bit`, the 128 GB host, all 10 maintain_suite fixtures, 3 reps,
 arms interleaved per rep. Bench tree = `feat/idle-narrow` at the commit that
 adds this plan (main `7bc3bfc` + the lever).
 

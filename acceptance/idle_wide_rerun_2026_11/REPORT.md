@@ -1,4 +1,4 @@
-# LUXE_IDLE_NARROW=wide re-run with failing output visible (2026-11-20, m5)
+# LUXE_IDLE_NARROW=wide re-run with failing output visible (2026-11-20, big-host)
 
 **Question.** `abort_report_ab_2026_11` declined to promote `wide` (one REAL short, +34% prompt tokens,
 a litter file in 3/3 strict-flag runs). That A/B ran while a failing command's output was hidden from

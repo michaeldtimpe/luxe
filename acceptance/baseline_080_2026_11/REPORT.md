@@ -1,4 +1,4 @@
-# Champion on oMLX 0.8.0: re-baseline + oversize-window arm (2026-11-20, m5)
+# Champion on oMLX 0.8.0: re-baseline + oversize-window arm (2026-11-20, big-host)
 
 **Why.** `../doc_config_rescore_2026_11/DIAGNOSIS.md` found that oMLX 0.8.0 (installed 2026-11-18)
 changes temp-0 trajectories, so pre-11-18 baselines are not comparable with today's runs. This

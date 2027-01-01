@@ -1,4 +1,4 @@
-# K2-Horizon-3.7B probe on neo — command log (2026-09-03)
+# K2-Horizon-3.7B probe on small-host — command log (2026-09-03)
 
 Workspace: ~/k2probe. Production router (:8080) was DOWN at start (no process,
 LaunchAgent not loaded — known BTM gap). Probe server will use :8081.
@@ -13,7 +13,7 @@ grep GGML_ ~/code/llama.cpp/build/CMakeCache.txt
 # -> Release, GGML_METAL=ON, GGML_METAL_EMBED_LIBRARY=ON, GGML_ACCELERATE=ON,
 #    GGML_BLAS=ON/Apple, GGML_NATIVE=ON, BUILD_SHARED_LIBS=ON, LLAMA_CURL=ON
 ```
-luxe binary on neo: ~/Downloads/luxe/.venv/bin/luxe (per ~/dotfiles/bin/luxe-chat).
+luxe binary on the 8 GB host: ~/Downloads/luxe/.venv/bin/luxe (per ~/dotfiles/bin/luxe-chat).
 
 ## Step 1 — workspace
 ```
@@ -46,7 +46,7 @@ rm -f ~/k2probe/models/K2-Horizon-4B-BF16.gguf   # BF16 deleted immediately
 GGUF meta: n_params 5.06e9, n_vocab 250624, n_embd 2560, n_ctx_train 524288.
 
 ## Step 4 — sanity (llama-cli)
-neo has no coreutils `timeout`; wrote ~/k2probe/tmo as a stand-in (used for every
+The 8 GB host has no coreutils `timeout`; wrote ~/k2probe/tmo as a stand-in (used for every
 capped command below). `-no-cnv` does not exist in this build; used `-st`.
 ```
 ~/k2probe/tmo 420 ~/k2probe/llama.cpp/build/bin/llama-cli \
@@ -84,7 +84,7 @@ sed -e "s|127.0.0.1:8080|127.0.0.1:8081|g" -e "s|Qwen3-4B-Instruct-2507|K2-Horiz
     ~/dotfiles/luxe/neo.yaml > ~/k2probe/k2.yaml     # only those two substitutions
 ```
 First `luxe ready` -> exit 1, single FAIL `weights:K2-Horizon-3.7B main · not in
-the store`. luxe checks ~/.omlx/models/<id>/; neo keeps POINTER entries there for
+the store`. luxe checks ~/.omlx/models/<id>/; small-host keeps POINTER entries there for
 its GGUFs (config.json + symlink) — the champion has one. Made the matching probe
 entry so the check is apples-to-apples (REMOVED at cleanup):
 ```

@@ -70,7 +70,7 @@ The owed run is effectively closed for tool_output_echo, destructive_diff prong 
 
 ## Residuals
 
-- The original 2026-08-17 diff bytes (+132/-132 neon-rain, +9/-9 the-game) exist only in the 2026-11-05 m5 archive on the backup NAS (105 GB, zstd stream; extracting one member needs a full scan, not run). Low value: the reconstructions exercise the same code paths.
+- The original 2026-08-17 diff bytes (+132/-132 neon-rain, +9/-9 the-game) exist only in the 2026-11-05 archive of the 128 GB host on the backup NAS (105 GB, zstd stream; extracting one member needs a full scan, not run). Low value: the reconstructions exercise the same code paths.
 - The codex-cat blank-line case (prong 1, 46 blank lines stripped, REAL-classified) is undecided as a gate false positive; it is outside the 2026-08-19 scope.
 - RESUME.md:392-400 and :430 still read "owed"; they should cite this report, `acceptance/validation_context_ab_2026_11`, `acceptance/harness_ab_2026_10` and `acceptance/grader_fixes_2026_10`.
 - Optional cheap live check for prong 2: a weak arm (gemma-4-26b MoE or Qwen3.8-27B) on the-game-document-architecture and neon-rain-document-modules, 3 reps, hand-verified. Not required for closure.

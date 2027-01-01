@@ -1,5 +1,5 @@
 #!/bin/zsh
-# LUXE_READ_OVERSIZE_WINDOW=1 arm, n=75 x 3, m5, 2026-11-08. Code: worktree
+# LUXE_READ_OVERSIZE_WINDOW=1 arm, n=75 x 3, big-host, 2026-11-08. Code: worktree
 # ~/luxe-bench-tmp/oversize-window (branch read-oversize-window = 60bdc94 + the
 # opt-in lever). Control = the 3 control reps of n75_ab_2026_11_06 (65fd43c;
 # no src change since, flag OFF is byte-identical, same oMLX 0.7.3 + weights).

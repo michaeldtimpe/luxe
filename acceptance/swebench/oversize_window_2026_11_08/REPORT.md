@@ -1,4 +1,4 @@
-# SWE-bench Verified n=75: oversize-read window lever, m5, 2026-11-08
+# SWE-bench Verified n=75: oversize-read window lever, big-host, 2026-11-08
 
 **Verdict: not promoted. `LUXE_READ_OVERSIZE_WINDOW` stays opt-in (default OFF).**
 The lever fires as designed and converts its target instance (django-11333, 0/3 to 3/3)
@@ -24,7 +24,7 @@ read at 32K recovers the 128K arm's win without its cost.
 
 - **Code:** branch `read-oversize-window`, 60bdc94 plus the lever (commit 5a0d6d9). Run
   from a separate worktree with its own venv.
-- **Model / substrate:** champion `Qwen3.6-35B-A3B-6bit`, m5, oMLX 0.7.3, temp 0, config
+- **Model / substrate:** champion `Qwen3.6-35B-A3B-6bit`, the 128 GB host, oMLX 0.7.3, temp 0, config
   `configs/single_64gb_swebench.yaml` (32K, read budget 13,653 B), with
   `LUXE_READ_OVERSIZE_WINDOW=1`.
 - **Control:** the 3 control reps of `n75_ab_2026_11_06` (2026-11-06, 65fd43c). Reused
@@ -95,7 +95,7 @@ This is the near-tie noise documented for long trajectories at temp 0 (about ±5
 ## Files
 
 - `rep{1,2,3}/window/`: `predictions.json`, `summary.json`, `harness/harness_summary.json`
-  (committed); per-instance JSON and harness logs stay local to m5.
+  (committed); per-instance JSON and harness logs stay local to the 128 GB host.
 - `probe_n5.json`, `probe/predictions.json`, `probe/summary.json`: the firing probe.
 - `run_reps.sh` (launcher), `STATUS` (run log).
 - `tabulate.txt` / `tabulate.json`: output of

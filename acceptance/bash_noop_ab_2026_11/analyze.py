@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-run table + per-arm aggregates for bash_noop_ab_2026_11 (from validation_context_ab_2026_11).
 
-Run on m5 from the bench worktree:  python3 <this> [label ...]   (default: champ gemma)
+Run on big-host from the bench worktree:  python3 <this> [label ...]   (default: champ gemma)
 Reads <D>/<label>-<arm>/<variant>/<fixture>/{result,diagnostics}.json + diff.patch
 and ~/.luxe/runs/<run_id>/{events.jsonl,synthesizer.md}. Writes runs.json next
 to itself and prints the tables. Read-only otherwise.

@@ -1,6 +1,6 @@
 # Plan: luxe operability cycle — anti-fumble · project briefs + working notes · tool-call hardening
 
-**Executor:** Opus 5, running autonomously on m5 in `~/Downloads/luxe`.
+**Executor:** Opus 5, running autonomously on the 128 GB host in `~/Downloads/luxe`.
 **Verifier:** a separate Claude session will independently re-test everything against §7 after you finish — write the report it expects (§8).
 **User decisions already made (do not re-ask):**
 - Theme of the cycle: after a real outage, the biggest cost was **operating luxe from memory under pressure** (command/flag recall) and **setup drift** ("setup wasn't ready"). Fix: luxe must recite its own operation at point of need.
@@ -43,8 +43,8 @@ New top-level command `luxe ready`, registered next to `smoke`.
 1. New repo-root **`OUTAGE.md`** — the ≤120-line offline emergency card. Content (terse, command-first, tables over prose):
    - "Anthropic is down. Do this:" — `luxe ready` → fix lines → `luxe chat` / `luxe code` (and the `luxe-chat`/`luxe-code` wrappers), `--repo`, `--backend`, `--dev`.
    - Gates table: `/write`, `/bash`, `/web`, `/ctx`, what each unlocks, what the default is.
-   - Per-host cheat sheet: m1 / m4 / m5 interactive main+fallback, the m5 capacity opt-in incantation (`/model all GLM-4.5-Air-4bit`), `--backend m5` from a weak host.
-   - Recovery: `luxe pull` (mount-first), `luxe update`, `luxe unload`, `luxe smoke [--chat --code] [--backend m5]`, dangling-weights signature.
+   - Per-host cheat sheet: the 64 GB host / the 48 GB host / the 128 GB host interactive main+fallback, the 128 GB host capacity opt-in incantation (`/model all GLM-4.5-Air-4bit`), `--backend remote1` from a weak host.
+   - Recovery: `luxe pull` (mount-first), `luxe update`, `luxe unload`, `luxe smoke [--chat --code] [--backend remote1]`, dangling-weights signature.
    - Forensics: `~/.luxe/sessions/<id>/debug.log`, `transcript.jsonl`, headless REPL piping (`printf 'msg\n/quit\n' | luxe chat --repo <dir>`).
    - Source the facts from CLAUDE.md/README — **do not invent flags; verify each one against `--help` output while writing.**
 2. New `luxe outage` command: prints OUTAGE.md to the terminal (Rich markdown render when tty, plain text otherwise). Zero network, zero model, works with oMLX down — it must import nothing that phones home. Also add chat command `/outage` (same content into the RichLog/console) — cheap since the file read is shared.
@@ -120,20 +120,20 @@ Pre-analyzed candidates, in expected-value order (confirm against C1 before buil
 - Never read `~/.claude/` or repo `CLAUDE.md` from any new context-building code path (B1/B2 especially).
 - No `Path.rglob`/`glob` on user-chosen roots — `luxe.fswalk` only.
 - `.luxe/memory.md` writes must never destroy user text: every write path re-reads, splices fenced blocks only, and has a test proving curated bytes survive.
-- OUTAGE.md contains no secrets, no tailnet hostnames beyond what CLAUDE.md/README already publish (m1/m4/m5 short names are fine — they're already in the repo).
+- OUTAGE.md contains no secrets, no tailnet hostnames beyond what CLAUDE.md/README already publish (short machine names are fine — they're already in the repo).
 - Git: feature branch per workstream or one series, rebase-only, suite green (`uv run pytest`) before every push, commits in house style.
 
 ---
 
 ## 7. Acceptance criteria (what the verifier will independently re-test)
 
-1. `luxe ready` on this healthy m5: exits 0, prints the check table + `READY`, runs in seconds, and never touches the network except the ≤4s update fetch. With `OMLX_API_KEY` env masked and a config pointing at a dead port: exits 1, every red line has a copy-pasteable fix command.
+1. `luxe ready` on this healthy the 128 GB host: exits 0, prints the check table + `READY`, runs in seconds, and never touches the network except the ≤4s update fetch. With `OMLX_API_KEY` env masked and a config pointing at a dead port: exits 1, every red line has a copy-pasteable fix command.
 2. `luxe outage` and `/outage` print the card with oMLX stopped and network off; every `luxe` subcommand named in OUTAGE.md exists in `luxe --help`; the card-vs-CLI consistency test exists and passes.
 3. Handler/help parity test exists; `dispatch("/wrte")`-style typo suggests `/write`.
 4. `luxe init` on a scratch repo produces a fenced ≤2,000-char brief in `.luxe/memory.md`; hand-added curated text above the block survives a re-init byte-for-byte; `luxe init` on the luxe repo itself produces a brief a human judges accurate (verifier will read it); no-project dir is refused with a clear message.
 5. A scripted session (`printf 'do X\nfollow-up\n/quit\n' | luxe chat --repo <scratch>`) writes a notes block; a second session's `<project_memory>` injection contains it (assert via `render_block` or debug.log); rolling window evicts at entry 6; `notes: false` suppresses; Ctrl-C during distillation exits cleanly.
-6. `scripts/toolcall_taxonomy.py --days 45` runs against the real `~/.luxe` on m5 and its REPORT.md counts spot-check against raw jsonl (verifier samples 2 buckets by hand). Every C2 change shipped maps to a cleared evidence bar in that report; control-flow changes are default-OFF flagged; `LUXE_TIERED_COMPACT`-style docs added for any new flag.
-7. Full `uv run pytest` green; `luxe smoke` still exits 0 on m5; `git log` linear; scoped-diff review of benchmark-path files matches the report's justification list.
+6. `scripts/toolcall_taxonomy.py --days 45` runs against the real `~/.luxe` on the 128 GB host and its REPORT.md counts spot-check against raw jsonl (verifier samples 2 buckets by hand). Every C2 change shipped maps to a cleared evidence bar in that report; control-flow changes are default-OFF flagged; `LUXE_TIERED_COMPACT`-style docs added for any new flag.
+7. Full `uv run pytest` green; `luxe smoke` still exits 0 on the 128 GB host; `git log` linear; scoped-diff review of benchmark-path files matches the report's justification list.
 8. README + CLAUDE.md updated for: `ready`, `outage`, `init`, `/note`/notes config, any new env flag. OUTAGE.md is discoverable from `luxe ready`'s failure output.
 9. Report file (§8) exists and matches reality.
 

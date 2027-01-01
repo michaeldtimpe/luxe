@@ -1,4 +1,4 @@
-# SWE-bench image exec (G3): 3-arm slice result (2026-11-20, m5)
+# SWE-bench image exec (G3): 3-arm slice result (2026-11-20, big-host)
 
 **Setup.** `fo_slice_2026_11.json` (13 flip targets with a 9-rep prior of 0/9 or 1/9 for most, 12 no-harm
 instances), 3 reps interleaved, champion on oMLX 0.8.0, bench at 5f05acf. Arms: `control` (shipped
@@ -260,7 +260,7 @@ litter. Fix: remove an added directory that holds its own `.git` under the same 
    psf__requests-6028 would need pulling first, since the adapter's preflight refuses to start without them.
 2. Hold: treat the no-harm result as a real cost (about 1 run in 36) and stop here.
 
-## Promotion test: control vs ix60nb at n=75 x 3 (2026-11-21/22, m5)
+## Promotion test: control vs ix60nb at n=75 x 3 (2026-11-21/22, big-host)
 
 **Run.** `v1_baseline_n75.json`, 3 reps interleaved, champion on oMLX 0.8.0, bench at 715a488 (#71 scratch
 fixes + #72 gitlink strip), preflight 0 of 75 images missing. Predictions 2026-11-21 13:49 to 2026-11-22 02:16,

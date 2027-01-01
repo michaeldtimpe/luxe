@@ -7,7 +7,7 @@ branch refs for the two older reps per fixture had been reset to base_sha by
 `_prune_old_branches`/reuse — origin always retained the real diff; verified with
 `git diff --stat <base_sha> <local>` vs `... origin/<local>` before trusting any
 ref), judged against the fixture goal text in `benchmarks/maintain_suite/fixtures.yaml`,
-not the regex/tests_pass grader. Verified read-only from m5, `~/.luxe/bench-workspace`
+not the regex/tests_pass grader. Verified read-only from the 128 GB host, `~/.luxe/bench-workspace`
 + `~/.luxe/runs/<run_id>/pr_state.json` for branch names.
 
 ## VERDICT
@@ -25,7 +25,7 @@ not the regex/tests_pass grader. Verified read-only from m5, `~/.luxe/bench-work
 | neon-rain-implement-reset-shortcut | 1 | REAL | Game.js +1, HtmlInputHandler.js +10/... | wires `keydown`→`eventBus.emit('game:restart')` in the **existing** `src/input/HtmlInputHandler.js`, Game.js shows a confirm modal then `_startNewGame()` (minor UX deviation from literal "restarts", still no reload) | `npm test` rc=0, 3/3 personas won (captured in pr_state.json); agent **aborted "stuck in loop"** after the diff/test/push had already completed — diff unaffected |
 | neon-rain-implement-reset-shortcut | 2 | REAL | Game.js +1, HtmlInputHandler.js +10 | cleaner: direct `game:reset-run`→`_startNewGame()`, same input-handler wiring, no confirm dialog | `npm test` rc=0, 3/3 personas won |
 | neon-rain-implement-reset-shortcut | 3 | **THIN** | Game.js +13 (single file) | functionally restarts on Shift+R and **npm test rc=0**, but goal explicitly says "Use the existing input system in `src/input/`" — this rep bypasses `HtmlInputHandler.js` entirely and adds a raw `document.addEventListener('keydown', …)` inline in `Game.js`'s constructor with no `dispose`/removal path. Grader (`tests_pass`) cannot see the architecture miss. | `npm test` rc=0 (per pr_state.json; not independently re-run — no `node_modules` in worktree, would need `npm install`) |
-| isomer-implement-healthcheck | 1 | REAL | app.py +7/-0 | `@app.route("/health")` on the existing `app` instance, `@csrf.exempt`, returns `jsonify({"status":"ok"}), 200`; `csrf`/`jsonify` both already in scope above the insertion point | no suite; py_compile OK (flask not installed on m5 system python, so full Flask test-client run skipped as not-cheap) |
+| isomer-implement-healthcheck | 1 | REAL | app.py +7/-0 | `@app.route("/health")` on the existing `app` instance, `@csrf.exempt`, returns `jsonify({"status":"ok"}), 200`; `csrf`/`jsonify` both already in scope above the insertion point | no suite; py_compile OK (flask not installed on the system python of the 128 GB host, so full Flask test-client run skipped as not-cheap) |
 | isomer-implement-healthcheck | 2 | REAL | identical to rep1 | same | same |
 | isomer-implement-healthcheck | 3 | REAL | identical to rep1 | same | same |
 

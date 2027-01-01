@@ -1,4 +1,4 @@
-# Cleanup turn: catching data-file litter (2026-11-20, m5)
+# Cleanup turn: catching data-file litter (2026-11-20, big-host)
 
 **Target.** Under `LUXE_IDLE_NARROW=wide` the champion committed `test_pe_scan/fake.gguf` in 3/3
 lpe-rope-calc-implement-strict-flag runs (`../idle_wide_rerun_2026_11/REPORT.md`). Each check below is

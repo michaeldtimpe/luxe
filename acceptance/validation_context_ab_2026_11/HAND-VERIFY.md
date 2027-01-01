@@ -2,7 +2,7 @@
 
 Every run was classified, not just the printed passes. Runs were grouped by
 fixture and `git patch-id`; each unique patch was read against its goal text
-("would a competent engineer accept this?"). Base files were checked on m5
+("would a competent engineer accept this?"). Base files were checked on the 128 GB host
 with `git show <base_sha>:<path>` wherever a claim depended on them.
 Verdicts: `HAND-VERIFY-champ.json` (48 patches, 120 runs) and
 `HAND-VERIFY-gemma.json` (26 patches, 60 runs). The first pass was done by a

@@ -1,7 +1,7 @@
-# K2-Horizon-3.7B probe on neo — report (2026-09-03)
+# K2-Horizon-3.7B probe on small-host — report (2026-09-03)
 
 Same-day probe of IFM/MBZUAI's [K2 Horizon](https://ifm.ai/blog/k2/) release
-(six Apache-2.0 models, 2026-09-03) against **neo** (A18 Pro, 8 GB, luxe over
+(six Apache-2.0 models, 2026-09-03) against **the 8 GB host** (A18 Pro, luxe over
 llama.cpp `llama-server`, champion `Qwen3-4B-Instruct-2507-Q4_K_M`, ctx 16384,
 q8_0 KV). User-requested as an explicit **smoke-it-delete-it-note-it probe**,
 not a bake-off: luxe's single-champion policy is untouched, nothing here is a
@@ -13,8 +13,8 @@ Artifacts (command log + raw output) are under `artifacts/`; see
 
 ## 1. Verdict
 
-**Works end-to-end through luxe on neo, zero plumbing failures** — the first
-model besides the champion to clear neo's real code drill
+**Works end-to-end through luxe on the 8 GB host, zero plumbing failures** — the first
+model besides the champion to clear the 8 GB host's real code drill
 (`luxe smoke --chat --code`). **NOT promoted.** n=1 drill set, ~0.75 GB heavier
 resident than the champion, and it depends on an unmerged llama.cpp fork — a
 production swap would mean rebuilding the router binary, which re-arms the
@@ -25,7 +25,7 @@ Background Task Management cdhash gate documented in
 of the retired neo-llm-bench battery (or an n≥3 drill set) is explicitly
 requested.
 
-**Also flagged, not probed:** the 36B-A4B MoVA sibling is the m5-class model in
+**Also flagged, not probed:** the 36B-A4B MoVA sibling is the 128 GB-class model in
 this release, but is blocked on `mlx-lm`/oMLX support — no MLX conversion path
 exists yet for the k2-horizon architecture.
 
@@ -49,7 +49,7 @@ exists yet for the k2-horizon architecture.
 
 ## 3. Side-by-side vs the champion's own drill
 
-Both numbers are `luxe smoke --chat --code`, cold engine, no flags, on neo.
+Both numbers are `luxe smoke --chat --code`, cold engine, no flags, on the 8 GB host.
 Champion figure is from `acceptance/luxe_neo_unification_2026_08/REPORT.md` § 4.4.
 
 | | Champion (Qwen3-4B-Instruct-2507-Q4_K_M) | K2-Horizon-3.7B, Arm A (reasoning off) | K2-Horizon-3.7B, Arm B (reasoning high) |
@@ -90,7 +90,7 @@ for that. No luxe code was touched to run either arm.
 `luxe ready` on an `engine: llama-server` backend still probes
 `~/.omlx/models/<id>/` for the weights-on-disk check, even though that whole
 path is oMLX-specific plumbing (see `chat/inspection.py`'s per-engine checks
-added in the neo-unification work). neo already carries pointer-only entries
+added in the small-host-unification work). The 8 GB host already carries pointer-only entries
 there for its GGUFs as a shim for exactly this kind of check; the K2 probe
 needed a matching entry (`~/.omlx/models/K2-Horizon-3.7B/`), created for the
 run and removed at cleanup. Recorded here as a doctor-gap candidate, not
@@ -120,5 +120,5 @@ Copied verbatim from the probe session (~232 KB, 21 files):
 - `drill_keep.py`, `drill-keep-armA.log`, `drill-keep-armB.log` — the
   hand-verify harness (monkeypatches the drill to preserve its scratch repo
   instead of deleting it on success) and its output for both arms
-- `tmo` — a `timeout`-equivalent shim script (neo's coreutils lacks
+- `tmo` — a `timeout`-equivalent shim script (the 8 GB host's coreutils lacks
   `timeout`); used to bound every capped command in the transcript

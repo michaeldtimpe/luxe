@@ -1,4 +1,4 @@
-# Cleanup turn and orphan_file gate: only dunder stems skip the reference test (2026-11-21, m5)
+# Cleanup turn and orphan_file gate: only dunder stems skip the reference test (2026-11-21, big-host)
 
 **Target.** `_test_health.py` was committed in 10 of 12 isomer-implement-healthcheck runs across the two
 0.8.0 baseline sessions (`../baseline_080_2026_11/REPORT.md` section C). `cleanup.find_candidates` and the

@@ -4,7 +4,7 @@ User request (2026-10-18): is luxe's loop overfit to Qwen3.6, and should a
 mainstream agent harness be the fallback loop instead? Five harnesses ×
 three models × the 10 maintain_suite fixtures × 3 reps, offline, every pass
 hand-verified. Per-run grades and evidence: `HAND-VERIFY.md`. Run log:
-`NOTES.md`. Run dirs on m5 under this directory.
+`NOTES.md`. Run dirs on the 128 GB host under this directory.
 
 ## Setup
 
@@ -13,7 +13,7 @@ hand-verified. Per-run grades and evidence: `HAND-VERIFY.md`. Run log:
   and **codex-cat** (Codex + a `model_catalog_json` entry, so apply_patch
   reaches the model through the shim's custom→function tool translation).
 - Models: **Qwen3.6-35B-A3B-6bit** (the champion), **Qwen3.8-27B-8bit**
-  (dense), **Muse-Glimmer-30B-6bit**. All served by oMLX 0.7.0 on m5.
+  (dense), **Muse-Glimmer-30B-6bit**. All served by oMLX 0.7.0 on the 128 GB host.
 - Same conditions for every harness:
   - A wire shim forces temperature 0 and 8192 output tokens per request and
     logs every request (`wire.jsonl`).
@@ -179,7 +179,7 @@ helped only the model that already speaks its grammar.
 - **Host `/tmp` is shared across runs.** One Claude Code self-test picked up
   another run's planted `.gguf` files and `rm -rf`ed the directory; no grade
   changed.
-  - Left behind on m5: `/tmp/isomer-venv` and `/tmp/pe_test`. Not removed,
+  - Left behind on the 128 GB host: `/tmp/isomer-venv` and `/tmp/pe_test`. Not removed,
     because the verifiers were read-only.
   - Workspace clones are `git clean -fdx`ed between runs, so nothing carries
     over across runs.
@@ -238,8 +238,8 @@ tools attached is still a mainstream loop.
 
 Glimmer is 0/4 on neon-reset in luxe (and 0/6 under the r2 ablations) but
 14/15 REAL under the outside harnesses. Traced with `diagrun.sh` (bench
-invocation, full per-turn trace) on m5. Raw runs:
-`m5:~/luxe-bench-tmp/r2/diag/glim-neon-*`, launchers `neon_arms{,2,3,4}.sh`.
+invocation, full per-turn trace) on the 128 GB host. Raw runs:
+`big-host:~/luxe-bench-tmp/r2/diag/glim-neon-*`, launchers `neon_arms{,2,3,4}.sh`.
 
 **What differs.** Outside, Glimmer reads `src/Game.js` (34 KB) whole, once,
 and edits `HtmlInputHandler.js` within 12–22 tool calls. In luxe it reads
@@ -281,7 +281,7 @@ every call.
 - The 30-step BROKEN (all1) bound `this._onKeyDown` at step 29 and never
   wrote the method. Constructing the class throws `TypeError: Cannot read
   properties of undefined (reading 'bind')`. Proven by running it
-  (`m5:~/luxe-bench-tmp/hv_neon_all1/probe.mjs`). The step-limit label
+  (`big-host:~/luxe-bench-tmp/hv_neon_all1/probe.mjs`). The step-limit label
   flagged it, as designed.
 - The 60-step diffs are the reference shape: a document keydown handler,
   Shift+R (`toLowerCase` or `'R'||'r'`) → `action:request {__restart}` →
@@ -376,5 +376,5 @@ promoted.
   server needs instructions that make the model use them. A prompt-level
   nudge would be a new arm: unbenched, and a change to the neutral task
   text.
-- Optional: on m5, `rm -rf /tmp/isomer-venv /tmp/pe_test /tmp/test_gguf
+- Optional: on the 128 GB host, `rm -rf /tmp/isomer-venv /tmp/pe_test /tmp/test_gguf
   /tmp/empty_gguf /tmp/audit-venv`. Bench agents left these behind.

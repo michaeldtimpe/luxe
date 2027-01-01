@@ -1,12 +1,12 @@
 # Redirect trap (idle-exit with no report): A/B report
 
-2026-11-03, m5. Plan, re-scope and gates: `PLAN.md`. Per-run data:
+2026-11-03, big-host. Plan, re-scope and gates: `PLAN.md`. Per-run data:
 `runs.json` (150 runs, `analyze.py`). Hand-verify: `HAND-VERIFY.json`
 (the 30 patches that differ between arms). DEBUG dispatch logs of two real
-bench cells: `debug/`. Raw run directories were on m5 under
+bench cells: `debug/`. Raw run directories were on the 128 GB host under
 `~/luxe-bench-tmp/bnab/acceptance/bash_noop_ab_2026_11/champ-<arm>/` and were
 deleted with that worktree on 2026-11-03 (user request); events and reports
-remain in m5's `~/.luxe/runs/<run_id>/`, and every `runs.json` row carries
+remain in the 128 GB host's `~/.luxe/runs/<run_id>/`, and every `runs.json` row carries
 its `run_id`.
 
 ## Verdicts
@@ -99,13 +99,13 @@ neon reset-shortcut, the-game shuffle-shortcut) are the fixtures to watch.
 
 ## Other findings
 
-1. **m5's bench PATH has no `python`.** m1's login PATH has brew's
-   `python@3/libexec/bin`; m5's does not, and `python3` is not allowlisted,
-   so on m5 every model `python ...` exited 127 in every bench run to date.
+1. **The 128 GB host's bench PATH has no `python`.** The 64 GB host's login PATH has brew's
+   `python@3/libexec/bin`; the 128 GB host's does not, and `python3` is not allowlisted,
+   so on the 128 GB host every model `python ...` exited 127 in every bench run to date.
    Affects verification on the Python fixtures (lpe, isomer,
    nothing-ever-happens) equally across arms, so past comparisons hold;
-   absolute verification behavior on m5 was understated. `LUXE_BENCH_PY_PATH`
-   fixes it; the same gap is why 4 tests fail on m5 (they call `python`).
+   absolute verification behavior on the 128 GB host was understated. `LUXE_BENCH_PY_PATH`
+   fixes it; the same gap is why 4 tests fail on the 128 GB host (they call `python`).
 2. **PR #50 adds idle calls.** Python analyzers on `.js` now return a clean
    error instead of ~63 KB of noise; the error counts as idle. Better input
    for the model, worse for the gate. The idle-test change above covers it.

@@ -1,9 +1,9 @@
 # Validation menu (#4) and context pack (#2): A/B report
 
-2026-11-03, m5. Plan, gates and user decisions: `PLAN.md`. Per-run data:
+2026-11-03, big-host. Plan, gates and user decisions: `PLAN.md`. Per-run data:
 `runs.json` (180 runs, produced by `analyze.py`). Hand-verify verdicts:
 `HAND-VERIFY-champ.json` (48 unique patches) and `HAND-VERIFY-gemma.json` (26),
-summarized in `HAND-VERIFY.md`. Raw run directories were on m5 under
+summarized in `HAND-VERIFY.md`. Raw run directories were on the 128 GB host under
 `~/luxe-bench-tmp/vcab/acceptance/validation_context_ab_2026_11/<label>-<arm>/`
 and were deleted with that worktree on 2026-11-03 (user request) (events in `~/.luxe/runs/<run_id>/`; every row of `runs.json` carries its
 `run_id`).
@@ -123,15 +123,15 @@ the doc regression above is deterministic.
    `scripts.test` entry, so the-game is offered `npm test --silent`, which
    fails. The champion reported it honestly; it still cost calls. Affects the
    PR step's test run too.
-4. **Stale oMLX on m5.** The server had run since 2026-10-27 from the deleted
+4. **Stale oMLX on the 128 GB host.** The server had run since 2026-10-27 from the deleted
    `0.7.3rc1` Cellar (0.7.3 installed 2026-11-02). Qwen, already imported,
    kept working; Gemma failed every load with `No module named
    'transformers.models.gemma4'`. `luxe repair` restarted it in 6 s. The
    first Gemma pass (60 errors in 60 s) is kept under `gemma_infra_failed/`
-   on m5 and excluded from every number here.
-5. **m5 suite.** 4 tests fail on m5 on untouched main as well
+   on the 128 GB host and excluded from every number here.
+5. **big-host suite.** 4 tests fail on the 128 GB host on untouched main as well
    (bash process-group timeout, bash over-cap tail, the rglob canary, glob
-   partial results); harvest_2026_10 saw 2. Environment drift on m5, not this
+   partial results); harvest_2026_10 saw 2. Environment drift on the 128 GB host, not this
    branch.
 6. **Fixture history.** lpe-rope-calc has 1 commit before `base_sha` and
    the-game 3, so on 4 of 10 fixtures the pack's commit-subject part was near

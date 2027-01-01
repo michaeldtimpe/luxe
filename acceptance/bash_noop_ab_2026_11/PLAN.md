@@ -40,10 +40,10 @@ The first slice (hint/strip on lpe strict-flag + neon reset) still ended all
 4 runs via `post_write_idle_exit`. DEBUG dispatch logs showed three feeders,
 not one:
 
-1. **`python` exits 127 on m5's bench PATH** (brew ships `python3` only;
+1. **`python` exits 127 on the 128 GB host's bench PATH** (brew ships `python3` only;
    `python3` is not allowlisted). The model then tries `python3` (refused)
-   and `which python python3 2>/dev/null || ...` (refused). m1's login PATH
-   has `python` (brew `python@3/libexec/bin`), m5's does not, so every m5
+   and `which python python3 2>/dev/null || ...` (refused). The 64 GB host's login PATH
+   has `python` (brew `python@3/libexec/bin`), the 128 GB host's does not, so every the 128 GB host
    bench run so far gave the model a broken `python`.
 2. **Python analyzers refuse `.js` files** (PR #50). The refusal is an error,
    errors count as idle, and 4 such calls in one step trip the gate.
@@ -103,7 +103,7 @@ hand-verified class, wall, prompt tokens.
   report fall to 1/30 or fewer.
 - **Verdict:**
   - py succeeds: promote it default-ON as an environment fix, and record
-    that m5 baselines before it ran with a broken `python`.
+    that baselines on the 128 GB host before it ran with a broken `python`.
   - final succeeds: promote it (a loop change, but tool-less and only after a
     gate exit).
   - hint succeeds: promote it (an error string).

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Validation menu (#4) + context pack (#2) A/B driver (2026-11-03, m5).
+# Validation menu (#4) + context pack (#2) A/B driver (2026-11-03, big-host).
 # Usage (from the bench worktree):
 #   run_arms.sh <model_id> <label> <reps> <arm>=<ENV...> [<arm>=<ENV...> ...]
 # Interleaved: for each rep, every arm runs the 10 fixtures once, so arms

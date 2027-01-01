@@ -1,6 +1,6 @@
 # LUXE_TOOL_BUDGET_CTX A/B — 2026-08-12
 
-**Run:** m5, `Qwen3.6-35B-A3B-6bit`, 3 reps × 10 fixtures × 2 arms = 60 runs,
+**Run:** big-host, `Qwen3.6-35B-A3B-6bit`, 3 reps × 10 fixtures × 2 arms = 60 runs,
 settled tree (all 2026-08-12 tool fixes + wiring in place), sequential arms.
 Variants + criteria pinned pre-run: `variants_toolbudget_3rep.yaml`.
 

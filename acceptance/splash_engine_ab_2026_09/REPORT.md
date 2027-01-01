@@ -1,7 +1,7 @@
 # Splash vs oMLX engine A/B + luxe vs opencode harness — splash_engine_ab_2026_09
 
-**Model:** Qwen3.6-35B-A3B, 4-bit. **Host:** m5 (M5 Max, 128 GB). **Date:** 2026-09-24.
-**Engines:** oMLX 0.6.4 (`Qwen3.6-35B-A3B-4bit`, mlx-community, rsynced from m1) vs
+**Model:** Qwen3.6-35B-A3B, 4-bit. **Host:** big-host (M5 Max, 128 GB). **Date:** 2026-09-24.
+**Engines:** oMLX 0.6.4 (`Qwen3.6-35B-A3B-4bit`, mlx-community, rsynced from the 64 GB host) vs
 Splash 1.0.2 / brew `incoai/tap/splash` (`incoai/Qwen3.6-35B-A3B-Splash`, Inco's own
 4-bit package + mandatory DFlash 2 speculative draft, int8 KV default, reasoning on),
 one resident on :8000 at a time (oMLX stopped via `brew services` for the Splash arm,
@@ -15,7 +15,7 @@ neutral line, graded by luxe's `grade_fixture`; 10 fixtures × 2 reps/engine). P
 max is 4/5 on both harnesses here (`gh pr create` fails offline) — compare on outcome
 points + hand-verify, not the printed grade.
 **Method:** every number below is read from result.json/summary.json or hand-verified
-by reading diffs against fixture goal text — not either grader. Verified from m5,
+by reading diffs against fixture goal text — not either grader. Verified from the 128 GB host,
 `~/Downloads/luxe/acceptance/splash_engine_ab_2026_09/`, read-only except this file.
 
 ---
@@ -151,11 +151,11 @@ recovered via `~/.luxe/runs/<id>/synthesizer.md`, not the branch ref.
    DAMAGING/VACUOUS across all 60 of its cells.
 3. **Limits.** n=3/2 reps, 10 fixtures, one host. Single-champion policy still applies:
    Splash serves only 2 models, 4-bit only (bench champion is 6-bit), requires M3+
-   (excludes m1, neo; m4 eligible), has no oMLX admin API (`luxe pull`/`unload`/
+   (excludes the 64 GB host, the 8 GB host; the 48 GB host eligible), has no oMLX admin API (`luxe pull`/`unload`/
    `repair`/cold-cache don't apply), and defaults to temp=0 reasoning-on — a config
    difference from the champion's own defaults.
 4. **Options — not decided here.**
-   (a) add Splash as an opt-in `backends:` entry on m5/m4 for `luxe chat`/`luxe code`
+   (a) add Splash as an opt-in `backends:` entry on big-host/old-host for `luxe chat`/`luxe code`
    (`engine: llama-server` to suppress oMLX-specific diagnostics) — fits the existing
    chat-only carve-out, not a bench-path change;
    (b) a 6-bit-champion-vs-Splash-4bit bench, same weights family where possible,
@@ -184,7 +184,7 @@ Executes Verdict item 4(b) above: a same-family-where-possible bench of the pinn
 multi_turn_base), GSM8K, CodeNeedle, SWE-bench n=14, ARC/MMLU (in-process quant
 ablation), microbench, and maintain_suite. Full per-step rc/wall/headline tables,
 cited baselines, and anomaly notes: `suite/FACTS.md` (source for every number
-below). Root: `suite/` on m5; workaround code + logs in `suite/addendum/`.
+below). Root: `suite/` on the 128 GB host; workaround code + logs in `suite/addendum/`.
 
 ### Headline
 
@@ -233,7 +233,7 @@ reasons far less verbosely but still passes fewer functions (81.8%/75.0% vs
 ### SWE-bench n=14 — call it a tie, not a Splash win
 
 Raw classifier: 6-bit strong-or-plausible 8/14, Splash 11/14. Hand-read of the
-disagreements (no Docker FAIL_TO_PASS scoring available on m5) finds the
+disagreements (no Docker FAIL_TO_PASS scoring available on the 128 GB host) finds the
 classifier mis-ranking both directions: 6-bit's "strong" `sympy-12419` smuggles
 a stray debug file into the diff; Splash's `matplotlib-20826` lands on gold's
 exact line but scores only "plausible" on hunk-size mismatch. Net: a tie on

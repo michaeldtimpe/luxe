@@ -3,7 +3,7 @@
 Written ~01:45 CDT by the provisioning session. **Exploratory probe, not a
 promotion run.** The single-champion pin (`Qwen3.6-35B-A3B-6bit`) and every
 config/manifest are untouched. Nothing was committed on either host — the
-variants file is untracked on m1 and m5 by design; you review and commit.
+variants file is untracked on the 64 GB host and the 128 GB host by design; you review and commit.
 
 ---
 
@@ -16,7 +16,7 @@ zero `tool_reject`**. oMLX 0.5.7's `mlx_lm/tool_parsers/gemma4.py` is doing its
 job. The 2026-05-02 empty-chat_template blocker is gone.
 
 **They are also fast — the slow-vlm-engine risk did NOT materialize.** This was
-the other big risk (it is what demoted dense Qwen3.6-27B on m1/m4). Gemma 4
+the other big risk (it is what demoted dense Qwen3.6-27B on mid-host/old-host). Gemma 4
 chat-drill turns completed in 11-21s, comparable to or faster than the
 reference. oMLX is not routing them to the vlm path.
 
@@ -78,7 +78,7 @@ it is only data.
 ## 2. What was pulled
 
 All three from HuggingFace via `luxe pull --hf --yes` (the backup NAS is not mountable
-from m5). **64.7 GB in 6m33s wall — ~165 MB/s aggregate.**
+from the 128 GB host). **64.7 GB in 6m33s wall — ~165 MB/s aggregate.**
 
 | ref | size | wall |
 |---|---|---|
@@ -104,7 +104,7 @@ of deleted-but-still-open Qwen3.8 inodes the old server process was holding.
   acceptance/gemma4_r1_2026_08_19 --per-fixture-timeout 1800 --all`
 - **Launched**: 01:40 CDT, `nohup`, verified surviving ssh disconnect
   (`setsid` does not exist on macOS; nohup was used).
-- **PID**: `89947` on m5.
+- **PID**: `89947` on the 128 GB host.
 - **Arm-count rule fired**: probes finished before 02:15 CDT -> **all 4 arms**.
 - **Matrix** (4 arms x 10 fixtures = 40 runs), in the variants file's
   deliberate priority order:
@@ -125,7 +125,7 @@ of deleted-but-still-open Qwen3.8 inodes the old server process was holding.
 ### Is it still alive?
 
 ```sh
-ssh m5 'pgrep -f maintain_suite.run; wc -l ~/Downloads/luxe/acceptance/gemma4_r1_2026_08_19/history.jsonl'
+ssh big-host 'pgrep -f maintain_suite.run; wc -l ~/Downloads/luxe/acceptance/gemma4_r1_2026_08_19/history.jsonl'
 ```
 40 lines in `history.jsonl` = complete.
 
@@ -138,7 +138,7 @@ the manifest can be built at any time (it does not need the run to finish).
 Per the standing lesson that `stdout.log` gets overwritten, build and keep it:
 
 ```sh
-ssh m5 'cd ~/Downloads/luxe/acceptance/gemma4_r1_2026_08_19 && python3 -c "
+ssh big-host 'cd ~/Downloads/luxe/acceptance/gemma4_r1_2026_08_19 && python3 -c "
 import json
 for l in open(\"history.jsonl\"):
     e = json.loads(l)
@@ -198,15 +198,15 @@ structure for this report.
 ## 7. Reproduce the probes
 
 ```sh
-ssh m5 'cd ~/Downloads/luxe && set -a && . ~/.luxe/secrets.env && set +a &&
+ssh big-host 'cd ~/Downloads/luxe && set -a && . ~/.luxe/secrets.env && set +a &&
   .venv/bin/python -m luxe.cli smoke --chat --code --model gemma-4-26b-a4b-it-6bit'
 ```
 The per-turn tool-call tracer used for the trajectories above is at
-`~/pullhome/diag.py` on m5 (`.venv/bin/python ~/pullhome/diag.py <model-id>`);
+`~/pullhome/diag.py` on the 128 GB host (`.venv/bin/python ~/pullhome/diag.py <model-id>`);
 pull logs are in `~/pullhome/pull.log`, probe logs in `~/pullhome/probes/`.
 
-A ready-made builder is saved on m5 at `~/pullhome/build_manifest.sh`; run
-`ssh m5 "~/pullhome/build_manifest.sh" > acceptance/gemma4_run_id_manifest.tsv`.
+A ready-made builder is saved on the 128 GB host at `~/pullhome/build_manifest.sh`; run
+`ssh big-host "~/pullhome/build_manifest.sh" > acceptance/gemma4_run_id_manifest.tsv`.
 An initial (partial) manifest was already written to
-`acceptance/gemma4_run_id_manifest.tsv` on m5 — re-run the builder after the
+`acceptance/gemma4_run_id_manifest.tsv` on the 128 GB host — re-run the builder after the
 bench finishes to capture all 40 rows.

@@ -1,6 +1,6 @@
 # LUXE_POST_WRITE_IDLE_REPEATS — maintain_suite A/B
 
-**Run:** 2026-08-10, m5, `Qwen3.6-35B-A3B-6bit`, 3 reps × 10 fixtures × 2 arms
+**Run:** 2026-08-10, big-host, `Qwen3.6-35B-A3B-6bit`, 3 reps × 10 fixtures × 2 arms
 = 60 runs. Arms sequential (14:32→14:54 baseline, 14:54→15:14 treatment).
 Variants: `benchmarks/maintain_suite/variants_pwir_3rep.yaml`.
 
@@ -76,7 +76,7 @@ since no firing decision changed. They are substrate noise.
   its diff without re-reading the same file three times.
 - **Recommendation:** keep it opt-in, default OFF. Promoting a default on
   "changed nothing measurable" adds risk without evidence. It remains
-  available for the interactive path, where the pattern does occur (the m1
+  available for the interactive path, where the pattern does occur (the 64 GB host
   code drill shows a post-edit repeated read; see agents.sdd).
 
 If the switch is ever to be promoted, it needs a corpus where the pattern is

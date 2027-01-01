@@ -1,6 +1,6 @@
 # Champion document-config at 32/55 since 2026-11-19: diagnosis
 
-**Verdict: a serving-stack change, not a luxe regression.** oMLX 0.8.0 (installed on m5
+**Verdict: a serving-stack change, not a luxe regression.** oMLX 0.8.0 (installed on the 128 GB host
 2026-11-18 08:31) resolves a step-0 near-tie differently from 0.7.x, and deterministically. The
 run then takes a reading path that never reaches the `PM_NH_*` block. luxe's first request, the
 weights and the chat template are unchanged. Forensics only, no model runs (the GPU was busy

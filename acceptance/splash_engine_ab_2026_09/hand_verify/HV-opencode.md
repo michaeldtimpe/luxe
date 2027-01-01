@@ -1,4 +1,4 @@
-# Hand-verify: opencode agent harness, m5, 2026-09-24
+# Hand-verify: opencode agent harness, big-host, 2026-09-24
 
 ## 1. Scores (all 40 cells: outcome_points 3/3, score 4/4, timed_out=false, exit_code=0)
 

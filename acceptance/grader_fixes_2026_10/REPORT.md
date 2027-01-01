@@ -53,7 +53,7 @@ new_file_in_diff blocker` is line 117 of RESUME.md, inside a ```bash fence
 (lines 104–123). It is the same false positive. The other 16 human doc
 restructures prong 3 was calibrated on still fire.
 
-## Audit 2 — regrade of every collected fixture diff (`regrade.py`, on m5)
+## Audit 2 — regrade of every collected fixture diff (`regrade.py`, on big-host)
 
 Every collected diff in `harness_ab_2026_10` (`diff.patch`) and in
 `m5max_moe_r2_2026_10` + `tuning_2026_10` (`_review/*.diff`) was applied to
@@ -91,7 +91,7 @@ tuning_2026_10 changed.
 ## Reproduce
 
 ```bash
-# m5: old/ and new/ each hold benchmarks/maintain_suite/grade.py (+ __init__.py)
+# big-host: old/ and new/ each hold benchmarks/maintain_suite/grade.py (+ __init__.py)
 cd ~/luxe-bench-tmp/grader_fix && ~/Downloads/luxe/.venv/bin/python regrade.py
 # any host, from a checkout of the fixed grader:
 PYTHONPATH=. python acceptance/grader_fixes_2026_10/audit_commits.py <repo> 100000

@@ -1,6 +1,6 @@
 # LUXE_POST_WRITE_IDLE_REPEATS — second maintain_suite A/B
 
-**Run:** 2026-08-10, m5, `Qwen3.6-35B-A3B-6bit`, 3 reps × 10 fixtures × 2 arms
+**Run:** 2026-08-10, big-host, `Qwen3.6-35B-A3B-6bit`, 3 reps × 10 fixtures × 2 arms
 = 60 runs. Arms sequential (21:24→21:52 baseline, 21:52→22:19 treatment) at
 `98e2c22`, current substrate (`truncated_turn_retry` default-ON).
 Criteria fixed before the run in

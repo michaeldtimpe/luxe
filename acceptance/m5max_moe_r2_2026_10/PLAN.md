@@ -6,8 +6,8 @@ clears the single-champion carve-out. The champion pin
 a REPORT.md says otherwise *and* the user approves a promotion. Structure follows
 RESUME.md § "M5 Max MoE bake-off".
 
-**Host:** m5 (M5 Max 128 GB, oMLX 0.7.0, `max_model_memory: 96GB`, 862 GB
-free, `sleep 0`). Built and planned from m1; every run happens on m5.
+**Host:** big-host (M5 Max 128 GB, oMLX 0.7.0, `max_model_memory: 96GB`, 862 GB
+free, `sleep 0`). Built and planned from the 64 GB host; every run happens on the 128 GB host.
 
 ## Arms
 
@@ -15,8 +15,8 @@ All 6-bit affine, group 64 (champion parity), temperature 0 (luxe invariant).
 
 | # | label | weights | class | engine | provisioning |
 |---|---|---|---|---|---|
-| 1 | `qwen3.6-35b-a3b-6bit-ref` | on m5 | MoE 35B-A3B, VLM | vlm | none (champion) |
-| 2 | `qwen3.6-27b-6bit-ref` | on m5 | dense 27B, VLM | vlm | none (fallback) |
+| 1 | `qwen3.6-35b-a3b-6bit-ref` | on big-host | MoE 35B-A3B, VLM | vlm | none (champion) |
+| 2 | `qwen3.6-27b-6bit-ref` | on big-host | dense 27B, VLM | vlm | none (fallback) |
 | 3 | `muse-glimmer-30b-6bit` | `mlx-community/Muse-Glimmer-30B-6bit` (26.4 GB) | dense 28B, VLM | vlm | `luxe pull --hf` |
 | 4 | `k2-horizon-mova-36b-a4b-6bit` | **self-converted** from `IFM/K2-Horizon-MoVA-36B-A4B` | MoE 37B-A4B, text | llm? | download bf16 + convert (below) |
 | 5 | `laguna-xs-2.1-6bit` | `mlx-community/Laguna-XS-2.1-6bit` | MoE 33B-A3B, text | llm | `luxe pull --hf` |
@@ -43,7 +43,7 @@ refutation, not a win.
 
 ## Phases
 
-### P0 — preflight tool (m1, Fri) — BUILD FIRST
+### P0 — preflight tool (mid-host, Fri) — BUILD FIRST
 `benchmarks/maintain_suite/preflight.py`: reads a variants YAML, and per arm
 refuses to let a run burn on a plumbing failure. RESUME.md:727 proposed it;
 it would have caught all four of Glimmer's August blockers in seconds.
@@ -69,7 +69,7 @@ Live (one model at a time, minutes):
 Output: `preflight.json` + `PREFLIGHT.md` in the run dir; exit 1 on any FAIL.
 Tests in `tests/test_bench_preflight.py`, no oMLX dependency.
 
-### P1 — provisioning (m5, Fri evening, ~1–2 h, mostly download)
+### P1 — provisioning (big-host, Fri evening, ~1–2 h, mostly download)
 1. `luxe pull --hf` arms 3, 5, 6 (through oMLX's downloader — never a second
    `snapshot_download`).
 2. **K2 conversion** (arm 4):
@@ -95,7 +95,7 @@ Tests in `tests/test_bench_preflight.py`, no oMLX dependency.
 3. Record the registered model ids from `/v1/models`; correct the variants
    file if oMLX's id differs.
 
-### P2 — preflight all six (m5, ~20 min)
+### P2 — preflight all six (big-host, ~20 min)
 `preflight.py --variants variants_m5max_moe_r2.yaml --live --drill`.
 A FAIL drops only that arm and gets fixed or written up; it never blocks the
 others. Specific things to watch:
@@ -108,7 +108,7 @@ others. Specific things to watch:
   per turn. Policy: **each arm runs its shipped defaults at temp 0**; vendor
   sampling (Laguna benched at temp 1.0) is a caveat, not a per-arm tweak.
 
-### P3 — R1 elimination (m5, Fri night → Sat morning, ~6–8 h)
+### P3 — R1 elimination (big-host, Fri night → Sat morning, ~6–8 h)
 1 rep × 10 fixtures × 6 arms, `--per-fixture-timeout 1800 --all`.
 Precedent: 4 arms × 10 ≈ 4h10m. Arm order puts the references first and the
 arm we can most afford to lose last. Save the run-id manifest
@@ -122,9 +122,9 @@ counts) vs the references. `HAND-VERIFY.md`.
 `base_sha`, verification calls present.
 
 ### P4b — gated 4-bit track (added 2026-10-16, user decision)
-The m1/m4 manifests run 4-bit, which the 6-bit arms can't speak to. Weights
+The mid-host/old-host manifests run 4-bit, which the 6-bit arms can't speak to. Weights
 are pulled during R1 (`~/luxe-bench-tmp/r2/provision4.sh`, queued behind the
-6-bit chain): `Qwen3.6-35B-A3B-4bit` + `Qwen3.6-27B-4bit` (the m1/m4
+6-bit chain): `Qwen3.6-35B-A3B-4bit` + `Qwen3.6-27B-4bit` (the mid-host/old-host
 main/fallback, as references), `Laguna-XS-2.1-4bit`, `Muse-Glimmer-30B-4bit`
 (the 2026-08-10 conversion — its `embed_norm` concern is moot: the layer is
 `RMSNormNoScale`, no weights), `LiquidAI/LFM2.5-24B-A2B-MLX-4bit`, and K2
@@ -133,8 +133,8 @@ self-converted to 4-bit g64 from the same bf16 with the same recipe.
 hand-verify, plus both 4-bit references. A model that fails at 6-bit is not
 rescued by 4-bit. The 4-bit arms' own quant reference is the 4-bit champion
 (first arm of their variants file). Results bear on quality only — a 4-bit
-survivor still needs a `luxe smoke --chat --code` drill on m1 itself before
-any m1/m4 manifest change.
+survivor still needs a `luxe smoke --chat --code` drill on the 64 GB host itself before
+any mid-host/old-host manifest change.
 
 ### 3-rep rule (added 2026-10-16, user request)
 Every comparison where variance is a factor gets ≥3 reps. At temp=0 ~8/10
@@ -164,14 +164,14 @@ Code-correctness defects (K2 TypeError, LFM ImportError) are not budget
 artifacts — those eliminations stand regardless.
 
 ### P4d — ungated 4-bit head-to-head (added 2026-10-16, user request)
-"Make sure the 4-bit champs earn their place." The P4b gate meant the m1/m4
+"Make sure the 4-bit champs earn their place." The P4b gate meant the mid-host/old-host
 incumbents never faced most challengers at 4-bit. Full R1 for
 Laguna-4bit, LFM2.5-4bit and K2-4bit (self-converted, same recipe) against the
 incumbents already in `r1_4bit/`; both incumbents get 2 extra reps
-(`r2_4bit/`). Run on m5 (user: function on m1 is identical, only slower).
+(`r2_4bit/`). Run on the 128 GB host (user: function on the 64 GB host is identical, only slower).
 **If within one REAL of each other, differentiate on:** rep consistency,
 wall + tokens, engine (Qwen3.6 = vlm slow path), long multi-turn chat with turn
-carry (cache hit, turn-time drift), big-read drill, and fit on m4 (48 GB).
+carry (cache hit, turn-time drift), big-read drill, and fit on the 48 GB host.
 
 ### P5 — R2 confirmation (Sat night → Sun, ~12–20 h)
 Survivors + both references × 3 reps × 10. If more than two challengers
@@ -194,11 +194,11 @@ Two separate questions, two verdicts:
 1. **Champion:** a MoE challenger (K2 / Laguna / LFM) replaces Qwen3.6-35B-A3B
    only with ≥ parity on hand-verified 3-rep quality AND a material wall
    win. Ties keep the champion.
-2. **m5 dense fallback slot:** Glimmer vs Qwen3.6-27B, same bar.
+2. **The 128 GB host dense fallback slot:** Glimmer vs Qwen3.6-27B, same bar.
 Nothing is promoted by this plan — a promotion is a separate, user-approved
-change to `single_64gb.yaml` / `chat.yaml` `hosts.m5`. m1/m4 (60 GB) manifest
+change to `single_64gb.yaml` / `chat.yaml` `hosts.big-host`. mid-host/old-host (60 GB) manifest
 implications are a follow-up (they run 4-bit; not benched here).
-Losers' weights get deleted from m5 after the report; lessons.md + memory
+Losers' weights get deleted from the 128 GB host after the report; lessons.md + memory
 updated either way.
 
 ## Risks

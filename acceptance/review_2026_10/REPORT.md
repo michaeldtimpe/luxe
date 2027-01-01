@@ -34,7 +34,7 @@ landed as seven PRs, each one a signed fast-forward to main. The ruleset blocks 
 - **gitkit apply** injected `survey_notes.md` from a map saved at a different HEAD.
 - **Doctor's no-project path** dropped the `/write` fix. **The REPL's git-analysis hook** got no sub-prompt reader.
 - **Host coupling in tests:** about 34 tests ran the real `pgrep`/`lsof`, and the Keychain read was cached in an
-  order-dependent way. That was the `test_chat_smoke` failure on m1 while its oMLX was stale. An audit hook now
+  order-dependent way. That was the `test_chat_smoke` failure on the 64 GB host while its oMLX was stale. An audit hook now
   refuses those spawns outside tests marked `host_probes`.
 - **The 49 `test_mcp_pdf.py` tests ran nowhere.** CI now installs `[pdf]`.
 
@@ -63,7 +63,7 @@ Still above 25: `maintain_pipeline` (55), `maintain_suite.run.main` (50) and `ba
 three over 25 are vendored benchmark fixtures. `maintain_pipeline` and the bench `main` were deferred on purpose:
 both are on the benchmark path and were not part of this pass.
 
-## Benchmark verification (m5, `review_2026_10_ab/`, a local gitignored directory)
+## Benchmark verification (big-host, `review_2026_10_ab/`, a local gitignored directory)
 
 Champion `Qwen3.6-35B-A3B-6bit`, all 10 maintain_suite fixtures, 3 reps, with the two arms interleaved in each rep.
 
@@ -94,15 +94,15 @@ Champion `Qwen3.6-35B-A3B-6bit`, all 10 maintain_suite fixtures, 3 reps, with th
 
 | Host | Smoke time | Notes |
 |---|---|---|
-| m1 | 141 s | |
-| m5 | 12 s | |
-| neo | 50 s | Only after re-bootstrapping its llama-server LaunchAgent. It had not run since a reboot 7 days earlier — the known Background Task Management gap in CLAUDE.md, not a code issue. |
+| mid-host | 141 s | |
+| big-host | 12 s | |
+| small-host | 50 s | Only after re-bootstrapping its llama-server LaunchAgent. It had not run since a reboot 7 days earlier — the known Background Task Management gap in CLAUDE.md, not a code issue. |
 
 ## Left open (at close of the main pass)
 
 - Clean candidates for a future pass: `maintain_pipeline` (55), `maintain_suite.run.main` (50),
   `backend._stream_once` (28), and splitting `grade.py`'s `check_*` gates into a module.
-- **neo boot persistence** still needs the one-time approval in System Settings → Login Items.
+- **The 8 GB host boot persistence** still needs the one-time approval in System Settings → Login Items.
 - **The uv.lock drift** is still uncommitted on all three hosts.
 - **The `_git` test helper** has 15 copies, a consolidation skipped as too wide for this pass.
 
@@ -122,7 +122,7 @@ Full suite on the combined tree: 4039 passed (3961 + 78 new). `maintain_pipeline
 full trace of all 33 characterization runs (events, every `run_single` call, console text, report): identical before
 and after.
 
-**No-harm A/B** (m5, `review_2026_10_deferred_ab/`, local and gitignored). Champion, 10 fixtures × 3 reps,
+**No-harm A/B** (the 128 GB host, `review_2026_10_deferred_ab/`, local and gitignored). Champion, 10 fixtures × 3 reps,
 interleaved; ctl = `c1bfe24`, trt = `13a4508`. Each arm used its own bench runner and grader.
 
 | | ctl | trt |
@@ -141,10 +141,10 @@ default of 8080, which it does not have. The grader passed it anyway. It is the 
 six runs sent identically sized prompts for the first five steps, and trt rep1's step-5 *response* differed. The
 control runs diverge from each other the same way at step 9. **Verdict: no harm.**
 
-Smoke after deploy (`13a4508`): `luxe ready` and `luxe smoke --chat --code` READY on m1 (150 s), m5 (10 s) and
-neo (42 s).
+Smoke after deploy (`13a4508`): `luxe ready` and `luxe smoke --chat --code` READY on the 64 GB host (150 s), the 128 GB host (10 s) and
+the 8 GB host (42 s).
 
-Still open: neo boot persistence (the Login Items approval). Above-25 functions remaining outside vendored fixtures:
+Still open: the 8 GB host boot persistence (the Login Items approval). Above-25 functions remaining outside vendored fixtures:
 `scripts/toolcall_taxonomy.collect` (33), `chat/status.fields` (28) and `chat/cmd_models._model` (25); none is on
 the benchmark path.
 
@@ -158,5 +158,5 @@ Landed as one fast-forward, `706fef4..1adbd5e`. None is on the benchmark path, s
 | #45 | `scripts/toolcall_taxonomy.collect` C901 33 → 3; 53 test cases (31 mutations caught); report byte-identical on the real `~/.luxe` corpus (3,506 runs, 12 window/flag combinations) | `2243a52..592b46b` |
 | #46 | `chat/status.fields` C901 28 → 2, one builder per segment; characterization class (31 mutations caught); live status bar byte-identical | `ff79c3f..1adbd5e` |
 
-Full suite 4166 passed. Smoke READY on m1 (112 s), m5 (13 s) and neo (41 s). No function outside the vendored
+Full suite 4166 passed. Smoke READY on the 64 GB host (112 s), the 128 GB host (13 s) and the 8 GB host (41 s). No function outside the vendored
 benchmark fixtures is now above C901 24.

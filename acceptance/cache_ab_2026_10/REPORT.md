@@ -1,6 +1,6 @@
 # Prefix-cache A/B — reasoning round-trip (R) × cache-friendly compaction (C)
 
-**Date:** 2026-10-15 · **Host:** m5 (M5 Max, oMLX 0.7.0, started by hand for
+**Date:** 2026-10-15 · **Host:** big-host (M5 Max, oMLX 0.7.0, started by hand for
 the run and stopped after) · **Model:** `Qwen3.6-35B-A3B-6bit` (champion) ·
 **Code:** branch `cache-perf-telemetry` @ `0505bd0` (PR #30), worktree
 `~/luxe-bench-tmp/cache-ab` · **Suite:** maintain_suite, 10 fixtures × 3 reps
@@ -28,12 +28,12 @@ workspace. Run ids: `run_id_manifest.tsv`. Numbers: `analysis.md`
 
 (Score max is 5/run; a pass earns 4 because the bench never opens a PR.)
 
-Cache behaviour on m5, per continuation step (step N+1 vs step N's prompt):
+Cache behaviour on the 128 GB host, per continuation step (step N+1 vs step N's prompt):
 **zero cold steps in any arm.** Partial hits are almost entirely compaction
 rewrites — base 41 of 57 partial steps / 439k of 452k lost tokens; R 22/22;
 C 23/39; RC 21/24. The non-compaction remainder is small tail misses (≈13k
-tokens in base). The oMLX `<4096`-token store race seen on m1 (below) did
-not show up as cold steps here — every m5 maintain prompt shares a ≥2,048
+tokens in base). The oMLX `<4096`-token store race seen on the 64 GB host (below) did
+not show up as cold steps here — every the 128 GB host maintain prompt shares a ≥2,048
 cached system block.
 
 ## Per fixture (passes/reps, avg wall)
@@ -139,7 +139,7 @@ fires/run) and finished in 58s.
 - **oMLX 0.7.0 store race** (`scheduler.py` `_find_relevant_inflight_store`):
   the wait-for-in-flight-store only applies when restorable overlap ≥ one
   4,096 block, so a step whose previous prompt was <4,096 tokens races the
-  async tail-snapshot store. m1 history: continuation-step misses 35%
+  async tail-snapshot store. The 64 GB host history: continuation-step misses 35%
   (34/98) when prev <4,096 vs 0.8% (15/1,931) when ≥4,096; reproduced live
   2026-10-15 18:29. Server-side; candidate upstream issue. Mostly a chat
   problem — maintain prompts cross 4,096 within a few steps.

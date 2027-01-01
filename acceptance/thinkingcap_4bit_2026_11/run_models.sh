@@ -1,5 +1,5 @@
 #!/bin/bash
-# ThinkingCap 4-bit vs Qwen3.6-27B-4bit (m1's code_main/fallback), maintain_suite
+# ThinkingCap 4-bit vs Qwen3.6-27B-4bit (mid-host's code_main/fallback), maintain_suite
 # 10 fixtures x REPS, models interleaved per rep. Run from the bench worktree.
 # Usage: run_models.sh <reps> <label>=<model_id> [<label>=<model_id> ...]
 export PATH=/opt/homebrew/bin:$HOME/.local/bin:$PATH

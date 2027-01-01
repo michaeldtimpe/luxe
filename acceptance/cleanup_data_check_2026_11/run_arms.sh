@@ -1,5 +1,5 @@
 #!/bin/bash
-# cleanup data-litter live check (2026-11-20, m5): strict-flag under wide + FO, 3 reps.
+# cleanup data-litter live check (2026-11-20, big-host): strict-flag under wide + FO, 3 reps.
 # Arms: ctl (shipped defaults) vs fo=LUXE_FAILED_OUTPUT=1. See PLAN.md.
 # Usage (from the bench worktree):
 #   run_arms.sh <model_id> <label> <reps> <arm>=<ENV...> [<arm>=<ENV...> ...]

@@ -1,6 +1,6 @@
 # Plan: luxe consolidation refactor — dedup · extraction · layering
 
-**Executor:** Opus 5, running autonomously on m5 in `~/Downloads/luxe`.
+**Executor:** Opus 5, running autonomously on the 128 GB host in `~/Downloads/luxe`.
 **Verifier:** a separate Claude session will independently re-check everything against §7 after you finish — write the report it expects (§8).
 **User decisions already made (do not re-ask):**
 

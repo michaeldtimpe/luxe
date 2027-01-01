@@ -1,15 +1,15 @@
-# ~/dotfiles/luxe/neo.yaml — luxe chat config for neo (A18 Pro, 8 GB).
+# ~/dotfiles/luxe/neo.yaml — luxe chat config for small-host (A18 Pro, 8 GB).
 #
-# Lives in dotfiles, NOT in the luxe repo. The previous neo deploy edited
+# Lives in dotfiles, NOT in the luxe repo. The previous small-host deploy edited
 # luxe's own configs/chat.yaml and pinned it with `git update-index
 # --skip-worktree`; that hid the file from `git status` while still blocking
 # every checkout and pull ("Please commit your changes" with a clean tree —
 # it cost 78 commits of drift). Out-of-tree + `--config` cannot do that.
 #
 # Usage:  luxe chat --config ~/dotfiles/luxe/neo.yaml     (or just `luxe-chat`,
-#         which picks this up automatically on neo — see dotfiles/bin/luxe-chat)
+#         which picks this up automatically on small-host — see dotfiles/bin/luxe-chat)
 #
-# neo does not run MLX/oMLX. The 35B champion does not fit in 8 GB, so luxe
+# small-host does not run MLX/oMLX. The 35B champion does not fit in 8 GB, so luxe
 # here drives the neo-llm-bench-validated small-model pair through llama.cpp's
 # router server on :8080 (LaunchAgent com.micromind.llama-server, presets in
 # ~/dotfiles/luxe/neo-models.ini). The endpoint is OpenAI-compatible, which is
@@ -25,8 +25,8 @@
 # Benchmark/maintain never read this file — it is chat-only, like chat.yaml.
 omlx_base_url: "http://127.0.0.1:8081"
 
-# Single local endpoint: the llama.cpp router. The fleet backends (m5 etc.)
-# are deliberately absent — neo is the box you use when you're ON it, and a
+# Single local endpoint: the llama.cpp router. The fleet backends (big-host etc.)
+# are deliberately absent — small-host is the box you use when you're ON it, and a
 # 2400s remote-dense timeout is not a posture that makes sense here.
 backends:
   local:
@@ -60,10 +60,10 @@ backends:
         include: true
 
 profile:
-  name: "Interactive chat (neo / single-model)"
+  name: "Interactive chat (small-host / single-model)"
   description: "luxe chat on K2-Horizon-3.7B via the llama.cpp router."
   # Honest numbers for this box (declarative only — nothing reads them).
-  # The pre-router neo config claimed 16 GB; neo has 8. Peak measured on the
+  # The pre-router small-host config claimed 16 GB; small-host has 8. Peak measured on the
   # 2026-08-03 ctx ladder: 3.66 GB llama RSS with the 4B resident at c=16384.
   memory_budget_gb: 8
   peak_model_gb: 3.7
@@ -77,7 +77,7 @@ profile:
 # is what luxe puts in the request `model` field and what the router routes
 # on. A mismatch surfaces as a model-not-found at first turn.
 hosts:
-  neo:                                     # A18 Pro, 8 GB
+  small-host:                                     # A18 Pro, 8 GB
     main: "K2-Horizon-3.7B"         # 2026-08-03 double bake-off winner (micro-mind lessons.md)
     fallback: "K2-Horizon-3.7B"     # same model — see header note
     # Pinned to the router's --ctx-size 16384; luxe must not offer a window

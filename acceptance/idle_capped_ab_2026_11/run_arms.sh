@@ -1,5 +1,5 @@
 #!/bin/bash
-# capped idle test A/B driver (2026-11-19, m5; copied from idle_narrow_ab_2026_11).
+# capped idle test A/B driver (2026-11-19, big-host; copied from idle_narrow_ab_2026_11).
 # Usage (from the bench worktree):
 #   run_arms.sh <model_id> <label> <reps> <arm>=<ENV...> [<arm>=<ENV...> ...]
 # Interleaved: for each rep, every arm runs the 10 fixtures once, so arms

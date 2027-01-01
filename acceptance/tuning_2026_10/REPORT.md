@@ -2,7 +2,7 @@
 
 User request (2026-10-17, after m5max_moe_r2): understand Qwen3.8-27B and
 muse-glimmer-30B better; see whether luxe can be tuned for them. All runs on
-m5 (M5 Max 128 GB, oMLX 0.7.0), shipped defaults. Per-run grades:
+The 128 GB host (M5 Max, oMLX 0.7.0), shipped defaults. Per-run grades:
 [HAND-VERIFY.md](HAND-VERIFY.md).
 
 ## Verdicts
@@ -95,14 +95,14 @@ are unchanged. 3 reps each, 60-min cap. Grades:
    (0f04e9a).**
    - A run that aborts at max steps used to commit its partial edit like a
      finished one (neon rep2 printed PASS on a constructor that throws).
-   - Across m5's corpus, 111 runs ended at max steps with a diff: ~4 of ~600
+   - Across the 128 GB host's corpus, 111 runs ended at max steps with a diff: ~4 of ~600
      champion runs, and frequently on challengers (GLM 12/75, Laguna 12/39).
    - Now labelled, default ON (no model call): report and commit-body note,
      a draft PR never auto-promoted on green CI, a `step_limit_incomplete`
      event, and a bench ⚠ on the row.
    - Opt-in `LUXE_STEP_LIMIT_FINISH=1` adds one ≤8-step pass that shows the
      model its diff.
-   - E2E on m5 with the champion at `max_steps: 6` (`steplimit_e2e/`):
+   - E2E on the 128 GB host with the champion at `max_steps: 6` (`steplimit_e2e/`):
      - labelling fired on both diff-producing runs and not on the no-diff
        run;
      - the finish pass ended on its own on shuffle (label cleared);

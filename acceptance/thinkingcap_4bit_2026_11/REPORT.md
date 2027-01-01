@@ -1,11 +1,11 @@
 # ThinkingCap 4-bit vs Qwen3.6-27B-4bit (2026-11-19, hand-verified 2026-11-20)
 
-**Question:** is `ThinkingCap-Qwen3.6-27B-OptiQ-4bit` (tc4) a better m1 `luxe code`
-model than the incumbent `Qwen3.6-27B-4bit` (ref4, m1's `code_main`)? This is the
+**Question:** is `ThinkingCap-Qwen3.6-27B-OptiQ-4bit` (tc4) a better `luxe code`
+model for the 64 GB host than the incumbent `Qwen3.6-27B-4bit` (ref4, the 64 GB host's `code_main`)? This is the
 4-bit follow-up the 6-bit report (`../thinkingcap_27b_2026_10/HAND-VERIFY.md`) said was
 untested.
 
-**Run:** m5, maintain_suite, 10 fixtures x 3 reps x 2 arms, models interleaved per rep,
+**Run:** big-host, maintain_suite, 10 fixtures x 3 reps x 2 arms, models interleaved per rep,
 shipped defaults, `--work-dir ~/.luxe/bench-workspace`, driver `run_models.sh`. Started
 2026-11-19 12:51, `DONE` 15:42 (`arms.log`), every arm rc=0, no stalls.
 
@@ -40,7 +40,7 @@ ThinkingCap on llm) does not apply here. Checked from config.json, not from serv
 
 **Weights:** OptiQ is a mixed-precision quant (4-bit base, 498 per-layer overrides). It is
 4 GB larger and decodes ~14% slower. The whole wall win comes from generating fewer
-tokens, and 31% fewer prompt tokens is the part that should carry over to m1, where the
+tokens, and 31% fewer prompt tokens is the part that should carry over to the 64 GB host, where the
 dense 27B is prefill-bound.
 
 ## Per fixture
@@ -124,14 +124,14 @@ appears to cost coverage on the one enumerate-everything fixture.
 
 ## Recommendation
 
-Not a clear win, so **m1's manifest stays unchanged** pending a decision. What a switch
-would buy and cost on m1:
+Not a clear win, so **the 64 GB host's manifest stays unchanged** pending a decision. What a switch
+would buy and cost on the 64 GB host:
 
-- for: ~31% less prefill and ~48% less decode per task; on m1 the 27B-4bit is the slow
+- for: ~31% less prefill and ~48% less decode per task; on the 64 GB host the 27B-4bit is the slow
   path (prefill-bound), so this is the most likely benefit to carry over.
-- against: 4 GB more weights (19 vs 15 GB) inside m1's ~36 GB wired budget next to the
+- against: 4 GB more weights (19 vs 15 GB) inside the 64 GB host's ~36 GB wired budget next to the
   MoE main, and a reproducible coverage gap on enumerate-everything tasks (3/3 here, 2/3 at 6-bit).
-- not yet measured: m1 wall itself (the planned m1 slice).
+- not yet measured: the wall time on the 64 GB host itself (the planned slice on the 64 GB host).
 
 ## Re-score note (2026-11-20, later the same day)
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# idle-wide re-run driver (2026-11-20, m5; copied from failed_output_ab_2026_11). Arms: fo vs fowide, both LUXE_FAILED_OUTPUT=1.
+# idle-wide re-run driver (2026-11-20, big-host; copied from failed_output_ab_2026_11). Arms: fo vs fowide, both LUXE_FAILED_OUTPUT=1.
 # Arms: ctl (shipped defaults) vs fo=LUXE_FAILED_OUTPUT=1. See PLAN.md.
 # Usage (from the bench worktree):
 #   run_arms.sh <model_id> <label> <reps> <arm>=<ENV...> [<arm>=<ENV...> ...]

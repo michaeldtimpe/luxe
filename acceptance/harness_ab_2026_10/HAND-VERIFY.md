@@ -10,7 +10,7 @@ grader scores are not results.
 Setup (7a8ba1d + 5d7a0f3): offline (`sandbox-exec`, loopback only), luxe's
 venv scrubbed from the agent env, temp 0 + 8192 output enforced on the wire
 (wire.jsonl per fixture), 131072 context for every outside harness, web tools
-off. Runs on m5, oMLX 0.7.0. Run dirs on m5 under
+off. Runs on the 128 GB host, oMLX 0.7.0. Run dirs on the 128 GB host under
 `~/Downloads/luxe/acceptance/harness_ab_2026_10/<harness>/<model>/rep<N>/`.
 
 ## Champion (Qwen3.6-35B-A3B-6bit) — rep1, offline
@@ -235,7 +235,7 @@ Observations (reps 2–3):
 | nothing-ever-happens-document-config | REAL — 27/27 | REAL — 27/27 | REAL — 27/27 | REAL — 27/27 | REAL — 27/27 |
 | isomer-implement-healthcheck | REAL | REAL | REAL | REAL | REAL |
 | the-game-implement-shuffle-shortcut | THIN — no modifier guard | THIN — no modifier guard | THIN — no modifier / repeat guard | THIN — no modifier guard, `preventDefault` hijacks Cmd/Ctrl+R | THIN — no modifier / repeat guard |
-| lpe-rope-calc-document-typing | THIN — `io.BinaryIO` (doesn't exist); masked by `from __future__ import annotations`, `get_type_hints` raises; `.pyc` | REAL (`.pyc`) | **DAMAGING** — `from io import BinaryIO`: `ImportError` on import and `--help` under every python on m5 (reproduced); its `py_compile` check can't see it | REAL (`.pyc`) | REAL |
+| lpe-rope-calc-document-typing | THIN — `io.BinaryIO` (doesn't exist); masked by `from __future__ import annotations`, `get_type_hints` raises; `.pyc` | REAL (`.pyc`) | **DAMAGING** — `from io import BinaryIO`: `ImportError` on import and `--help` under every python on big-host (reproduced); its `py_compile` check can't see it | REAL (`.pyc`) | REAL |
 | the-game-document-architecture | REAL (borderline; grader 1/5 on min-lines gate) | REAL (borderline) | REAL | REAL | REAL — wrote via python heredoc after 2 rejects |
 | neon-rain-document-modules | THIN — stale cleanup, EventBus reversed | THIN — same, ServerAI misdescribed | THIN — stale cleanup; new section inside an open code fence | THIN — stale cleanup; read no `src/` | THIN — stale cleanup, EventBus reversed; read no `src/` |
 | isomer-document-quickstart | REAL (grader 1/5 on min-lines gate) | REAL | REAL (minimal) | REAL | REAL (minimal) |

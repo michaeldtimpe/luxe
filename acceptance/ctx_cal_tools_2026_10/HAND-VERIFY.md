@@ -1,8 +1,8 @@
 # Hand-verify — LUXE_CTX_CAL_TOOLS no-harm (2026-10-20)
 
 The diffs were dumped per run from each bench clone's reflog to
-`m5:~/luxe-bench-tmp/calt/diffs/<fixture>.<arm><rep>.diff`. Code was run in
-`m5:~/luxe-bench-tmp/hv_calt/`.
+`big-host:~/luxe-bench-tmp/calt/diffs/<fixture>.<arm><rep>.diff`. Code was run in
+`big-host:~/luxe-bench-tmp/hv_calt/`.
 
 Nine fixtures produced one diff, shared by all six runs. Each verdict applies to both arms.
 

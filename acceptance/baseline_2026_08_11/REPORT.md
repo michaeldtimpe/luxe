@@ -1,6 +1,6 @@
 # maintain_suite baseline — 2026-08-11
 
-**Run:** 07:08→07:36, m5, `Qwen3.6-35B-A3B-6bit`, 3 reps × 10 fixtures = 30
+**Run:** 07:08→07:36, big-host, `Qwen3.6-35B-A3B-6bit`, 3 reps × 10 fixtures = 30
 runs at `f1b3a90`. **No env overrides** — this measures the shipped defaults.
 Variants: `benchmarks/maintain_suite/variants_baseline_3rep.yaml`.
 
