@@ -1,5 +1,52 @@
 # luxe — session resume document
 
+## ⇒ SESSION NOTE (2027-01-01, all three hosts): chat can download, research, read PDFs and look at images; history rewritten; machine roles moved to a private site file
+
+`main` is at `9b487e59`. Pull requests 75 to 86 landed on 2026-12-31 and 2027-01-01 (82 was closed, superseded by 83), each by
+branch, CI and fast-forward. **Every commit id from before 2026-12-31 changed** (history was rewritten that day): find older
+commits by subject, not by id. All three hosts run `9b487e59`; `luxe ready` passes on each.
+
+**2026-12-31**
+- **Repository hygiene.** The public files name roles, not machines ("the 128 GB host"). `tests/test_repo_hygiene.py`
+  fails on private-looking values in tracked files; made-up values to use are listed in that test.
+- **Profiles and the site file (PR 78).** `configs/chat.yaml` has `profiles:` (`big`, `mid`); which machine has which
+  profile, and private backends, live in `~/.luxe/site.yaml` (`luxe site`, `luxe site profile <name>`). A host with no
+  profile runs the champion and `luxe ready` fails with the fix. **Trap met the next day:** anything that runs luxe
+  with its own `HOME` (a sandboxed harness) has no site file and silently gets the champion, not the host's main.
+- **Tool-call text (PRs 75, 77, 81), all opt-in and unbenched.** `textfallback_recovered` telemetry;
+  `LUXE_TOOLCALL_QUOTE_GUARD=1`; `LUXE_TEXT_FALLBACK=strict` (a call is recovered from reply text only when the
+  reply is nothing but that call; the nudge is off unless `LUXE_TEXT_FALLBACK_MAX_NUDGES` is set).
+- **SWE-bench compare pass (PR 83):** `--compare-of` over two stored patches.
+
+**2027-01-01 (chat only; nothing in `TOOL_FNS`, the benchmark path passes no extra tools or context)**
+- **`web_download` and `web_capture` (PR 84).** One video (yt-dlp, fixed argv) or one file into `download_dir`, only
+  with `/web` and write mode on; a blocked page is read through the operator's own capture command from the site file.
+  Known residual in `web.sdd`: both programs do their own network I/O; only the first URL is checked.
+- **Session guide and `/research` (PR 84).** The model is told what is off and how the user turns it on, which MCP
+  servers are not attached, and the site file's `guidance:` lines. `/research` is one read-only turn with a hard
+  budget in code (6 searches, 8 page loads).
+- **`mcp_image` (PR 85):** an opt-in MCP module (convert, resize, crop, rotate, strip metadata; new files only),
+  extra `[image]`.
+- **Reading PDFs and looking at images (PR 86, `src/luxe/media/`).** `read_pdf`, `ocr_image`, `ocr_pdf_page`,
+  `image_info`, and with a vision model `view_image`, `view_pdf_page` and `web_page`'s `look`. Looking is a separate
+  tool-less call to the turn's own model; no image data enters messages or transcripts; offered only when the local
+  server's catalog marks the model `vlm` and the endpoint is this machine. `pillow` and `pypdf` joined the `chat`
+  extra. `web_page` is exempt from the repeat-call guard.
+- Each of PRs 84 to 86 had a live check on the 64 GB host before landing (a real download, text read off an image, a
+  PDF page seen, a page screenshot described). **None of it is benched**: it changes what a chat offers, not a score.
+
+**Quoted-call probe (`scripts/quoted_call_probe.py`, 20 prompts whose right answer quotes a call and makes none).**
+Calls that were run, legacy / strict / strict with one nudge: the 8 GB host's 4B 11 / 4 / 5; the champion 16 / 8 / 10;
+Glimmer 16 / 10 / 10. Strict stops every call luxe recovered from mixed reply text. What remains comes from the
+server as real structured calls (all 10 on Glimmer, 6 of 8 on the champion), which luxe's fallback cannot stop. The
+gate for promoting strict was 0, so **strict stays opt-in** and the champion 10x3 no-harm arm was not spent. No
+acceptance record was written for these probes; the raw outputs are not in the repo.
+
+**Open**
+- The server-side phantom calls above (oMLX 0.8.9); re-test on a stable 0.8.10.
+- `web_download`, the session guide, `/research` and the media tools have no bench and no taxonomy data yet.
+- On a remote backend a session gets the text tools only (no look tools), by design.
+
 ## ⇒ SESSION NOTE (2026-12-31, mid-host + big-host) — December catch-up; oMLX phantom tool calls reproduced; no code change today
 
 This file had no entry since 2026-11-22. `main` is at `388bf6f` (35 commits since then, none today).
