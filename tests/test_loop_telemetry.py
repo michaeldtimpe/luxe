@@ -9,11 +9,14 @@ or the loop's control flow — it is telemetry, not a gate.
 
 from __future__ import annotations
 
+import json
+
+import httpx
 import pytest
 
 import luxe.agents.loop as loop_mod
 from luxe.agents.loop import _parse_text_tool_calls, run_agent
-from luxe.backend import ChatResponse, GenerationTiming, ToolCallResponse
+from luxe.backend import Backend, ChatResponse, GenerationTiming, ToolCallResponse
 from luxe.config import RoleConfig
 from luxe.tools.base import ToolDef
 
@@ -49,11 +52,12 @@ def _tools():
     return {"read_file": lambda args: (f"contents of {args.get('path', '')}", None)}
 
 
-def _resp(text: str = "", tool_calls=None) -> ChatResponse:
+def _resp(text: str = "", tool_calls=None, **extra) -> ChatResponse:
     return ChatResponse(
         text=text, tool_calls=tool_calls or [],
         finish_reason="tool_calls" if tool_calls else "stop",
-        timing=GenerationTiming(prompt_tokens=10, completion_tokens=10))
+        timing=GenerationTiming(prompt_tokens=10, completion_tokens=10),
+        **extra)
 
 
 @pytest.fixture
@@ -147,7 +151,7 @@ class TestTextfallbackRecoveredEvents:
         result = _run(backend, "tel-recovered")
         recs = [f for k, f in events if k == "textfallback_recovered"]
         assert recs == [{"phase": "main", "step": 0, "name": "read_file",
-                         "form": "tag",
+                         "where": "loop", "form": "tag",
                          "outside_chars": len("SENTINEL the page says"),
                          "reply_chars": len(text)}]
         assert "SENTINEL" not in repr(events)
@@ -177,6 +181,52 @@ class TestTextfallbackRecoveredEvents:
     def test_nothing_recovered_means_no_event(self, events, resp):
         _run(_ScriptedBackend([resp]), "tel-none")
         assert [k for k, _ in events if k == "textfallback_recovered"] == []
+
+
+class TestBackendRecoveryEvents:
+    """`Backend.chat` salvages text calls before the loop sees the text."""
+
+    def _real(self, text):
+        sent: list[dict] = []
+
+        def reply(request):
+            sent.append(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{
+                "message": {"content": text if len(sent) == 1 else "done"},
+                "finish_reason": "stop"}]})
+
+        backend = Backend(model="m", base_url="http://test")
+        backend._client = httpx.Client(transport=httpx.MockTransport(reply),
+                                       base_url="http://test")
+        return backend, sent
+
+    def test_event_says_backend_and_carries_the_record(self, events):
+        text = f"SENTINEL the page says {BLOCK}"
+        backend, sent = self._real(text)
+        result = _run(backend, "tel-backend")
+        recs = [f for k, f in events if k == "textfallback_recovered"]
+        assert recs == [{"phase": "main", "step": 0, "name": "read_file",
+                         "where": "backend", "form": "tag", "calls": 1,
+                         "outside_chars": len("SENTINEL the page says"),
+                         "reply_chars": len(text)}]
+        assert "SENTINEL" not in repr(events)
+        assert [c.name for c in result.tool_calls] == ["read_file"]
+        assert len(sent) == 2
+
+    def test_the_record_changes_no_request(self, events):
+        """Same structured call with and without the record: same requests."""
+        def scripted(record):
+            return _ScriptedBackend([_resp(
+                tool_calls=[ToolCallResponse(id="recovered_call_0",
+                                             name="read_file",
+                                             arguments={"path": "x"})],
+                text_recovery=record)])
+        plain, recorded = scripted(None), scripted(
+            {"form": "tag", "calls": 1, "outside_chars": 3, "reply_chars": 9})
+        _run(plain, "tel-plain")
+        assert [k for k, _ in events if k == "textfallback_recovered"] == []
+        _run(recorded, "tel-recorded")
+        assert plain.calls == recorded.calls
 
 
 class TestToolRejectEvents:
