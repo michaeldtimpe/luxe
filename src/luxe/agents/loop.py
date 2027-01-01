@@ -89,6 +89,7 @@ from luxe.context import (
     estimate_tools_tokens,
     tool_result_clamp_chars,
 )
+from luxe import quoteguard as _quoteguard
 from luxe import secrets as _secrets
 from luxe.run_state import append_event, save_messages
 from luxe.spec import Spec
@@ -1502,6 +1503,22 @@ def _redact_secrets(run: _Run, executed: ToolCall, step: int,
                    f"{executed.name} output")
 
 
+def _neutralise_markup(run: _Run, executed: ToolCall, step: int,
+                       emit: Callable[..., None]) -> None:
+    """LUXE_TOOLCALL_QUOTE_GUARD (agents.sdd): break tool-call markup in a
+    dispatched call's result AND error, at the redaction's choke point and
+    with its reach. Off, or no marker in the text: nothing is touched."""
+    if not run.flags.toolcall_quote_guard:
+        return
+    executed.result, count = _quoteguard.neutralise(executed.result)
+    if executed.error:
+        executed.error, more = _quoteguard.neutralise(executed.error)
+        count += more
+    if count:
+        emit("toolcall_markup_neutralised", step=step, name=executed.name,
+             count=count)
+
+
 def _dispatch_one(run: _Run, st: LoopState, result: AgentResult,
                   tc: ToolCallResponse, step: int, effective_ctx: int,
                   emit: Callable[..., None]) -> bool:
@@ -1558,6 +1575,7 @@ def _dispatch_one(run: _Run, st: LoopState, result: AgentResult,
                  step + 1, tc.name, _args_preview(tc.arguments))
     executed = dispatch_tool(tc.name, tc.arguments, run.tool_fns)
     _redact_secrets(run, executed, step, emit)
+    _neutralise_markup(run, executed, step, emit)
     logger.debug("tool done name=%s wall_s=%.2f error=%s bytes_out=%d",
                  tc.name, getattr(executed, "wall_s", 0.0) or 0.0,
                  (getattr(executed, "error", None) or "")[:200] or None,
