@@ -254,6 +254,15 @@ class PageSession:
         elif action == "back":
             page = self._require_page()
             page.go_back(timeout=timeout_ms, wait_until="domcontentloaded")
+        elif action == "look":
+            # Guarded before AND after: a page can navigate by itself. Bytes,
+            # not a file: a screenshot that finishes after the caller gave up
+            # would otherwise be written with nobody left to delete it.
+            page = self._require_page()
+            self._guard(page)
+            image = page.screenshot(type="png", timeout=timeout_ms)
+            self._guard(page)
+            return {"url": page.url, "image": image}
         else:
             raise WebError(f"web_page: unknown action {action!r}")
 

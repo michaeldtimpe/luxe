@@ -127,6 +127,16 @@ def _native_tools(ctx: CommandContext) -> None:
         # escape(): a note naming an extra like "[web]" is valid Rich markup,
         # and unescaped it renders as "needs  extra" with the name swallowed.
         ctx.console.print(f"  [green]·[/] {extra}  [dim]({escape(note)})[/]")
+    from luxe.media.tools import availability as _media_availability
+    entry = ctx.slots.active_entry()
+    vision = modelcaps.vision_for_model(
+        ctx.slots.backend, ctx.slots.model_for("chat"),
+        engine=entry.engine if entry else "")
+    media = _media_availability("" if vision.usable else vision.reason)
+    for name, why in media.items() if configured else ():
+        mark, note = (("yellow", f"withheld — {why}") if why
+                      else ("green", "always on — reads files only"))
+        ctx.console.print(f"  [{mark}]·[/] {name}  [dim]({escape(note)})[/]")
     # The /web surface is gated, so it is listed separately from the
     # always-on extras above.
     if ctx.session.web_enabled:
@@ -144,6 +154,12 @@ def _native_tools(ctx: CommandContext) -> None:
         else:
             ctx.console.print("  [yellow]·[/] web_answer  "
                               "[dim](withheld — no BRAVE_ANSWERS_API_KEY)[/]")
+        from luxe.web.browser import availability as _browser_availability
+        if _browser_availability().ok:
+            look = ("with look" if vision.usable
+                    else f"look withheld — {vision.reason}")
+            ctx.console.print("  [green]·[/] web_page  [dim]"
+                              f"({escape(f'/web on, {look}')})[/]")
         from luxe.web.capture import program as _capture_program
         if _capture_program(ctx.slots.cfg.capture):
             ctx.console.print("  [green]·[/] web_capture  [dim](/web on — your "

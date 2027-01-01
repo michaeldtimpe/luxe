@@ -24,15 +24,20 @@ started with `jinja = true` and applies the GGUF's own template, and the 8 GB ho
 (`luxe smoke --chat --code`, 2026-08-13). The gemma failure mode this module
 exists for is an oMLX-silently-drops-`tools` behaviour; llama-server instead
 errors on a template that cannot render them.
+
+Vision (2027-01-01) is the opposite default: a model is shown an image only when
+the catalog says it takes one, and only on an endpoint on this machine.
 """
 
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from luxe.chat import origin as origin_mod
+from luxe.config import ENGINE_LLAMA_SERVER, ENGINE_OMLX
 
 # Where a model directory keeps its chat template, in preference order.
 _TEMPLATE_FILES = ("chat_template.jinja", "chat_template.json",
@@ -94,11 +99,31 @@ def from_template(model_dir: str | Path) -> ToolCapability:
         "system/user/assistant only), and oMLX silently drops the tools array")
 
 
+@dataclass(frozen=True)
+class VisionCapability:
+    state: str = UNKNOWN
+    reason: str = ""
+
+    @property
+    def usable(self) -> bool:
+        """An image is sent only to a model KNOWN to take one."""
+        return self.state == SUPPORTED
+
+
+#: Engines that run on the operator's own hardware. An unknown one is not local.
+_LOCAL_ENGINES = frozenset({ENGINE_OMLX, ENGINE_LLAMA_SERVER})
+#: How long a failed or unhelpful catalog read is believed.
+VISION_RETRY_S = 60.0
+
 _cache: dict[tuple[str, str], ToolCapability] = {}
+_vision_cache: dict[tuple[str, str], VisionCapability] = {}
+_vision_asked_at: dict[tuple[str, str], float] = {}
 
 
 def reset_cache() -> None:
     _cache.clear()
+    _vision_cache.clear()
+    _vision_asked_at.clear()
 
 
 def note_catalog(base_url: str, records) -> None:
@@ -111,6 +136,8 @@ def note_catalog(base_url: str, records) -> None:
     the fail-open default that would otherwise send a tool surface to a model
     that silently ignores it. Only ever populates the cache for records that
     actually carry the field; anything else is left UNKNOWN.
+
+    Vision is learned the same way, from oMLX's `model_type` ("vlm").
     """
     if not base_url or not records:
         return
@@ -118,6 +145,12 @@ def note_catalog(base_url: str, records) -> None:
         if not isinstance(rec, dict):
             continue
         mid = rec.get("id")
+        kind = rec.get("model_type")
+        if mid and isinstance(kind, str) and kind:
+            _vision_cache[(base_url, mid)] = (
+                VisionCapability(SUPPORTED, "the server lists the model as a vlm")
+                if kind == "vlm" else VisionCapability(
+                    UNSUPPORTED, "this model does not take images"))
         params = rec.get("supported_parameters")
         if not mid or not isinstance(params, list) or not params:
             continue
@@ -166,3 +199,29 @@ def for_model(backend, model_id: str) -> ToolCapability:
         cap = ToolCapability(UNKNOWN, "capability probe failed")
     _cache[key] = cap
     return cap
+
+
+def vision_for_model(backend, model_id: str, *, engine: str) -> VisionCapability:
+    """Can `model_id` be shown an image on this endpoint? Never raises.
+
+    `engine` is the active `backends:` entry's. Both it and the address must be
+    local: an image must not leave this machine, so a server elsewhere on the
+    network gets none either, and is not even asked.
+    """
+    base_url = getattr(backend, "base_url", "") or ""
+    if engine not in _LOCAL_ENGINES or not origin_mod.endpoint_is_local(base_url):
+        return VisionCapability(
+            UNKNOWN, "images are only shown to a model served on this machine")
+    key = (base_url, model_id)
+    asked = _vision_asked_at.get(key)
+    if key not in _vision_cache and (
+            asked is None or time.monotonic() - asked >= VISION_RETRY_S):
+        from luxe.chat.doctor import _LIVENESS_TIMEOUT_S
+        _vision_asked_at[key] = time.monotonic()
+        try:
+            note_catalog(base_url, origin_mod.call_bounded(
+                backend.list_models_full, _LIVENESS_TIMEOUT_S))
+        except Exception:
+            pass
+    return _vision_cache.get(key) or VisionCapability(
+        UNKNOWN, "the server does not say that this model takes images")

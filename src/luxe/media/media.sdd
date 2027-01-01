@@ -1,0 +1,46 @@
+# media
+
+Read tools for `luxe chat`: the text of a PDF (`read_pdf`), a look at an image, a
+PDF page or the browser page (`view_image`, `view_pdf_page`, `web_page` action
+`look`), OCR (`ocr_image`, `ocr_pdf_page`) and image metadata (`image_info`).
+Added 2027-01-01. Tools that change or write PDFs and images are not here: they
+are the opt-in MCP modules (`src/luxe/mcp_pdf/`).
+
+## Must
+- Stay OUT of `TOOL_FNS`/`MUTATION_FNS`. These tools reach a turn only through
+  the extra-tool seam, from `prepare_turn`, so the benchmark and maintain paths
+  are unchanged
+- Look with ONE separate `backend.chat` call: the turn's own backend and model, no
+  tools, temperature 0, a finite answer cap. Return the model's text only. The
+  image lives in that request and nowhere else: not in the conversation, the
+  transcript, the events or an error text (a server can quote the request back)
+- Offer the look tools only when the caller passes a `look`, which `prepare_turn`
+  makes only for `modelcaps.vision_for_model(...).usable`
+- Put `prompts.IMAGE_TEXT_NOTE` before every text taken from an image
+- Resolve a path with `tools/fs.py`'s `_resolve_rel`, so a refusal is
+  `read_file`'s own. Regular files only
+- Keep every result within `fs.read_limit()`, read when the tool is CALLED (the
+  budget is set per turn, after the tools are built), and say where text was cut
+- Run `pdftoppm`, `pdftotext` and `tesseract` only through `web/proc.py`
+  `run_argv`: argv list, `scrubbed_env()`, time limit, killed on cancel
+- Check an image's first bytes before any program gets the file. tesseract takes a
+  file it does not know as a LIST of image files to open, which would read outside
+  the repo. Check the pixel count from the header, before decoding
+- Put temporary files in `pdf.scratch()` and nowhere else: a fresh directory,
+  removed in a `finally`. The tools must leave nothing behind (`--ephemeral`)
+- Import Pillow and pypdf lazily. A missing library or program withholds the tool;
+  `availability()` is the one place that decides, for the turn and for `/tools`
+- Return `(str, str | None)` and never raise, except `ChatCancelled`, which has to
+  reach the turn
+
+## Must not
+- Call a second model, or change `agents/loop.py` to carry images
+- Send an image to an engine or an address that is not on this machine
+- Walk a directory, or write a file the user keeps
+
+## Owns
+- src/luxe/media/**
+
+## Forbids
+- Inline prompt strings: the look prompts are constants in `agents/prompts.py`.
+  Tool DESCRIPTIONS live here because they are tool schema

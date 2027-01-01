@@ -814,6 +814,10 @@ strings; the registry pattern keeps variant cells coupled to runtime.
   analyzer refusal, unknown tool, timeout, exit 126/127.
 - Identical repeats are unaffected: the dedup short-circuit still counts them
   idle, and back-to-back repeats still hit the stuck-loop guard first.
+- Dedup-exempt tools (`_DEDUP_EXEMPT_TOOLS`): `read_file` (a re-read after an
+  edit returns new content) and, since 2027-01-01, `web_page` (chat-only, never
+  on the benchmark path): it acts on a browser page that changes under it, so a
+  second scroll or a look after a scroll is a new call, not a repeat.
 - Each spare emits `idle_narrow_spared(step, name, reason, bytes_out)`;
   maintain emits `idle_narrow_mode` for arm liveness.
 - Risk: a model that keeps running distinct commands with output after it is

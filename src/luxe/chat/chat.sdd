@@ -1412,6 +1412,16 @@ never touches this module.
   read-only turn `prepare_turn` registers a fn without a def that says so.
   `web_capture` rides `/web` when the site file names an installed capture
   command. `/web` and `/tools` report both.
+- PDF and image read tools (2027-01-01; package `src/luxe/media/`, contract
+  `media/media.sdd`). Registered in `prepare_turn` on the extra-tool seam with no
+  switch, in `/plan` and `/research` turns too; never in `--mcp-only`, for a model
+  that cannot call tools, or where the role's tool list is empty (`tools: []`). Looking at an image is a SEPARATE tool-less call
+  to the model the turn runs on, never a second model, and only its text comes
+  back: no image enters the messages, the transcript or the events. The look tools
+  are withheld unless `modelcaps.vision_for_model` is SUPPORTED: `model_type: vlm`
+  in the server's `/v1/models` record, a local engine AND an address on this
+  machine. Unlike tool capability, unknown means no. `/tools` lists each tool and
+  why one is withheld, from the same `availability()` the turn uses.
 - `--frontier` (chat/code startup flag) = `/frontier on` before the first turn.
 - `--ctx <size>` (chat/code startup flag) = `/ctx` before the first turn: sets
   `session.num_ctx_override`, clamped per-turn to the box/model ceiling exactly

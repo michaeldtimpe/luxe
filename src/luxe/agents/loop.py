@@ -274,8 +274,10 @@ def _sole_text_tool_call(
 # gets "you already called this" instead of fresh content, panics,
 # and retries the write — which then trips the streak-abort. Only
 # write/search tools where re-running yields no new information stay
-# in the dedup path.
-_DEDUP_EXEMPT_TOOLS = {"read_file"}
+# in the dedup path. `web_page` (chat-only, never on the benchmark path) acts
+# on a browser page that changes under it: a second scroll, a read after a
+# click, a look after a scroll are new questions to a new state.
+_DEDUP_EXEMPT_TOOLS = {"read_file", "web_page"}
 
 # Tools considered "write" actions for mid-loop write-pressure detection.
 # Tasks that produce a deliverable diff must hit at least one of these — a

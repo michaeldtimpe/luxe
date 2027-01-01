@@ -20,6 +20,7 @@ from luxe.chat.controller import (
 )
 from luxe.chat.session import ChatSession
 from luxe.config import PipelineConfig, RoleConfig
+from luxe.media.tools import availability as media_availability
 from luxe.roles import MUTATION_TOOL_NAMES, make_read_only_role
 from luxe.tools.base import dispatch_tool
 from luxe.tools.fs import set_repo_root
@@ -30,6 +31,8 @@ EXTRAS = {"update_ledger", "net_probe", "planeproxy_diag", "claude_code_diag"}
 NATIVE = {"read_file", "list_dir", "glob", "grep", "bm25_search", "find_symbol",
           "git_diff", "git_log", "git_show", "lint", "typecheck", "security_scan",
           "deps_audit"} | MUTATION_TOOL_NAMES
+#: Offered by what is installed on the host (media.sdd).
+MEDIA = set(media_availability())
 GATED = {RESTART.name, STOP.name}
 
 
@@ -150,7 +153,7 @@ def test_a_read_only_chat_turn_with_the_list_omitted(env, write, plan):
     fns = env.fns(plan=plan)
     chat_never = {"cve_lookup"} | {n for n, built in
                                    turn.index_tools_available().items() if not built}
-    assert env.offered - EXTRAS - {STATUS.name} == _readers() - chat_never
+    assert env.offered - EXTRAS - MEDIA - {STATUS.name} == _readers() - chat_never
     set_repo_root(env.session.repo_path)
     assert "DISABLED" in fns["write_file"]({"path": "w.txt", "content": "hi"})[1]
 
@@ -303,7 +306,7 @@ def test_tools_status_and_banner_list_the_surface(only, mode):
     only.fns()
     listed = only.command("/tools")
     assert "MCP-only session" in listed
-    assert not any(re.search(rf"\b{n}\b", listed) for n in NATIVE | EXTRAS)
+    assert not any(re.search(rf"\b{n}\b", listed) for n in NATIVE | EXTRAS | MEDIA)
     active = set(re.findall(r"mcp__\w+", listed.split("switched off")[0]))
     assert active == only.offered
     for text in (only.command("/status"),

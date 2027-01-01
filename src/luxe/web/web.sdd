@@ -123,6 +123,12 @@ reintroduce any of them.
   inside that directory. The command is never read from a public config
   (`PipelineConfig.capture` is filled by `apply_site` only)
 - Name `web_capture` in the emptiness note only on a turn that offers it
+- `web_page` action `look` (2027-01-01): a screenshot of the viewport, answered
+  by the `look` callable `prepare_turn` passes in (media.sdd). Without one (no
+  vision) the description, the enum and the parameters do not mention it. Run the
+  egress guard before AND after the screenshot. Hand the picture over as bytes,
+  never as a file, and return only the model's text. It loads no page, so
+  `/research` does not count it
 
 ## Known residuals
 - yt-dlp makes its OWN requests and follows its own redirects. luxe's egress

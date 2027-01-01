@@ -1467,7 +1467,8 @@ class Backend:
         r.raise_for_status()
         return [m["id"] for m in r.json().get("data", [])]
 
-    def list_models_full(self) -> list[dict[str, Any]]:
+    def list_models_full(self, timeout_s: float | None = None,
+                         ) -> list[dict[str, Any]]:
         """The RAW `/v1/models` records, not just their ids.
 
         `list_models()` discards everything but `id`, which is right for a
@@ -1475,9 +1476,10 @@ class Backend:
         carries the two facts a user needs before spending money — `pricing`
         (per-token USD strings) and `supported_parameters` (does it do
         `tools`?) — so `/model find` reads them from here. One GET; the caller
-        caches (chat/slots.py).
+        caches (chat/slots.py). `timeout_s` as in `list_models`.
         """
-        r = self._client.get("/v1/models")
+        kw = {} if timeout_s is None else {"timeout": timeout_s}
+        r = self._client.get("/v1/models", **kw)
         r.raise_for_status()
         data = r.json().get("data", [])
         return [m for m in data if isinstance(m, dict)]

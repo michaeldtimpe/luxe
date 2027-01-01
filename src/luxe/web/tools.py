@@ -11,8 +11,10 @@ raise into the agent loop.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from types import SimpleNamespace
 
+from luxe.agents.prompts import IMAGE_TEXT_NOTE, WEB_CAPTURE_HINT
 from luxe.tools.base import ToolDef
 from luxe.web.fetch import WebError
 
@@ -348,11 +350,28 @@ _PAGE_PARAMS = {
 }
 
 
-def make_web_page_tool():
+def _page_schema_with_look() -> tuple[str, dict]:
+    """`web_page`'s description and parameters with the `look` action."""
+    desc = _PAGE_DESC.replace(
+        "back, close. ",
+        "back, look (question: answered from a screenshot of the visible part of "
+        "the page, for layout, charts and pictures), close. ")
+    params = deepcopy(_PAGE_PARAMS)
+    params["properties"]["action"]["enum"].insert(-1, "look")
+    params["properties"]["question"] = {
+        "type": "string", "description": "For look: what you want to know."}
+    return desc, params
+
+
+def make_web_page_tool(*, look=None):
     """(ToolDef, ToolFn) for `web_page`. Caller withholds it when rendering
     is unavailable — an interactive tool that can only say 'no browser' is
-    worse than no tool at all."""
+    worse than no tool at all. `look(image, question) -> text` adds the `look`
+    action; without it (no vision) nothing here mentions one."""
     from luxe.web import page as page_mod
+
+    desc, params = (_page_schema_with_look() if look
+                    else (_PAGE_DESC, _PAGE_PARAMS))
 
     def _fn(args: dict) -> tuple[str, str | None]:
         args = args or {}
@@ -363,6 +382,15 @@ def make_web_page_tool():
             page_mod.close_session()
             return "page session closed", None
         max_chars = _clamp_chars(args.get("max_chars"), 12_000)
+        if action == "look":
+            if look is None:
+                return "", "web_page: unknown action 'look'"
+
+            def _look() -> str:
+                shot = page_mod.get_session().op("look")
+                answer = look(shot["image"], str(args.get("question") or ""))
+                return f"{IMAGE_TEXT_NOTE}\npage: {shot['url']}\n{answer}"
+            return _guarded("web_page", _look)
 
         def _do() -> str:
             snap = page_mod.get_session().op(
@@ -374,22 +402,21 @@ def make_web_page_tool():
             return page_mod.render_snapshot(snap, max_chars=max_chars)
         return _guarded("web_page", _do)
 
-    return ToolDef(name="web_page", description=_PAGE_DESC,
-                   parameters=_PAGE_PARAMS), _fn
+    return ToolDef(name="web_page", description=desc, parameters=params), _fn
 
 
 def web_tools(*, include_search: bool = True, capture=None,
-              cancel=None) -> tuple[list, dict]:
+              cancel=None, look=None) -> tuple[list, dict]:
     """All enabled web tools as (defs, fns) for the extra-tool seam.
 
     `web_search` and `web_answer` are each included only when their OWN key
     resolves (they are separate subscriptions), and `web_page` only when a
     browser can actually launch — a tool that can only ever return "no API
     key" / "no browser" is worse than no tool at all. `web_capture` needs a
-    configured `capture` whose program is installed. `web_download` is not
+    configured `capture` whose program is installed. `look` gives `web_page` its
+    `look` action. `web_download` is not
     here: it also depends on write mode, so `prepare_turn` adds it.
     """
-    from luxe.agents.prompts import WEB_CAPTURE_HINT
     from luxe.web.answers import configured as answers_configured
     from luxe.web.browser import availability
     from luxe.web.capture import program as capture_program
@@ -413,7 +440,7 @@ def web_tools(*, include_search: bool = True, capture=None,
         defs.append(d)
         fns[d.name] = f
     if availability().ok:
-        d, f = make_web_page_tool()
+        d, f = make_web_page_tool(look=look)
         defs.append(d)
         fns[d.name] = f
     return defs, fns

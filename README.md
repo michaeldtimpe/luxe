@@ -297,6 +297,18 @@ path of the text file or of a directory holding `text_file` (default `page.md`).
 yt-dlp and the capture command make their own requests: luxe checks the first
 URL, not what they do after it.
 
+**PDFs and images (always on, read-only):** `read_pdf` gives the text of a PDF
+page by page; `image_info` lists an image's size, camera, date and GPS position;
+`ocr_image` and `ocr_pdf_page` extract text with `tesseract`
+(`brew install tesseract`). When the current model takes images (the local
+server lists it as a `vlm`), the model can also look: `view_image` at a file,
+`view_pdf_page` at one page (`brew install poppler`), and, with `/web` on,
+`web_page` action `look` at the open page. A look is one separate question to the
+same model and only its answer joins the conversation. Images go only to a server
+on this machine, never to a cloud model or another host. Paths follow the rules
+of `read_file`, and nothing is left on disk. `/tools` says which of these are
+withheld and why.
+
 **What the model knows about the session:** a chat tells the model which of
 these are off and how you turn them on (`/web`, `/write`, `/bash`), which MCP
 servers are configured but not attached (they attach at startup:

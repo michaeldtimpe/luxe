@@ -28,6 +28,10 @@ module; honesty guards and SpecDD Lever 2 Forbids enforcement live here.
   ONLY via `luxe chat` dev mode (opt-in `/bash`, write-mode only), passed through
   `run_single`'s extra-tool seam; it never becomes the default fn
 
+- The PDF and image read tools (`src/luxe/media/`, 2027-01-01) are CHAT-ONLY
+  extra tools, never in the module tables. They use `_resolve_rel` and
+  `read_limit()` from `fs.py`, so a change to either changes them too
+
 - `make_bash_fn` carries two further CHAT-ONLY seams (2026-07-31):
   `cancel` (duck-typed `.requested` — never an import from luxe.chat; tools
   must not depend on the chat layer) switches `_bash` to `_run_cancellable`,

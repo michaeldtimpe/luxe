@@ -355,6 +355,23 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         from luxe.tools.fs import make_write_gated_fns
         extra_tool_fns.update(make_write_gated_fns())
 
+    # Reading PDFs and looking at images (chat-only; media.sdd). Read tools, so
+    # no switch. The look tools only for a model known to take images, on this
+    # machine; the look is one separate call to the model this turn runs on.
+    # An empty native list (`tools: []`, `--mcp-only`, a model that cannot call
+    # tools) means no file access, so none of these either.
+    look = None
+    if role_cfg.tools != []:
+        from luxe.media.tools import make_look, media_tools
+        entry = slots.active_entry()
+        if modelcaps.vision_for_model(
+                backend, getattr(backend, "model", "") or model,
+                engine=entry.engine if entry else "").usable:
+            look = make_look(backend, cancel=cancel)
+        _media_defs, _media_fns = media_tools(look=look, cancel=cancel)
+        extra_tool_defs.extend(_media_defs)
+        extra_tool_fns.update(_media_fns)
+
     # Web tools (chat-only, `/web`, default OFF — web.sdd). Independent of
     # write mode: fetching a page mutates nothing locally. `web_search` is
     # included only when a provider key resolves. Benchmark/maintain never
@@ -362,7 +379,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     if session.web_enabled:
         from luxe.web.tools import (make_web_download_stub,
                                     make_web_download_tool, web_tools)
-        _web_defs, _web_fns = web_tools(capture=cfg.capture, cancel=cancel)
+        _web_defs, _web_fns = web_tools(capture=cfg.capture, cancel=cancel,
+                                        look=look)
         if research:
             _web_fns = research_mod.budget_web_fns(
                 _web_fns, max_searches=cfg.research_max_searches,

@@ -311,6 +311,17 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   MCP servers with their start command, the site file's `guidance:` lines); it
   is the last hint in `<session_mode>` and part of the carry frame. `/research`
   is one read-only turn with a hard web budget in code (`chat/research.py`).
+- **Reading PDFs and images is built into chat (2027-01-01; `src/luxe/media/`,
+  walk `media.sdd`).** `read_pdf`, `ocr_image`, `ocr_pdf_page`, `image_info`
+  need no vision; `view_image`, `view_pdf_page` and `web_page`'s `look` action
+  do. **Looking is a separate tool-less call to the turn's own model**
+  (`media.tools.make_look`): the image lives in that one request, the tool
+  returns text, and nothing of it enters messages, transcripts or logs. Do not
+  move images into the agent loop and do not add a second (vision) model.
+  Offered only when the local server's catalog marks the model `vlm`
+  (`modelcaps.vision_for_model`) AND the endpoint is this machine: an image
+  never leaves it. Chat-only, never `TOOL_FNS`. Tools that CHANGE a PDF or an
+  image stay in the opt-in modules (`mcp_pdf`, `mcp_image`).
 - **`--ephemeral` / `/ephemeral` leaves nothing behind (2026-08-11;
   `luxe.ephemeral`).** Per-site suppression of every luxe write site (sessions,
   runs, `.luxe/memory.md`+facts, reports, gitkit, caches). **Keep that list

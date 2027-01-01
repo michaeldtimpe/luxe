@@ -305,3 +305,25 @@ def test_a_write_like_name_alone_does_not_invalidate(monkeypatch):
     _, ran, _, resets = _run_mcp(
         [_status(1), _import(2), _status(3)], monkeypatch, mutating=())
     assert ran == [STATUS, IMPORT] and not resets
+
+
+def test_the_browser_page_is_never_deduplicated():
+    """`web_page` acts on a page that changes under it: a second `scroll down`,
+    a `read` after a click, a `look` after a scroll are each a new question to
+    a new state. Answering "you already called this" left the model unable to
+    scroll twice (chat-only tool; never on the benchmark path)."""
+    ran: list[str] = []
+    backend = _ScriptedBackend([
+        _call(1, "web_page", action="scroll"),
+        _call(2, "web_page", action="scroll"),
+        _call(3, "web_page", action="look"),
+        _call(4, "web_page", action="scroll"),
+        _call(5, "web_page", action="look"),
+    ])
+    run_agent(backend=backend,
+              role_cfg=RoleConfig(model_key="t", num_ctx=8192, max_steps=10,
+                                  max_tokens_per_turn=512, temperature=0.0),
+              system_prompt="s", task_prompt="t",
+              tool_defs=[_def("web_page", "action")],
+              tool_fns={"web_page": lambda a: (ran.append(a["action"]) or "page", None)})
+    assert ran == ["scroll", "scroll", "look", "scroll", "look"]
