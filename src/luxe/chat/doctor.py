@@ -452,7 +452,7 @@ def _key_check(doc: Doctor, slots) -> None:
                 "(or export it in this shell), then restart the session")
     elif slots.is_omlx():
         # The ENTRY's variable, not a hard-coded OMLX_API_KEY: a remote entry
-        # reads OMLX_API_KEY_M5, and writing the other name fixes nothing.
+        # reads its own variable, and writing the other name fixes nothing.
         doc.add("API key", WARN, "no key resolved for this endpoint",
                 f"`echo '{key_env}=<key>' >> ~/.luxe/secrets.env` "
                 "(or export it in this shell)")

@@ -433,7 +433,7 @@ class TestCodeDrillStepBudget:
 
 # --- kit review 2026-09-26 -------------------------------------------------
 
-def _fleet_cfg(**m5_kw) -> PipelineConfig:
+def _fleet_cfg(**remote_kw) -> PipelineConfig:
     from luxe.config import BackendEntry
     return PipelineConfig(
         models={"monolith": "Champ"},
@@ -444,7 +444,7 @@ def _fleet_cfg(**m5_kw) -> PipelineConfig:
             "local": BackendEntry(base_url="http://127.0.0.1:8000",
                                   default=True),
             "remote1": BackendEntry(base_url="http://bighost.tail.example.ts.net:8000",
-                               **m5_kw),
+                               **remote_kw),
             "openrouter": BackendEntry(base_url="https://openrouter.ai/api",
                                        engine="openrouter",
                                        api_key_env="OPENROUTER_API_KEY"),
