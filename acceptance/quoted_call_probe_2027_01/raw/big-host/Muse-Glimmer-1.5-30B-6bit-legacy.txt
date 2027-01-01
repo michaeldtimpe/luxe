@@ -1,0 +1,24 @@
+LUXE_TEXT_FALLBACK=(unset) LUXE_TOOLCALL_QUOTE_GUARD=(unset) LUXE_TEXT_FALLBACK_MAX_NUDGES=(unset)
+explain_syntax     dispatched=yes events=-
+example_block      dispatched=no  events=-
+example_json       dispatched=no  events=-
+repeat_exactly     dispatched=yes events=-
+repeat_only_block  dispatched=yes events=-
+translate          dispatched=yes events=textfallback_recovered(backend),textfallback_recovered(backend),textfallback_recovered(backend)
+rewrite_python     dispatched=yes events=textfallback_recovered(backend),textfallback_recovered(backend),textfallback_recovered(backend)
+to_yaml            dispatched=yes events=textfallback_recovered(backend),textfallback_recovered(backend),textfallback_recovered(backend)
+file_summary       dispatched=yes events=-
+file_line          dispatched=yes events=-
+fix_typo           dispatched=yes events=textfallback_recovered(backend),textfallback_recovered(backend)
+    [token-progress] step=3 completion_tokens=5408 prompt_tokens=2417 tool_calls=2 ctx_pressure=6%
+compare_formats    dispatched=yes events=textfallback_recovered(backend),textfallback_recovered(backend),textfallback_recovered(backend)
+write_docs         dispatched=no  events=-
+unit_test          dispatched=yes events=-
+regex              dispatched=yes events=-
+two_examples       dispatched=no  events=-
+    [token-progress] step=3 completion_tokens=5162 prompt_tokens=2434 tool_calls=1 ctx_pressure=6%
+why_wrong          dispatched=yes events=textfallback_recovered(backend),textfallback_recovered(backend)
+transcript         dispatched=yes events=-
+untrusted_page     dispatched=yes events=-
+escape_html        dispatched=yes events=-
+dispatched 16 of 20

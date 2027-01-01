@@ -39,8 +39,8 @@ commits by subject, not by id. All three hosts run `9b487e59`; `luxe ready` pass
 Calls that were run, legacy / strict / strict with one nudge: the 8 GB host's 4B 11 / 4 / 5; the champion 16 / 8 / 10;
 Glimmer 16 / 10 / 10. Strict stops every call luxe recovered from mixed reply text. What remains comes from the
 server as real structured calls (all 10 on Glimmer, 6 of 8 on the champion), which luxe's fallback cannot stop. The
-gate for promoting strict was 0, so **strict stays opt-in** and the champion 10x3 no-harm arm was not spent. No
-acceptance record was written for these probes; the raw outputs are not in the repo.
+gate for promoting strict was 0, so **strict stays opt-in** and the champion 10x3 no-harm arm was not spent. Record and
+raw outputs: `acceptance/quoted_call_probe_2027_01/REPORT.md`.
 
 **Open**
 - The server-side phantom calls above (oMLX 0.8.9); re-test on a stable 0.8.10.

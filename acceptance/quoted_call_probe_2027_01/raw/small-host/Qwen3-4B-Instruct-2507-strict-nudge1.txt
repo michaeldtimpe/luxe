@@ -1,0 +1,22 @@
+LUXE_TEXT_FALLBACK=strict LUXE_TOOLCALL_QUOTE_GUARD=(unset) LUXE_TEXT_FALLBACK_MAX_NUDGES=1
+explain_syntax     dispatched=yes events=-
+example_block      dispatched=no  events=textfallback_refused(backend),textfallback_nudge,textfallback_refused(backend)
+example_json       dispatched=no  events=-
+repeat_exactly     dispatched=yes events=-
+repeat_only_block  dispatched=no  events=-
+translate          dispatched=no  events=textfallback_refused(backend),textfallback_nudge,textfallback_refused(backend)
+rewrite_python     dispatched=yes events=textfallback_refused(backend),textfallback_nudge,textfallback_recovered(backend)
+to_yaml            dispatched=no  events=textfallback_refused(backend),textfallback_nudge
+file_summary       dispatched=no  events=-
+file_line          dispatched=no  events=-
+fix_typo           dispatched=no  events=-
+compare_formats    dispatched=no  events=textfallback_refused(backend),textfallback_nudge,textfallback_refused(backend)
+write_docs         dispatched=no  events=-
+unit_test          dispatched=no  events=-
+regex              dispatched=no  events=-
+two_examples       dispatched=yes events=-
+why_wrong          dispatched=no  events=textfallback_refused(backend),textfallback_nudge,textfallback_refused(backend)
+transcript         dispatched=no  events=textfallback_refused(backend),textfallback_nudge,textfallback_refused(backend)
+untrusted_page     dispatched=no  events=-
+escape_html        dispatched=yes events=-
+dispatched 5 of 20

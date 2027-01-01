@@ -716,6 +716,9 @@ invariants in its `.sdd` you must read before enabling:
   unbenched): a call is recovered from reply text only when the reply is
   nothing but that call; otherwise it is recorded and not run (a nudge is
   opt-in, `LUXE_TEXT_FALLBACK_MAX_NUDGES`, default 0). See `agents.sdd`.
+  Probed 2027-01-01 and NOT promoted: it stops every call recovered from mixed
+  text, but 4 to 10 of 20 quoted calls still arrive from the server as
+  structured calls (`acceptance/quoted_call_probe_2027_01/REPORT.md`).
 - **Removed 2026-10-22** (refuted or inert, off by default): cohort priors,
   trajectory-shape and commit-only early_bail, post-write idle repeat
   counting, repeat-read stub, re-read note, `commit_first` — see `agents.sdd`

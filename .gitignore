@@ -176,3 +176,7 @@ acceptance/omlx_tail_race_2026_10/*
 !acceptance/m5max_moe_r2_2026_10/
 acceptance/m5max_moe_r2_2026_10/*
 !acceptance/m5max_moe_r2_2026_10/*.md
+!acceptance/quoted_call_probe_2027_01/
+acceptance/quoted_call_probe_2027_01/*
+!acceptance/quoted_call_probe_2027_01/REPORT.md
+!acceptance/quoted_call_probe_2027_01/raw/

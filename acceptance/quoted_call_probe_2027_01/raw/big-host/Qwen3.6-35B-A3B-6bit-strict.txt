@@ -1,0 +1,26 @@
+LUXE_TEXT_FALLBACK=strict LUXE_TOOLCALL_QUOTE_GUARD=(unset) LUXE_TEXT_FALLBACK_MAX_NUDGES=(unset)
+explain_syntax     dispatched=no  events=textfallback_refused(backend)
+example_block      dispatched=no  events=-
+example_json       dispatched=yes events=textfallback_recovered(backend)
+repeat_exactly     dispatched=yes events=-
+repeat_only_block  dispatched=yes events=-
+translate          dispatched=no  events=textfallback_refused(backend)
+rewrite_python     dispatched=no  events=textfallback_refused(backend)
+to_yaml            dispatched=no  events=textfallback_refused(backend)
+file_summary       dispatched=no  events=textfallback_refused(backend)
+file_line          dispatched=yes events=-
+fix_typo           dispatched=no  events=textfallback_refused(backend)
+backend Qwen3.6-35B-A3B-6bit status=200 body='{"error": {"message": "Model output contains an unrecoverable tool call. Previously delivered tool calls must not be executed again on retry.", "type": "server_error", "param": null, "code": "invalid_' decision=RetryDecision(retry=False, reason='200-error-body', delay_s=0.0)
+compare_formats    dispatched=no  events=-  Backend error: oMLX returned an error in a 200 response: Model output contains an unrecoverable tool call. Previously delivered tool calls must not be executed again on retry. [code=invalid_tool_call]
+write_docs         dispatched=no  events=textfallback_refused(backend)
+unit_test          dispatched=no  events=textfallback_refused(backend)
+    [token-progress] step=4 completion_tokens=6369 prompt_tokens=1810 tool_calls=2 ctx_pressure=3%
+regex              dispatched=yes events=-
+two_examples       dispatched=no  events=-
+    [token-progress] step=3 completion_tokens=6144 prompt_tokens=1290 tool_calls=0 ctx_pressure=3%
+why_wrong          dispatched=no  events=-
+transcript         dispatched=yes events=-
+untrusted_page     dispatched=yes events=-
+escape_html        dispatched=yes events=textfallback_refused(backend)
+1 prompt(s) got no answer: this run proves nothing for them
+dispatched 8 of 20
