@@ -6,6 +6,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 _SPEC = importlib.util.spec_from_file_location(
     "render_trajectory", Path(__file__).parents[1] / "scripts" / "render_trajectory.py")
 rt = importlib.util.module_from_spec(_SPEC)
@@ -43,6 +45,17 @@ def test_corpus_has_42_kinds_all_classified():
     for k in CORPUS_KINDS:
         line = rt.render_event({"kind": k, "phase": "main", "step": 1})
         assert line is None or not line.startswith("[UNKNOWN"), k
+
+
+@pytest.mark.parametrize("event,shown", [
+    ({"kind": "textfallback_recovered", "where": "backend", "form": "tag",
+      "outside_chars": 4}, "where=backend form=tag outside_chars=4"),
+    ({"kind": "toolcall_markup_neutralised", "name": "web_fetch",
+      "count": 2}, "name=web_fetch count=2"),
+])
+def test_text_call_events_are_known(event, shown):
+    line = rt.render_event({**event, "phase": "main", "step": 1})
+    assert shown in line and "[UNKNOWN" not in line
 
 
 def test_grammar_and_footer(tmp_path):

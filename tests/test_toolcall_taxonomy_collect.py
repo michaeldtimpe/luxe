@@ -290,24 +290,25 @@ class TestUnknownToolSuppression:
 
 
 class TestTextfallbackRecovered:
-    def test_keyed_by_form_and_whether_the_reply_held_other_text(self, luxe):
+    def test_keyed_by_side_form_and_whether_the_reply_held_other_text(self, luxe):
         _run(luxe, "s1-0", [
             {"kind": "textfallback_recovered", "name": "read_file", "step": 2,
-             "form": "tag", "outside_chars": 40, "reply_chars": 120},
+             "where": "backend", "calls": 1, "form": "tag", "outside_chars": 40, "reply_chars": 120},
             {"kind": "textfallback_recovered", "name": "grep", "step": 3,
-             "form": "bare_json", "outside_chars": 0, "reply_chars": 50},
+             "where": "loop", "form": "bare_json", "outside_chars": 0, "reply_chars": 50},
             {"kind": "textfallback_recovered"},
         ])
         b, stats = _collect(luxe)
         rec = b["textfallback_recovered"]
-        assert rec.by_key == {"tag, in other text": 1,
-                              "bare_json, whole reply": 1,
-                              "(unknown form), (unknown size)": 1}
+        assert rec.by_key == {
+            "backend: tag, in other text": 1,
+            "loop: bare_json, whole reply": 1,
+            "(unknown side): (unknown form), (unknown size)": 1}
         assert rec.examples == [
-            "s1-0 step 2: 'read_file' tag, 40 of 120 chars outside the call",
-            "s1-0 step 3: 'grep' bare_json, 0 of 50 chars outside the call",
-            "s1-0 step None: '(unnamed)' (unknown form), None of None chars "
-            "outside the call"]
+            "s1-0 step 2: backend 'read_file' tag, 40 of 120 chars outside the call",
+            "s1-0 step 3: loop 'grep' bare_json, 0 of 50 chars outside the call",
+            "s1-0 step None: (unknown side) '(unnamed)' (unknown form), "
+            "None of None chars outside the call"]
         assert b["textfallback_drop"].count == 0
         assert "`textfallback_recovered`" in tt.render(
             b, stats, days=45, luxe_root=luxe)

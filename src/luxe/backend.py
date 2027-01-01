@@ -17,6 +17,7 @@ import ipaddress
 import json
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -131,6 +132,11 @@ class ChatResponse:
     # answer, the transcript, or the history fold). Empty when the server
     # split none off.
     reasoning_text: str = ""
+    # Set only when `tool_calls` was salvaged from the reply's TEXT (and
+    # `text` blanked): `form`, `calls`, `outside_chars`, `reply_chars` — see
+    # `_describe_recovery`. Sizes, never the text; the agent loop records it
+    # as `textfallback_recovered`. Nothing reads it to decide anything.
+    text_recovery: dict[str, Any] | None = None
 
 
 def _server_perf(usage: dict[str, Any], timings: Any) -> dict[str, Any]:
@@ -210,14 +216,44 @@ def _first_balanced_json(text: str, start: int) -> str | None:
     return None
 
 
+def _describe_recovery(text: str, start: int, end: int) -> dict[str, Any]:
+    """How the recovered object `text[start:end]` sat in the reply.
+
+    The salvage accepts one thing, a balanced JSON object, whatever surrounds
+    it. `form` names the wrapper directly around that object: `tag`
+    (`<tool_call>…</tool_call>`), `fenced_json` (a Markdown code fence) or
+    `bare_json` (anything else). `outside_chars` counts what lies before and
+    after object and wrapper, each side stripped: 0 is a reply that IS the
+    call; more means it sat in other text and may have been a quotation."""
+    before, after = text[:start].rstrip(), text[end:].lstrip()
+    form = "bare_json"
+    if before.endswith("<tool_call>") and after.startswith("</tool_call>"):
+        form = "tag"
+        before = before[:-len("<tool_call>")]
+        after = after[len("</tool_call>"):]
+    elif after.startswith("```"):
+        fence = re.search(r"```\w{0,20}$", before[-23:])
+        if fence:
+            form = "fenced_json"
+            before = before[:len(before) - len(fence[0])]
+            after = after[3:]
+    return {"form": form, "calls": 1,
+            "outside_chars": len(before.strip()) + len(after.strip()),
+            "reply_chars": len(text)}
+
+
 def recover_tool_calls_from_text(
-    text: str, tools: list[dict[str, Any]] | None
+    text: str, tools: list[dict[str, Any]] | None,
+    recovery: dict[str, Any] | None = None,
 ) -> list[ToolCallResponse]:
     """Salvage a tool call the model wrote into `content`.
 
     Returns at most one call (single-action bias — a content-channel model
     that "chains" calls in prose is speculating, not acting). Empty list when
     nothing recoverable is present.
+
+    Pass `recovery` (an empty dict) to have it filled with
+    `_describe_recovery` when a call is returned; it stays empty otherwise.
     """
     if not text or not tools:
         return []
@@ -245,6 +281,9 @@ def recover_tool_calls_from_text(
                     except json.JSONDecodeError:
                         args = {"_raw": args}
                 if isinstance(args, dict):
+                    if recovery is not None:
+                        recovery.update(_describe_recovery(
+                            text, pos, pos + len(candidate)))
                     return [ToolCallResponse(
                         id="recovered_call_0",
                         name=obj["name"],
@@ -1191,10 +1230,11 @@ class Backend:
         # rather than "returned nothing".
         reasoning_text = _reasoning_text(msg)
         reasoning_chars = len(reasoning_text)
+        recovery: dict[str, Any] = {}
         if not tc_list:
             # Native channel empty — check the text channel (see
             # recover_tool_calls_from_text above for why).
-            tc_list = recover_tool_calls_from_text(text, tools)
+            tc_list = recover_tool_calls_from_text(text, tools, recovery)
             if tc_list:
                 text = ""
 
@@ -1205,6 +1245,7 @@ class Backend:
             timing=timing,
             reasoning_chars=reasoning_chars,
             reasoning_text=reasoning_text,
+            text_recovery=recovery or None,
         )
 
     def _read_body_with_progress(self, resp) -> bytes:
@@ -1297,13 +1338,14 @@ class Backend:
         wall = time.monotonic() - t0
         tc_list = acc.tool_calls()
         text = "".join(acc.text_parts)
+        recovery: dict[str, Any] = {}
         if not tc_list:
             # Same text-channel salvage as the non-streaming path.
             # The raw JSON already streamed to `on_token` (the UI
             # showed it); what matters here is that the agent loop
             # sees a call, not prose.
             tc_list = recover_tool_calls_from_text(
-                text, body.get("tools"))
+                text, body.get("tools"), recovery)
             if tc_list:
                 text = ""
 
@@ -1321,6 +1363,7 @@ class Backend:
             ),
             reasoning_chars=acc.reasoning_chars,
             reasoning_text="".join(acc.reasoning_parts),
+            text_recovery=recovery or None,
         )
 
     def _stream_error(self, payload: str, chunk: dict[str, Any]) -> _StatusFailure:

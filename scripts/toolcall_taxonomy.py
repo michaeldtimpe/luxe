@@ -178,8 +178,9 @@ def _new_buckets() -> dict[str, Bucket]:
             "the model got no feedback at all"),
         "textfallback_recovered": Bucket(
             "textfallback_recovered",
-            "a reply with no structured call whose text held one, which the "
-            "loop RAN. Not a failure by itself: `whole reply` is the fallback "
+            "a reply with no native call whose text held one, recovered as a "
+            "call by `Backend.chat` (`backend`) or by the loop's fallback "
+            "(`loop`). Not a failure by itself: `whole reply` is the fallback "
             "doing its job, `in other text` may be a quotation that was run"),
         "empty_response": Bucket(
             "empty_response",
@@ -272,6 +273,7 @@ def _on_textfallback_drop(scan: _Scan, run: _RunState, rec: dict) -> None:
 
 
 def _on_textfallback_recovered(scan: _Scan, run: _RunState, rec: dict) -> None:
+    side = rec.get("where") or "(unknown side)"
     form = rec.get("form") or "(unknown form)"
     outside = rec.get("outside_chars")
     where = ("(unknown size)" if outside is None
@@ -279,9 +281,9 @@ def _on_textfallback_recovered(scan: _Scan, run: _RunState, rec: dict) -> None:
     scan.buckets["textfallback_recovered"].hit(
         run.session,
         f"{run.run_id} step {rec.get('step')}: "
-        f"{rec.get('name') or '(unnamed)'!r} {form}, {outside} of "
+        f"{side} {rec.get('name') or '(unnamed)'!r} {form}, {outside} of "
         f"{rec.get('reply_chars')} chars outside the call",
-        key=f"{form}, {where}")
+        key=f"{side}: {form}, {where}")
 
 
 def _on_run_done(scan: _Scan, run: _RunState, rec: dict) -> None:
@@ -466,10 +468,10 @@ _UNMEASURABLE_NOTES = {
         "that already produced a direct event."),
     "textfallback_recovered": (
         "Direct event only, recorded from 2026-12-31 on; older records have no "
-        "proxy. It covers the LOOP's fallback. `Backend.chat` runs its own "
-        "text recovery first (`recover_tool_calls_from_text`) and hands the "
-        "loop a structured call with no text, which emits nothing, so a zero "
-        "here does not mean that no text was run as a call."),
+        "proxy. `backend` is the recovery inside `Backend.chat`, which runs "
+        "first; `loop` is the loop's fallback, which sees only what that one "
+        "declined. A call the SERVER's parser makes out of quoted text "
+        "arrives as a native call and is not counted here."),
 }
 
 

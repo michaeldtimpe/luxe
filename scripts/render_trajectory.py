@@ -66,7 +66,7 @@ INTERVENTIONS = frozenset({
     "action_density_gate_suppressed_converged", "habituation_exit",
     "post_write_idle_exit", "truncated_turn_retry", "empty_turn_retry",
     "terminal_turn_truncated", "reread_note", "repeat_read_stub",
-    "textfallback_drop",
+    "textfallback_drop", "textfallback_recovered",
 })
 
 RUN_LEVEL = frozenset({
@@ -75,7 +75,7 @@ RUN_LEVEL = frozenset({
     "step_limit_finish_begin", "step_limit_finish_done", "pr_step_begin",
     "pr_step_end", "pr_blocked", "pr_unexpected_error", "compaction_phase_at_resolve",
     "spec_validation", "reprompt_fired", "diff_stat_failed",
-    "secret_redacted", "secret_egress_refused",
+    "secret_redacted", "secret_egress_refused", "toolcall_markup_neutralised",
 })
 
 _DROP_KEYS = {"kind", "ts", "run_id", "phase", "step"}

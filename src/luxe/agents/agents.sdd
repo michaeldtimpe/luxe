@@ -441,17 +441,22 @@ strings; the registry pattern keeps variant cells coupled to runtime.
   same candidate); the default `drops=None` call is byte-identical to the
   pre-2026-08-04 signature.
 - `textfallback_recovered` (2026-12-31, no flag, same additive-only contract):
-  the loop's text fallback returned a call. Fields: `step`, `name`, `form`
-  (`tag` = a `<tool_call>` block, `bare_json` = a bare object),
+  a call was recovered from a reply's text. Fields: `step`, `name`, `where`,
+  `form` (`tag` = a `<tool_call>` block, `bare_json` = a bare object, and
+  from the backend also `fenced_json` = an object in a Markdown code fence),
   `outside_chars` (characters before and after the matched block, each side
   stripped) and `reply_chars`. Never any text of the reply. `outside_chars=0`
   is a reply that IS the call; more means the call sat in other text and may
-  have been a quotation. Collected through `_parse_text_tool_calls(recovered=)`;
-  which calls are recovered did not change.
-  **A zero is not evidence of absence**: `Backend.chat` tries its own
-  `recover_tool_calls_from_text` first, on both the stream and non-stream
-  path, and returns a structured call with empty text, so the loop's fallback
-  sees only what that one declined. Recoveries made there are not recorded.
+  have been a quotation. Which calls are recovered did not change.
+  * `where="backend"`: `Backend.chat` runs `recover_tool_calls_from_text`
+    first, on both the stream and non-stream path, and returns a structured
+    call with empty text. It leaves its record on
+    `ChatResponse.text_recovery`, which only this event reads; one more
+    field, `calls` (always 1 today). Nearly all recoveries are these.
+  * `where="loop"`: `_parse_text_tool_calls(recovered=)`, which sees only what
+    the backend declined.
+  Calls the SERVER's own parser makes out of quoted text arrive as native
+  calls and are not recorded by either.
 - `scripts/toolcall_taxonomy.py` prefers these direct events and suppresses
   its legacy proxies per-call/per-run; if either event's fields change,
   update the script's suppression paths in the same commit.

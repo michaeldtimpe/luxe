@@ -879,8 +879,12 @@ def _resolve_tool_calls(run: _Run, resp: ChatResponse, step: int,
     """The response's structured tool calls, or — when it has none, but
     text, and the run offers tools — the first one recovered from the text.
     Unknown names the text fallback drops are logged and recorded; so is a
-    recovered call (sizes and form only, never the reply's text)."""
+    recovered call (sizes and form only, never the reply's text), whether the
+    backend salvaged it before the loop saw the reply or the fallback did."""
     tool_calls = resp.tool_calls
+    if tool_calls and resp.text_recovery:
+        emit("textfallback_recovered", step=step, name=tool_calls[0].name,
+             where="backend", **resp.text_recovery)
     if not tool_calls and resp.text and run.tool_defs:
         text_drops: list[str] = []
         recovered: list[dict[str, Any]] = []
@@ -898,8 +902,8 @@ def _resolve_tool_calls(run: _Run, resp: ChatResponse, step: int,
                 recovered=bool(tool_calls),
             )
         for call, how in zip(tool_calls, recovered):
-            emit("textfallback_recovered", step=step, name=call.name, **how,
-                 reply_chars=len(resp.text))
+            emit("textfallback_recovered", step=step, name=call.name,
+                 where="loop", **how, reply_chars=len(resp.text))
     return tool_calls
 
 
