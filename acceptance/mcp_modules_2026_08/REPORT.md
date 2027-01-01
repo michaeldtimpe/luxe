@@ -154,7 +154,7 @@ that runs a 4B GGUF through the llama.cpp router and needs
 `~/dotfiles/luxe/neo.yaml`. Without it a module wrapper on the 8 GB host would try the
 fleet's 35B config. `luxe-module` sources it exactly as `luxe-chat` does. This
 also supersedes the plan's §5.4 note about pointing the 8 GB host at `--backend remote1`:
-The 8 GB host now has its own local config, though `--backend remote1` still works as an
+the 8 GB host now has its own local config, though `--backend remote1` still works as an
 override.
 
 **Bug found and fixed during verification (`<dotfiles sha2>`):** a stdio MCP server is

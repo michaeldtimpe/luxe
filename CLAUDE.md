@@ -33,7 +33,7 @@ If a re-bench is ever needed, follow `~/Downloads/luxe/RESUME.md` §
 `acceptance/m5max_moe_<rebench-id>/`.
 
 **Benched and NOT promoted.** **Gemma 4** (`gemma-4-26b-a4b-it-6bit` MoE +
-`gemma-4-31b-it-{4,6}bit`), 4×10 on m5, 2026-08-19: each printed 9/10 against
+`gemma-4-31b-it-{4,6}bit`), 4×10 on the 128 GB host, 2026-08-19: each printed 9/10 against
 the reference's 10/10 at up to 4.7× less wall, but hand-reading the MoE arm's
 nine passes found 5 REAL / 3 THIN / 1 VACUOUS — **three left the repo worse
 than `base_sha` with `gates_triggered` empty**, and it made zero
@@ -53,24 +53,26 @@ interactive front-end (`src/luxe/chat/`) has two sanctioned carve-outs from
 single-champion, both scoped to `luxe chat`/`luxe code` and never the
 benchmark/maintain path (luxe.sdd):
 (a) opt-in `chat`/`plan`/`code` model slots via `configs/chat.yaml` `slots:`;
-(b) **per-host manifests** (`hosts:` in chat.yaml, 2026-07-30 fallback-kit
-pivot): each fleet host declares an interactive main + fallback pair sized to
-its RAM — m5 (128 GB) = **Muse-Glimmer-1.5-30B-6bit + the champion as fallback**
+(b) **per-host manifests** (`profiles:` in chat.yaml, 2026-07-30 fallback-kit
+pivot; since 2026-12-31 the public file names ROLES, `big` and `mid`, and the
+private `~/.luxe/site.yaml` maps each machine to one: `luxe site`): each role
+declares an interactive main + fallback pair sized to its RAM. `big`, the
+128 GB host = **Muse-Glimmer-1.5-30B-6bit + the champion as fallback**
 (2026-12-28, m5_quality_2026_12; NemoChonk was benched beside it and dropped;
 since 2026-12-29 hosts keep only in-use models, so ThinkingCap and the 27B-6bit
-are gone from m5;
+are gone from that host;
 Glimmer needs its per-model `num_ctx`,
-`max_steps`, `reasoning_roundtrip` and `failed_output` entries); m1 (64 GB) =
-35B-A3B-4bit main + 27B-4bit fallback, **but `luxe code` on m1 starts on the
+`max_steps`, `reasoning_roundtrip` and `failed_output` entries); `mid`, the 64 GB host =
+35B-A3B-4bit main + 27B-4bit fallback, **but `luxe code` there starts on the
 27B-4bit** (manifest `code_main`, 2026-10-17 user decision after
-m5max_moe_r2: 30/30 vs 23/30 hand-verified, ~3.5× the wall; m4 retired 2026-10) (MoE-first, flipped 2026-07-30: Qwen3.6
+m5max_moe_r2: 30/30 vs 23/30 hand-verified, ~3.5× the wall; the 48 GB host retired 2026-10) (MoE-first, flipped 2026-07-30: Qwen3.6
 is multimodal so oMLX runs it on the slow vlm engine — dense-27B prefills at
 ~65 tok/s with no cache reuse; the MoE holds ~10s turns). **The interactive
-default on m1 is deliberately NOT the champion** — do not "restore" it. The champion pin is a benchmark pin:
-`single_64gb.yaml` still selects it, and its weights are on m5 only
-(removed from m1 2026-12-29: benches run on m5). A host with no `hosts:` entry behaves exactly as
-before (champion everywhere). (c) *Retired 2026-12-29:* the m5-only capacity
-model `GLM-4.5-Air-4bit` (2026-08-03) left m5 and the roster; its weights are
+default on the 64 GB host is deliberately NOT the champion** — do not "restore" it. The champion pin is a benchmark pin:
+`single_64gb.yaml` still selects it, and its weights are on the 128 GB host only
+(removed from the 64 GB host 2026-12-29: benches run on the 128 GB host). A host with no profile
+(no site-file entry) runs the champion everywhere, and `luxe ready` FAILS with the fix. (c) *Retired 2026-12-29:* the big-host-only capacity
+model `GLM-4.5-Air-4bit` (2026-08-03) left that host and the roster; its weights are
 archived on the NAS. (d) **The OpenRouter chat backend**
 (2026-08-17): `backends: openrouter` with `engine: openrouter` — a cloud,
 metered endpoint reachable only by opting in per session
@@ -85,14 +87,16 @@ catalog. Do not extend fan-out beyond these.
 ## Fallback kit (2026-07-30 pivot — read this before touching chat)
 
 Luxe's mission narrowed after the 2026-07-29 Anthropic outage: it is the
-**local fallback dev tool** for the fleet (m1 · m5; m4 retired 2026-10), and it has to WORK
+**local fallback dev tool** for the fleet (the 64 GB and 128 GB hosts; the 48 GB one retired 2026-10), and it has to WORK
 when reached for — availability over capability. Concretely:
 
 - **Two entry points, one engine**: `luxe chat` (anywhere, read-only,
   conversation) and `luxe code` (REQUIRES a project, write tools ON from turn
   one, bash still gated). Wrappers `luxe-chat`/`luxe-code` live in
   `~/dotfiles/bin`. Shared body `cli._run_interactive`.
-- **Per-host main+fallback manifests** (`hosts:` in configs/chat.yaml) with
+- **Per-host main+fallback manifests** (`profiles:` in configs/chat.yaml,
+  machine → profile in the private `~/.luxe/site.yaml`; a legacy `hosts:`
+  block still reads, with a deprecation line) with
   **loud auto-degrade**: main missing from the catalog / failing to load /
   failing a turn on a healthy endpoint → the session switches to the declared
   fallback and says so (status line, `/doctor`, debug.log). See chat.sdd.
@@ -121,7 +125,7 @@ when reached for — availability over capability. Concretely:
   **`luxe smoke --chat --code`** runs the agentic drills: real run_single
   turns in a planted scratch repo (--code = fix a bug + failing test,
   verified by pytest + git diff; --chat = read-only file-grounded answer).
-  `--backend m5` drills a remote host's manifest models from here.
+  `--backend <name>` drills a remote host's manifest models from here.
   Headless diagnostics: pipe turns into the line REPL
   (`printf 'msg\n/quit\n' | luxe chat --repo <dir>`); post-hoc forensics in
   `~/.luxe/sessions/<id>/` (debug.log, transcript) + `~/.luxe/runs/`.
@@ -149,20 +153,20 @@ when reached for — availability over capability. Concretely:
 - gemma is out of the roster (no tool support); the bench apparatus is cold
   storage — capability re-benching only on explicit request.
 
-## Fleet sibling — neo (luxe over llama-server) and where model truth lives
+## Fleet sibling — the 8 GB host (luxe over llama-server) and where model truth lives
 
 luxe is the living center of the fleet's model/agent work; sibling repos are
-satellites and **their m5 clones go stale (bit twice).** When a question
-touches micro-mind/neo state, trust the checkouts ON neo (`ssh neo`,
-`~/Downloads/{micro-mind,neo-llm-bench,luxe}`) or a freshly fetched
-`origin/main` — never an unfetched m5 clone. Detail: memory
+satellites and **their clones on the 128 GB host go stale (bit twice).** When a question
+touches micro-mind or the 8 GB host's state, trust the checkouts ON that host
+(`~/Downloads/{micro-mind,neo-llm-bench,luxe}`) or a freshly fetched
+`origin/main` — never an unfetched clone elsewhere. Detail: memory
 `project_micromind_champion_neo.md`, `acceptance/luxe_neo_unification_2026_08/REPORT.md`.
 
-- **neo (A18 Pro, 8 GB) runs luxe** as of 2026-08-13; **micro-mind and
+- **The 8 GB host (A18 Pro) runs luxe** as of 2026-08-13; **micro-mind and
   neo-llm-bench are retired** (superseded for deployment — their checkouts +
-  `lessons.md` stay on neo as the historical record for small-model work).
+  `lessons.md` stay on that host as the historical record for small-model work).
   luxe is the one agent codebase fleet-wide.
-- **neo's ENGINE is not retired:** llama.cpp `llama-server` router mode
+- **Its ENGINE is not retired:** llama.cpp `llama-server` router mode
   (`--models-preset ~/dotfiles/luxe/neo-models.ini`, port 8080, LaunchAgent
   `com.micromind.llama-server`). Champion since the 2026-08-03 bake-offs:
   **`Qwen3-4B-Instruct-2507-Q4_K_M`** (GGUF, ctx 16384, q8 KV, single-model,
@@ -170,20 +174,21 @@ touches micro-mind/neo state, trust the checkouts ON neo (`ssh neo`,
   (the 1.5B's 0% BFCL multi-turn floor is a size artifact; coder variants lost
   to instruct at every size; 14B is Metal-unrunnable on 8 GB). **MLX/oMLX is
   not an option there** (refuted 2026-08-13, `acceptance/mlx_neo_probe_2026_08/`).
-- **neo's luxe config is OUT of this repo:** `~/dotfiles/luxe/neo.yaml`
-  (a `hosts.neo` manifest + `backends.local` at 127.0.0.1:8080,
-  `engine: llama-server`), passed via `--config` / `$LUXE_CONFIG`. So neo has
-  **no `hosts:` entry in `configs/chat.yaml`, by design** (an earlier in-place
+- **Its luxe config is OUT of this repo:** `~/dotfiles/luxe/neo.yaml`
+  (a `small` profile + `backends.local` at 127.0.0.1:8080,
+  `engine: llama-server`), passed via `--config` / `$LUXE_CONFIG`, with its
+  own site file mapping the machine to `small`. So it has
+  **no profile in `configs/chat.yaml`, by design** (an earlier in-place
   edit + `--skip-worktree` caused 78 commits of drift); the chat.sdd statement
-  is about this repo's file, not neo lacking a manifest.
+  is about this repo's file, not that host lacking a manifest.
 - **`engine:` on a `backends:` entry** (`omlx` default | `llama-server`)
   switches ONLY luxe's oMLX-specific diagnostics (endpoint label/fixes,
   API-key check, weights-location line, stale-Cellar probe, `luxe pull`'s
   refusal). The request is byte-identical — every supported engine is
   OpenAI-compatible.
-- **`luxe smoke` on neo now PASSES locally** (2026-08-13: `ready` exit 0,
-  `smoke` 3s, `smoke --chat --code` 38s). The old "bare smoke fails on neo"
-  pin is RETIRED; drilling m5 from neo still works but is no longer the only
+- **`luxe smoke` on the 8 GB host now PASSES locally** (2026-08-13: `ready` exit 0,
+  `smoke` 3s, `smoke --chat --code` 38s). The old "bare smoke fails there"
+  pin is RETIRED; drilling the 128 GB host from it still works but is no longer the only
   option.
 - **Boot persistence is a KNOWN OPEN GAP (2026-08-13):** the LaunchAgent is
   blocked at login by macOS **Background Task Management** (`disposition = 9`,
@@ -206,7 +211,7 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   (default `""` = byte-identical). Read-only tools by default (`/write` toggles).
   **Turn carry (2026-10-16):** a freeform turn continues the previous turn's
   real conversation via `run_single(prior_messages=)` so the server's prefix
-  cache serves it (turn starts went 0% → ~98% cached, ~10s → ~2s on m1);
+  cache serves it (turn starts went 0% → ~98% cached, ~10s → ~2s on the 64 GB host);
   re-folds whenever the frame changes or the conversation passes half the
   window. `turn_carry: false` in chat.yaml turns it off. Rules in chat.sdd.
 - **Conversation by default (2026-07-29 fix).** Freeform turns get the
@@ -217,8 +222,8 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   MODEL only.
 - **Multi-backend (chat-only carve-out, luxe.sdd):** `configs/chat.yaml`
   `backends:` → BackendEntry; `/backend` lists/switches (health-checked, never
-  unloads the OLD server), `--backend` at startup. Keys from env only (m5 →
-  `OMLX_API_KEY_M5`), never YAML. Absent block ⇒ synthesized `local` from
+  unloads the OLD server), `--backend` at startup. Keys from env only (each entry's
+  `api_key_env` NAME), never YAML; private backends live in the site file. Absent block ⇒ synthesized `local` from
   `omlx_base_url`; **benchmark/maintain read `omlx_base_url` only.**
 - **Progress deadlines (B6, 2026-07-31 — NOT chat-only).** oMLX keepalives
   reset `httpx.Timeout` (a per-read deadline), so no finite `timeout_s` bounds
@@ -264,7 +269,7 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   `org/<m>` to record the org) and `--show-template <m>` work on what is on
   disk. Publisher comes from STRUCTURE only (repo id, `models--org--`,
   `<store>/<org>/`), never a README. Lint is report-only (URLs; content vs a
-  non-benign literal). neo: GGUF template via the entry's `models_preset:`.
+  non-benign literal). The 8 GB host: GGUF template via the entry's `models_preset:`.
 - **`/claude` diagnoses Claude Code itself (2026-08-13; `claudecode.py`,
   `luxe claudecode`, tool `claude_code_diag`).** Answers which billing path
   each running session is on. **Three tested invariants (chat.sdd Must-not) —
@@ -564,7 +569,7 @@ phase 1 re-truncated its own output every step past 50% pressure (a false
 `keep_recent` window, so the server's prefix cache was invalidated once per
 step. Now phase 1 truncates each result once and in batches of 4.
 
-- **Benched** on m5, 3 reps × 10 × 4 arms: **30/30**, compaction fires 66→27,
+- **Benched** on the 128 GB host, 3 reps × 10 × 4 arms: **30/30**, compaction fires 66→27,
   prefill −16%, wall −8%; trajectories identical to legacy wherever
   compaction never fires. `acceptance/cache_ab_2026_10/REPORT.md`.
 - **Disable for ablation**: `LUXE_COMPACT_CACHE_FRIENDLY=0` (exact string).
@@ -618,7 +623,7 @@ saw them, so the server-truth ratio read ~7× at step 0 and inflated the next
 file read (Glimmer neon-reset fired phase 2 at 36% of the real window). Now
 the schemas join the estimate and come off the window as a fixed charge.
 
-- **Benched** on m5, champion 10×3 vs a same-day shipped-defaults control:
+- **Benched** on the 128 GB host, champion 10×3 vs a same-day shipped-defaults control:
   **30/30 both arms**, 9/10 fixtures byte-identical requests and diffs,
   compaction at the same steps. Inert on outcome for the champion; it corrects
   the measurement. `acceptance/ctx_cal_tools_2026_10/REPORT.md`.
@@ -638,9 +643,9 @@ PR body. `final_text` is untouched; event `abort_report_written`, bench field
 
 `LUXE_BENCH_PY_PATH` defaults to **ON** in maintain as of 2026-11-03 (an
 environment fix, `tools/shell.py` `_bench_env`): luxe's venv bin goes first on
-the BENCHMARK bash PATH, the prepend chat already did. m5's non-login PATH has
+the BENCHMARK bash PATH, the prepend chat already did. The 128 GB host's non-login PATH has
 no unversioned `python` (brew ships `python3`, which is not allowlisted), so
-**every model `python ...` in every m5 bench before 2026-11-03 exited 127**;
+**every model `python ...` in every bench on that host before 2026-11-03 exited 127**;
 past arm comparisons hold (all arms equal), absolute verification on the
 Python fixtures was understated. Benched as an arm, no regression:
 `acceptance/bash_noop_ab_2026_11/REPORT.md`. **Disable for ablation**:

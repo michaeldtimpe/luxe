@@ -1022,7 +1022,7 @@ harness.
 ## ⇒ SESSION NOTE (2026-08-06) — fleet doc sync: micro-mind's 4B champion recorded here
 
 luxe is the fleet's living project; sibling-repo state is now recorded in
-CLAUDE.md § "Fleet sibling — small-host (micro-mind)". Occasion: the clones on the 128 GB host of
+CLAUDE.md § "Fleet sibling — the 8 GB host" (then "(micro-mind)"). Occasion: the clones on the 128 GB host of
 micro-mind and neo-llm-bench were stale (still 1.5B-era) and misled a
 champion question — both fast-forwarded to origin/main (micro-mind
 `2c141f4`→`32b12e0`, neo-llm-bench `95b7f18d`→`d6f32321`). Facts recorded:
@@ -2064,7 +2064,7 @@ which needs the optional `mlx` native module — pre-existing, env-gated).
 on mid-host+small-host. **The 128 GB and 64 GB hosts** run the 35B champion via oMLX:8000 (model cached, key
 authenticates). **The 8 GB host runs the micro-mind champion** *(superseded 2026-08-03:
 micro-mind's champion is now `Qwen3-4B-Instruct-2507-Q4_K_M`, ctx 16384 — see
-CLAUDE.md § "Fleet sibling — small-host"; the rest of this entry describes the 1.5B
+CLAUDE.md § "Fleet sibling — the 8 GB host"; the rest of this entry describes the 1.5B
 era)* (`Qwen2.5-1.5B-Instruct-Q8_0`
 GGUF — the 35B won't fit the 8 GB host RAM) via **llama-server on :8080**, NOT oMLX (oMLX
 can't serve GGUF; luxe's Backend is OpenAI-compatible so it points straight at
