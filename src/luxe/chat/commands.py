@@ -63,7 +63,7 @@ class CommandContext:
 _HELP_ROWS: list[tuple[str, str, str]] = [
     ("/help", "", "show this help"),
     ("/model", "[slot|all] [model_id]", "show slots, or repoint chat|plan|code (all = every slot)"),
-    ("/backend", "[name|n]", "list configured backends (local oMLX, m5, OpenRouter cloud), or switch to one"),
+    ("/backend", "[name|n]", "list configured backends (local oMLX, remote Macs, OpenRouter cloud), or switch to one"),
     ("/pull", "[repo|name] [--search q] [--yes]", "fetch model weights (mount → HF)"),
     ("/use", "<slot>", "pin the next turn to chat|plan|code"),
     ("/unload", "", "free oMLX RAM (unload resident weights) without quitting"),

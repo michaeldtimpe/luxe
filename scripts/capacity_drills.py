@@ -41,7 +41,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from luxe.chat import smoke as smoke_mod
-from luxe.config import load_config
+from luxe.cli._common import _chat_cfg
 
 REPO = Path(__file__).resolve().parents[1]
 OUT_DIR = REPO / "acceptance" / "glm_capacity_drills"
@@ -417,7 +417,7 @@ def main() -> int:
     ap.add_argument("--tag", default="")
     args = ap.parse_args()
 
-    cfg = load_config(str(REPO / "configs" / "chat.yaml"))
+    cfg = _chat_cfg(str(REPO / "configs" / "chat.yaml"))
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out = OUT_DIR / "results.jsonl"
     names = [n for n in DRILLS

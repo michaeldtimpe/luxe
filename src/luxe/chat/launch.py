@@ -140,7 +140,7 @@ def _shared_chat_options(f):
                      help="Resume a prior chat session by id"),
         click.option("--backend", "backend_name", default=None,
                      help="Start on this configured backend (a `backends:` "
-                          "entry name, e.g. m5). Chat-only; default = the "
+                          "entry name, e.g. openrouter). Chat-only; default = the "
                           "entry marked default. Includes `openrouter`, a "
                           "cloud, metered, opt-in backend with a hard "
                           "session budget; its `default_model:` "

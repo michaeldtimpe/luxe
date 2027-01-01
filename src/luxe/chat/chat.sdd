@@ -34,7 +34,7 @@ never touches this module.
   last request and the server's end-of-prompt snapshot serves it. Without it
   every turn re-prefilled from zero: the shared prefix (system + tools,
   2.6–3.0k tokens) never reaches oMLX's 4,096-token hybrid-model cache block
-  on m1, ~11s TTFT per turn. Rules (`turn._carry_for_turn`): freeform only
+  on the 64 GB host, ~11s TTFT per turn. Rules (`turn._carry_for_turn`): freeform only
   (never /plan, /goal, /use); only from the turn immediately before
   (`TurnCarry.turn_count == len(session.turns)` — retires it on /clear,
   /retry, /resume, and after any interrupted/aborted turn); only under an
@@ -45,26 +45,43 @@ never touches this module.
   turn's message is the bare request + `build_followup_context` (a staged
   `/attach` only) — the `Task type`/`Goal`/`<conversation_history>` frame is
   already in the conversation. Never persisted. `turn_carry: false` in
-  chat.yaml restores the fold-every-turn behaviour. Measured on m1 (4bit,
+  chat.yaml restores the fold-every-turn behaviour. Measured on the 64 GB host (4bit,
   2026-10-16): turns 2–4 at 97–99% cached / 1.7–5.8s vs 0–33% / 9.5–19.9s
 - Context precedence (highest wins): current user turn > project memory >
   conversation summary. `extra_context` is tagged `<project_memory>` /
   `<conversation_history>` / `<current_request>` so history can't read as commands
 - Default slot config = THIS HOST'S manifest `main` in chat/plan/code
   (2026-07-30 fallback-kit pivot): `model_for_slot` resolves an empty
-  `model_key` to `hosts:<hostname>`.main first, then to the monolith model.
-  A host with no `hosts:` entry keeps champion-everywhere. Explicit `slots:`,
+  `model_key` to this host's manifest `main` first, then to the monolith model.
+  A host with no manifest keeps champion-everywhere. Explicit `slots:`,
   CLI `--<slot>-model`, and `/model` overrides always beat the manifest.
   Benchmark/maintain never call `model_for_slot`/`host_manifest`, so
   `single_64gb.yaml` selection is untouched
-- Per-host manifests (`hosts:` in configs/chat.yaml, keyed by short hostname,
-  parsed as HostManifest main/fallback/keep/ctx_max/max_steps/num_ctx/
+- PROFILES ARE PUBLIC, MACHINES ARE PRIVATE (2026-12-31). `profiles:` in
+  configs/chat.yaml is keyed by ROLE (`big`, `mid`); which machine has which
+  role, and every private endpoint, lives in `<luxe_home>/site.yaml`
+  (`luxe/sitefile.py`: `hosts:` short hostname → profile, `backends:` in the
+  public schema, env-var NAMES only). Must not: name a machine, or a URL or key
+  variable that belongs to one, in a tracked file. `cli._common._chat_cfg`
+  merges the site file over whichever chat config is loaded (`--config`,
+  `$LUXE_CONFIG`) and is its ONLY chat-side reader. A site backend replaces a
+  public one of the same name (debug.log says so). An unusable file, or a host
+  mapped to a profile the config does not define, exits 2 naming the file; a
+  config with no `profiles:` ignores the host mapping.
+  Order in `PipelineConfig.resolve_manifest`: site mapping → legacy `hosts:`
+  block of full manifests (still works; `/doctor` adds one WARN line) → None.
+  None while `profiles:` exists is LOUD: FAIL in `/doctor` and `luxe ready`
+  with a runnable fix (`luxe site profile <name>`; for another host the line
+  to add, since the command maps the host it runs on), a failed `manifest` step
+  in `luxe smoke`, and one notice at session start in both front-ends plus a
+  debug.log warning (`controller.profile_notice`)
+- Manifests (the entries of `profiles:`, parsed as HostManifest main/fallback/keep/ctx_max/max_steps/num_ctx/
   reasoning_roundtrip/failed_output) are a DISK declaration as
   well as a selection default. `ctx_max` is a per-MODEL `/ctx` ceiling (KV
   cost differs ~3× across the Qwen3.6 family: dense 64 KB/token vs MoE 20);
   `SlotManager.ctx_ceiling` returns the entry for the model the slot
   CURRENTLY resolves to (overrides and auto-degrade included), else the role's
-  `num_ctx_max` (an entry may also be HIGHER, 2026-12-30: m5's Glimmer offers
+  `num_ctx_max` (an entry may also be HIGHER, 2026-12-30: `big`'s Glimmer offers
   1M; raising the role's figure instead would lift every model and gitkit's
   synthesis pass), whenever the ENDPOINT does not report the model's window itself
   (see the `/ctx` bullet: a catalog `context_length` outranks both, because
@@ -87,23 +104,23 @@ never touches this module.
   `HostManifest.for_code()` — code_main becomes main and the chat main its
   fallback — applied once at startup by `PipelineConfig.apply_code_posture`
   before any model resolves; `luxe chat` never applies it. The `--code` smoke
-  drill drills code_main; `--chat` drills main. m1 sets code_main to the
+  drill drills code_main; `--chat` drills main. `mid` sets code_main to the
   27B-4bit (m5max_moe_r2 hand-verify: 30/30 vs the 4-bit MoE's 23/30).
-  m4 RETIRED 2026-10 (entry removed).
-  Fleet 2026-07-30: m5 = 35B-A3B-6bit / 27B-6bit; m1 + m4 = 35B-A3B-4bit /
+  The 48 GB class was RETIRED 2026-10 (entry removed).
+  2026-07-30: `big` = 35B-A3B-6bit / 27B-6bit; `mid` = 35B-A3B-4bit /
   27B-4bit (MoE main — Qwen3.6 is multimodal, oMLX serves it on the slow vlm
   engine; dense-27B prefill is ~65 tok/s with no cache reuse, MoE ~10s turns);
-  m1 also keeps the bench champion (keep:). 2026-10-23: m5's fallback is
+  `mid` also kept the bench champion (keep:). 2026-10-23: `big`'s fallback is
   ThinkingCap-Qwen3.6-27B-mlx-6Bit (same dense 27B, thinking-trimmed;
-  thinkingcap_27b_2026_10) and the 27B-6bit moved to m5's keep:. 2026-12-28:
-  m5 main = Muse-Glimmer-1.5-30B-6bit, fallback = the bench champion
+  thinkingcap_27b_2026_10) and the 27B-6bit moved to `big`'s keep:. 2026-12-28:
+  `big` main = Muse-Glimmer-1.5-30B-6bit, fallback = the bench champion
   35B-A3B-6bit, ThinkingCap in keep: (user decision after
-  m5_quality_2026_12). 2026-12-29: NemoChonk left keep: and the roster (its
+  the 2026-12 quality run). 2026-12-29: NemoChonk left keep: and the roster (its
   one strength was a single wide job, and nothing in luxe suggests a model).
   Same day, hosts keep only in-use models: ThinkingCap and the 27B-6bit left
-  m5's keep:, GLM-4.5-Air left it too, and the bench champion left m1's (benches run on
-  m5). neo (8 GB) has no entry in THIS
-  repo's chat.yaml on purpose — it has one, in `~/dotfiles/luxe/neo.yaml`,
+  `big`'s keep:, GLM-4.5-Air left it too, and the bench champion left `mid`'s
+  (benches run on the 128 GB host). The 8 GB host has no profile in THIS
+  repo's chat.yaml on purpose — it uses a config of its own, out of tree,
   because an earlier in-tree deploy hid its edits with `--skip-worktree` and
   cost 78 commits of drift. Out-of-tree per-host configs reach the commands
   the dotfiles wrappers don't cover via `$LUXE_CONFIG` (cli.`_default_chat_config`)
@@ -124,7 +141,7 @@ never touches this module.
   is_omlx/is_cloud/is_billable` (unknown entry = local oMLX; one owner since
   2026-10, where doctor, cost and five command sites each had their own
   try/except copy).
-  Introduced 2026-08-13 for neo, whose 8 GB cannot hold an MLX model at
+  Introduced 2026-08-13 for the 8 GB host, which cannot hold an MLX model at
   production context (probe: `acceptance/mlx_neo_probe_2026_08/REPORT.md`)
 - `engine: openrouter` is the CLOUD carve-out (2026-08-17, luxe.sdd): opt-in
   per session, billable on every token, never a slot default, never a manifest
@@ -166,7 +183,7 @@ never touches this module.
   a session running a different model than asked is the failure mode this
   kills. Manual `/model` overrides bypass the reroute; an endpoint-down
   BackendError does NOT degrade (that's a backend problem, `/backend` is the
-  escape hatch). A manifest whose fallback IS its main (neo: "same model,
+  escape hatch). A manifest whose fallback IS its main (the 8 GB host: "same model,
   told loudly") reroutes nothing but still ANNOUNCES the failure, once
   (`slots._announce_same_model`) — it used to return silently
 - Multi-slot fan-out activates ONLY on explicit `configs/chat.yaml` `slots:` —
@@ -192,7 +209,7 @@ never touches this module.
   **The kit drill follows the DRILL rule too (2026-09-26):** `run_smoke`
   takes the backend name, builds against that entry (or `--base-url`), and
   resolves the manifest of `origin.host_for_endpoint(url)` — before, `luxe
-  smoke --backend m5` smoked THIS host's endpoint and pair. A billable entry
+  smoke --backend remote1` smoked THIS host's endpoint and pair. A billable entry
   is refused as a target. The `weights` step reads the oMLX store only on a
   local `engine: omlx` endpoint (llama-server loads its preset's files; the
   main turn is the proof there), and every fix string comes from
@@ -213,9 +230,9 @@ never touches this module.
   failures below it, not to add a new way for a working host to go red. It is
   positioned directly after `endpoint` for that reason. It is SKIPPED entirely
   on a non-oMLX `engine:` — there is no brew formula to be stale about.
-  neo (2026-08-13): bare `luxe smoke` PASSES there against the local
-  llama-server with `--config ~/dotfiles/luxe/neo.yaml` (or `$LUXE_CONFIG`).
-  The earlier pin that it must fail on neo is retired — it described a host
+  The 8 GB host (2026-08-13): bare `luxe smoke` PASSES there against the local
+  llama-server with `--config <its own config>` (or `$LUXE_CONFIG`).
+  The earlier pin that it must fail there is retired — it described a host
   with no manifest, not a property of the drill.
   **Self-repair (2026-09-11, `luxe.repair`).** Detection was not enough:
   the third stale-oMLX incident printed the diagnosis and the fix and left
@@ -255,7 +272,7 @@ never touches this module.
   rc + git diff --name-only == calc.py, never by trusting the model's word);
   --chat is a read-only turn that must read a file to recover a magic word
   that exists nowhere in the prompt. Drill models resolve from the manifest
-  of the host the ENDPOINT points at (`--backend m5` must run an m5 model,
+  of the host the ENDPOINT points at (`--backend remote1` must run THAT host's model,
   not this host's pair); an aborted run_single surfaces its abort_reason as
   the failure; the scratch repo is kept on failure (path in the report) and
   removed on success; a remote `--backend` drill never unloads that server's
@@ -263,7 +280,7 @@ never touches this module.
 - Slot routing is visible: the render footer shows the fired slot + model every
   turn; `/use <slot>` and `/model <slot> <id>` are explicit user overrides.
   `/model all <n|id>` (2026-08-03) pins every slot at once — the supported way
-  to run a whole session on one non-default model (e.g. the m5 capacity
+  to run a whole session on one non-default model (e.g. the 128 GB host's capacity
   model), since keyword slot-routing otherwise lets a code-flavored message
   land on an unpinned slot's model
 - EVERY freeform interactive turn uses the CONVERSATIONAL persona:
@@ -307,7 +324,7 @@ never touches this module.
   when >1 backend is configured — says something about the endpoint, and
   `slots.unreachable_hint` PROBES before it says it (2026-08-24): endpoint
   silent → the `/backend` escape hatch, VERBATIM ("local oMLX unreachable —
-  try /backend m5"), the string the outage path reads; endpoint answering →
+  try /backend remote1"), the string the outage path reads; endpoint answering →
   it says so and prescribes NOTHING, because a switch is not the remedy for a
   request that failed on a healthy server. The probe is bounded
   (`_HINT_PROBE_TIMEOUT_S`, `Backend.health(timeout_s=…)`) and fully guarded —
@@ -426,7 +443,7 @@ never touches this module.
   doesn't serve already returns those slots to the manifest. Owns:
   `slots._apply_entry_default_model`, `slots.default_model_applied`
 - SINGLE-RESIDENCY POLICY (2026-07-30, user decision): ONE model in RAM per
-  host — including the 128 GB m5, whose headroom is reserved for CONTEXT,
+  host — including the 128 GB one, whose headroom is reserved for CONTEXT,
   not warm spares. The swap path always unloaded-except-target;
   `backend_for`'s first use now evicts other residents even on the no-swap
   short-circuit (re-armed on `switch_backend` for the new server), and the
@@ -843,7 +860,7 @@ never touches this module.
 - `/init` (and `luxe init`) drafts the repo's ORIENTATION BRIEF into the
   `luxe:brief` block of `.luxe/memory.md` — one read-only gitkit pass
   (`gitkit/brief.py`, `GIT_BRIEF_HINT`; see gitkit.sdd). In-session it reuses
-  the session's live backend so a `--backend m5` session doesn't silently
+  the session's live backend so a `--backend remote1` session doesn't silently
   drift to the local endpoint. `--dry-run` prints instead of writing.
   Together with notes, `.luxe/memory.md` now carries TWO machine-managed
   fenced blocks whose markers are load-bearing (memory.sdd); everything else
@@ -924,8 +941,8 @@ never touches this module.
   stand-in session's state is never reported as the user's. **`luxe ready`
   follows the DRILL rule, not the session rule (2026-08-12):** its stand-in
   `SlotManager` gets `manifest_host=origin.host_for_endpoint(active entry
-  url)`, so `ready --backend m5` judges m5's manifest pair against m5's
-  catalog — from m1 it used to judge m1's 4-bit main against m5 and report
+  url)`, so `ready --backend remote1` judges the remote host's pair against its
+  catalog — it used to judge the local host's main against it and report
   structurally NOT READY. Local default backend resolves to
   `short_hostname()`, byte-identical to before. In-session `/doctor` keeps
   the session rule (it describes THIS session, overrides and all); chat
@@ -1059,7 +1076,7 @@ never touches this module.
   nothing offers). Bare `/ctx` in the TUI is a slider (`tui.CtxScreen`, seam
   `CommandContext.pick_ctx`): ←/→, Enter, esc; sizes past `ctx_ceiling` are
   greyed out and cannot be reached, which for local weights means nothing above
-  256K unless the manifest's `ctx_max` says so (m5's Glimmer: 1M). The line REPL prints the list. A size within 10% of the ceiling counts
+  256K unless the manifest's `ctx_max` says so (`big`'s Glimmer: 1M). The line REPL prints the list. A size within 10% of the ceiling counts
   as reachable (`ctx_step_fits`): catalogs quote 1M as 1,000,000.
 - `/ctx <size>` sets a per-session `num_ctx` override; it is CHAT-ONLY
   and always clamped to `SlotManager.ctx_ceiling`, so a request can never

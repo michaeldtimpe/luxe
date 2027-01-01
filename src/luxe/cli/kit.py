@@ -142,7 +142,7 @@ def update_cmd(no_sync: bool):
 @click.option("--config", "config_path", default=None,
               help="Config YAML (default: configs/chat.yaml)")
 @click.option("--backend", "backend_name", default=None,
-              help="Run against this configured backends: entry (e.g. m5). "
+              help="Run against this configured backends: entry (`luxe site` lists the private ones). "
                    "Drill models resolve from the TARGET host's manifest.")
 @click.option("--base-url", default="",
               help="oMLX endpoint to smoke (default: the config's default backend)")
@@ -166,7 +166,7 @@ def update_cmd(no_sync: bool):
                    "health check is not an identity check.")
 @click.option("--model", "model_override", default=None,
               help="Drill this cached model instead of the manifest main "
-                   "(--chat/--code only — e.g. m1's Glimmer, which "
+                   "(--chat/--code only — e.g. `mid`'s Glimmer, which "
                    "is a keep:, never a main). The default kit drill stays "
                    "manifest-driven.")
 @click.option("--no-fix", "no_fix", is_flag=True, default=False,
@@ -183,7 +183,7 @@ def smoke_cmd(config_path: str | None, backend_name: str | None,
     call on main → one turn on the fallback. `--code` / `--chat` run the
     agentic drills instead (combinable): real run_single turns against a
     planted scratch repo — the full coding pipeline, deterministically
-    verified. `--backend m5` drills a remote host's models from here.
+    verified. `--backend <name>` drills a remote host's models from here.
     Exit 0 = ready; exit 1 = something needs fixing (each line says what).
     """
     from luxe.chat.smoke import run_chat_drill, run_code_drill, run_smoke
@@ -309,7 +309,7 @@ def build_ready_doctor(cfg, repo_path: str):
     session = ChatSession(repo_path=project.root, project_kind=project.kind)
     # `luxe ready` is a DRILL, not a session: models and manifest resolve from
     # the host the active endpoint POINTS AT (chat.sdd drill rule, same as
-    # smoke) — `--backend m5` judges m5's pair against m5's catalog. For the
+    # smoke) — `--backend <name>` judges THAT host's pair against its catalog. For the
     # local default this is short_hostname(), i.e. exactly the session rule.
     entry = cfg.backend_entry(cfg.default_backend_name())
     slots = SlotManager(cfg, manifest_host=host_for_endpoint(entry.base_url))
@@ -321,7 +321,7 @@ def build_ready_doctor(cfg, repo_path: str):
 @click.option("--config", "config_path", default=None,
               help="Config YAML (default: configs/chat.yaml)")
 @click.option("--backend", "backend_name", default=None,
-              help="Check this configured backends: entry (e.g. m5) instead "
+              help="Check this configured backends: entry instead "
                    "of the default one.")
 @click.option("--repo", default=".",
               help="Directory to judge the project checks against (default: cwd)")
@@ -457,7 +457,9 @@ def net_cmd(host: str | None, config_path: str | None, watch_s: int):
 
     try:
         cfg = _chat_cfg(config_path)
-    except Exception:
+    except (Exception, SystemExit):
+        # SystemExit = an unusable site file (already printed). The network
+        # report does not need a config, so it still runs.
         cfg = None
     anchor = host or netdiag.ANCHOR_HOST
 

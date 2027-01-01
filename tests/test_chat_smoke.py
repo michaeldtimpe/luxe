@@ -151,7 +151,7 @@ def test_reasoning_only_ping_is_alive():
     reasoning. Older servers leaked that reasoning into `content`, which is
     the only reason the ping used to pass. Reasoning tokens prove the model
     loaded and generates — the ping's whole question — so it is a pass,
-    labelled as reasoning (2026-10-22, m1 + m5 after the 0.7.2 upgrade)."""
+    labelled as reasoning (2026-10-22, two hosts after the 0.7.2 upgrade)."""
     _Backend.reply_text = ""
     _Backend.reply_reasoning = 64
     report = smoke_mod.run_smoke(_cfg(), skip_fallback=True)
@@ -292,15 +292,15 @@ def test_chat_drill_strips_the_write_surface(monkeypatch):
 
 
 def test_drill_backend_resolves_remote_manifest(monkeypatch):
-    """A drill pointed at the m5 must run an m5 model, not this host's."""
+    """A drill pointed at a remote host must run ITS model, not this host's."""
     cfg = PipelineConfig(
         models={"monolith": "Champ"},
         roles={"monolith": RoleConfig(model_key="monolith")},
         hosts={"here": HostManifest(main="Local-M", fallback="Lf"),
-               "m5": HostManifest(main="Remote-M", fallback="Rf")},
+               "bighost": HostManifest(main="Remote-M", fallback="Rf")},
     )
     backend, model = smoke_mod._resolve_drill_backend(
-        cfg, None, "http://m5.tailnet.example.ts.net:8000")
+        cfg, None, "http://bighost.tailnet.example.ts.net:8000")
     assert model == "Remote-M"
     backend, model = smoke_mod._resolve_drill_backend(cfg, None, None)
     assert model == "Local-M"
@@ -322,7 +322,7 @@ def test_code_drill_runs_the_hosts_code_main():
 
 
 def test_drill_backend_model_override_beats_the_manifest(monkeypatch):
-    """`--model` drills a specific cached model (e.g. the m5 capacity model,
+    """`--model` drills a specific cached model (e.g. the capacity model,
     which is a keep:, never a main) — it must beat manifest resolution."""
     cfg = PipelineConfig(
         models={"monolith": "Champ"},
@@ -392,7 +392,7 @@ def test_stale_check_error_has_doctors_severity(monkeypatch):
 class TestCodeDrillStepBudget:
     """Low-bit quants need headroom to CONCLUDE, not to solve.
 
-    m1 (Qwen3.6-35B-A3B-4bit) landed the correct fix at step 4 of the code
+    The 64 GB host (Qwen3.6-35B-A3B-4bit) landed the correct fix at step 4 of the code
     drill, then made seven identical read_file calls into the 12-step cap, so
     the drill reported `aborted` and never ran its own tests/diff assertions.
     The 6-bit on the same host passed in 6 steps.
@@ -439,11 +439,11 @@ def _fleet_cfg(**m5_kw) -> PipelineConfig:
         models={"monolith": "Champ"},
         roles={"monolith": RoleConfig(model_key="monolith")},
         hosts={"here": HostManifest(main="Main-M", fallback="Fb-M"),
-               "m5": HostManifest(main="M5-Main", fallback="M5-Fb")},
+               "bighost": HostManifest(main="Big-Main", fallback="Big-Fb")},
         backends={
             "local": BackendEntry(base_url="http://127.0.0.1:8000",
                                   default=True),
-            "m5": BackendEntry(base_url="http://m5.tail.example.ts.net:8000",
+            "remote1": BackendEntry(base_url="http://bighost.tail.example.ts.net:8000",
                                **m5_kw),
             "openrouter": BackendEntry(base_url="https://openrouter.ai/api",
                                        engine="openrouter",
@@ -453,26 +453,26 @@ def _fleet_cfg(**m5_kw) -> PipelineConfig:
 
 
 class TestSmokeTargetsTheNamedBackend:
-    """#1: `luxe smoke --backend m5` used to smoke the LOCAL endpoint with
+    """#1: `luxe smoke --backend remote1` used to smoke the LOCAL endpoint with
     THIS host's manifest (run_smoke took no backend at all)."""
 
     def test_backend_name_drills_that_endpoint_and_its_manifest(self):
-        _Backend.served = ["M5-Main", "M5-Fb"]
-        report = smoke_mod.run_smoke(_fleet_cfg(), backend_name="m5")
+        _Backend.served = ["Big-Main", "Big-Fb"]
+        report = smoke_mod.run_smoke(_fleet_cfg(), backend_name="remote1")
         assert not report.failed, report.steps
-        assert "m5:" in next(s for s in report.steps
+        assert "bighost:" in next(s for s in report.steps
                              if s.name == "manifest").detail
         assert _states(report)["endpoint"] == "pass"
         assert {b.base_url for b in _Backend.made} == {
-            "http://m5.tail.example.ts.net:8000"}
-        assert {s.model for s in report.steps if s.model} == {"M5-Main",
-                                                             "M5-Fb"}
+            "http://bighost.tail.example.ts.net:8000"}
+        assert {s.model for s in report.steps if s.model} == {"Big-Main",
+                                                             "Big-Fb"}
 
     def test_base_url_resolves_the_manifest_of_the_host_it_points_at(self):
-        _Backend.served = ["M5-Main", "M5-Fb"]
+        _Backend.served = ["Big-Main", "Big-Fb"]
         report = smoke_mod.run_smoke(
-            _fleet_cfg(), base_url="http://m5.tail.example.ts.net:8000")
-        assert "M5-Main" in next(s for s in report.steps
+            _fleet_cfg(), base_url="http://bighost.tail.example.ts.net:8000")
+        assert "Big-Main" in next(s for s in report.steps
                                  if s.name == "manifest").detail
 
     def test_billable_backend_is_never_a_smoke_target(self):
@@ -491,8 +491,8 @@ class TestRemoteSmokeNeverEvicts:
     endpoint the other residents are other hosts' live sessions."""
 
     def test_kit_drill_on_a_shared_endpoint_unloads_nothing(self):
-        _Backend.served = ["M5-Main", "M5-Fb"]
-        smoke_mod.run_smoke(_fleet_cfg(), backend_name="m5")
+        _Backend.served = ["Big-Main", "Big-Fb"]
+        smoke_mod.run_smoke(_fleet_cfg(), backend_name="remote1")
         assert _Backend.unloads == []
 
     def test_kit_drill_on_the_owned_endpoint_still_enforces_residency(self):
@@ -500,8 +500,8 @@ class TestRemoteSmokeNeverEvicts:
         assert _Backend.unloads             # unchanged locally
 
     def test_explicit_shared_false_is_honoured(self):
-        _Backend.served = ["M5-Main", "M5-Fb"]
-        smoke_mod.run_smoke(_fleet_cfg(shared=False), backend_name="m5")
+        _Backend.served = ["Big-Main", "Big-Fb"]
+        smoke_mod.run_smoke(_fleet_cfg(shared=False), backend_name="remote1")
         assert _Backend.unloads
 
     def test_agentic_drill_on_a_shared_endpoint_unloads_nothing(
@@ -516,7 +516,7 @@ class TestRemoteSmokeNeverEvicts:
         cfg = _fleet_cfg()
         cfg.roles["monolith"] = RoleConfig(model_key="monolith",
                                            tools=["read_file"])
-        report = smoke_mod.run_chat_drill(cfg, backend_name="m5")
+        report = smoke_mod.run_chat_drill(cfg, backend_name="remote1")
         assert not report.failed, report.steps
         assert _Backend.unloads == []
         repo = next(s for s in report.steps if s.name == "drill repo").detail
@@ -528,21 +528,21 @@ class TestRemoteSmokeNeverEvicts:
         import luxe.backend as backend_mod
         from luxe import cli as cli_mod
 
-        _Backend.served = ["M5-Main", "M5-Fb"]
+        _Backend.served = ["Big-Main", "Big-Fb"]
         monkeypatch.setattr(cli_mod.kit, "_chat_cfg", lambda p=None: _fleet_cfg())
         monkeypatch.setattr(backend_mod, "Backend", _Backend)
         res = CliRunner().invoke(cli_mod.main,
-                                 ["smoke", "--backend", "m5", "--no-fix"])
+                                 ["smoke", "--backend", "remote1", "--no-fix"])
         assert res.exit_code == 0, res.output
         assert _Backend.unloads == []
 
 
 class TestEngineAwareSmoke:
-    """#8: on llama-server (neo) the weights step read ~/.omlx/models and the
+    """#8: on llama-server the weights step read ~/.omlx/models and the
     endpoint fix said `brew services restart omlx`."""
 
     @staticmethod
-    def _neo_cfg():
+    def _llama_cfg():
         from luxe.config import BackendEntry
         return PipelineConfig(
             models={"monolith": "Champ"},
@@ -560,13 +560,13 @@ class TestEngineAwareSmoke:
         monkeypatch.setattr(ms, "model_state",
                             lambda *a, **k: pytest.fail("read the oMLX store"))
         _Backend.served = ["Q4B"]
-        report = smoke_mod.run_smoke(self._neo_cfg())
+        report = smoke_mod.run_smoke(self._llama_cfg())
         assert not report.failed, report.steps
         assert not any(s.name.startswith("weights ") for s in report.steps)
 
     def test_dead_llama_server_fix_is_not_brew(self):
         _Backend.healthy = False
-        report = smoke_mod.run_smoke(self._neo_cfg())
+        report = smoke_mod.run_smoke(self._llama_cfg())
         step = next(s for s in report.steps if s.name == "endpoint")
         assert step.state == "fail"
         assert "brew" not in step.detail

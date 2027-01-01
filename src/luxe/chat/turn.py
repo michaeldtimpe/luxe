@@ -154,7 +154,7 @@ def _carry_for_turn(session, cfg, frame: str, num_ctx: int, *,
 
     Turn carry (2026-10-16): each chat turn used to be a fresh `run_single`
     whose prompt diverged from every earlier one right after the system
-    prompt + tools — under one 4,096-token cache block on m1 — so every turn
+    prompt + tools — under one 4,096-token cache block on the 64 GB host — so every turn
     re-prefilled from zero (~11s TTFT). Continuing the previous turn's actual
     message list makes the new prompt an EXTENSION of the last request, which
     the server resumes from its end-of-prompt snapshot.
@@ -442,7 +442,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # maintain_suite A/B and chat had NO evidence of its own, so aligning the
     # grammars was forbidden until chat produced some. It has:
     # acceptance/chat_bigread_2026_08_24/REPORT.md — planted repo (250,040 B
-    # markdown + 70,028 B source), m1/Qwen3.6-35B-A3B-4bit, both windows, both
+    # markdown + 70,028 B source), 64 GB host/Qwen3.6-35B-A3B-4bit, both windows, both
     # arms. OFF hung unrecoverably at 32768 (peak pressure 1064.2%) AND at
     # 131072 (266.0%) — the drill's own timeout had to kill the process group.
     # ON completed both (60.0s / 79.9s, peak 50.6% / 39.0%, 2 refused reads per

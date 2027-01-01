@@ -18,10 +18,11 @@ from pathlib import Path
 
 import click
 from rich.console import Console
+from rich.markup import escape
 
 from luxe import gitclone
 from luxe.agents.tasktype import infer_task_type
-from luxe.config import load_config
+from luxe.sitefile import SiteConfigError, load_chat_config
 
 console = Console()
 
@@ -71,8 +72,19 @@ def _chat_cfg(config_path: str | None = None):
     chat/launch.py. Resolves `_default_chat_config` through THIS module's
     globals (`luxe.cli._common`), which is what the tests that monkeypatch
     it rely on.
+
+    The private site file (`luxe/sitefile.py`: this host's profile, private
+    backends) is merged HERE and nowhere else, so every chat-path command sees
+    it and the benchmark/maintain loaders, which call `config.load_config`,
+    cannot. An unusable one exits 2 with the file and the problem: SystemExit
+    also passes the `except Exception` guards some callers put around this,
+    which must not turn a broken site file into a silent default.
     """
-    return load_config(config_path or _default_chat_config())
+    try:
+        return load_chat_config(config_path or _default_chat_config())
+    except SiteConfigError as e:
+        console.print(f"[red]✗ {escape(str(e))}[/]")
+        sys.exit(2)
 
 
 def _select_backend(cfg, backend_name: str | None, *,
@@ -105,7 +117,7 @@ def _unload_unless(keep_loaded: bool, cfg=None) -> None:
 
     The endpoint is the one the command RAN against (`cfg.omlx_base_url`,
     else the chat config's — `$LUXE_CONFIG` included), not a hard-coded
-    127.0.0.1:8000: on neo that port is not the server. Loopback only — a
+    127.0.0.1:8000: on a llama-server host that port is not the server. Loopback only — a
     teardown never evicts models on a host luxe does not own.
     """
     if keep_loaded:
@@ -126,8 +138,8 @@ def _default_chat_config() -> str:
 
     `$LUXE_CONFIG` wins over the in-tree default so a host whose engine is not
     the fleet's can point EVERY command at its own config, not just the two
-    the dotfiles wrappers cover. That gap bit on neo (2026-08-13): `luxe-chat`
-    and `luxe-code` passed `--config ~/dotfiles/luxe/neo.yaml`, but bare
+    the dotfiles wrappers cover. That gap bit on the 8 GB host (2026-08-13): `luxe-chat`
+    and `luxe-code` passed `--config <its own config>`, but bare
     `luxe ready` / `luxe smoke` / `luxe pull` still read the fleet config and
     judged an oMLX endpoint that box does not run — and `luxe ready` is
     precisely the command reached for in a panic.

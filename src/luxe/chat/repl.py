@@ -32,6 +32,7 @@ from luxe.chat.controller import (
     ephemeral_notice_markup,
     fetch_execute_notice_markup,
     mcp_only_summary,
+    profile_notice_markup,
 )
 from luxe.chat.render import (
     ARROW_PALETTE_PTK,
@@ -172,6 +173,8 @@ def run_chat_repl(
     ctl.start()
     if (_eph_notice := ephemeral_notice_markup()):
         console.print(_eph_notice)
+    if (_prof_notice := profile_notice_markup(slots)):
+        console.print(_prof_notice)
 
     # Sub-prompts (gitkit's clone URL, the compare vote) read from the
     # console on the line path.

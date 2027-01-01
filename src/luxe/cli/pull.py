@@ -365,7 +365,7 @@ def _pull_remove(ref: str, dest_dir, *, force: bool, assume_yes: bool) -> None:
         manifest = None
     if manifest is not None and name in manifest.all_models() and not force:
         console.print(f"[red]✗ {name} is in this host's manifest "
-                      "(configs/chat.yaml hosts:) — it's part of the fallback "
+                      "(its profile in configs/chat.yaml) — it's part of the fallback "
                       "kit. Pass --force if you really mean it.[/]")
         sys.exit(2)
     state = ms.model_state(name, dest_dir)

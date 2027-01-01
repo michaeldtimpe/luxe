@@ -107,7 +107,7 @@ def main() -> None:
     from luxe.agents.single import run_single
     from luxe.backend import Backend
     from luxe.cli import _detect_languages_for_repo
-    from luxe.config import load_config
+    from luxe.cli._common import _chat_cfg
     from luxe.mcp.server import make_read_only_role
     from luxe.tools.fs import get_repo_root, set_repo_root
 
@@ -130,7 +130,8 @@ def main() -> None:
 
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
     new_file = not OUT_CSV.is_file() or args.force
-    cfg = load_config(args.config or "configs/chat.yaml")
+    # The chat loader: this host's profile (the model below) is in the site file.
+    cfg = _chat_cfg(args.config or "configs/chat.yaml")
 
     fh = OUT_CSV.open("w" if args.force else "a", newline="", buffering=1)
     writer = csv.DictWriter(fh, fieldnames=_FIELDS)

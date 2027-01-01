@@ -151,10 +151,11 @@ def test_chat_yaml_default_follows_host_manifest(monkeypatch):
     assert cfg.slots is None
     champ = cfg.model_for_role("monolith")
 
-    # Fleet hosts resolve to their declared mains, uniformly across slots.
-    # (m1 main is the MoE — flipped 2026-07-30; dense-27B prefill is ~65
-    # tok/s on oMLX's vlm engine, unusable interactively. m4 retired 2026-10.)
-    for host, expected in (("m5", "Muse-Glimmer-1.5-30B-6bit"), ("m1", "Qwen3.6-35B-A3B-4bit")):
+    # Mapped hosts resolve to their profile's main, uniformly across slots.
+    # (`mid` main is the MoE — flipped 2026-07-30; dense-27B prefill is ~65
+    # tok/s on oMLX's vlm engine, unusable interactively.)
+    cfg.apply_site({"bighost": "big", "midhost": "mid"}, {})
+    for host, expected in (("bighost", "Muse-Glimmer-1.5-30B-6bit"), ("midhost", "Qwen3.6-35B-A3B-4bit")):
         monkeypatch.setattr(config_mod, "short_hostname", lambda h=host: h)
         for slot in ("chat", "plan", "code"):
             assert cfg.model_for_slot(slot) == expected, (host, slot)
@@ -165,49 +166,50 @@ def test_chat_yaml_default_follows_host_manifest(monkeypatch):
 
 
 def test_chat_yaml_manifests_declare_fallbacks():
-    """Every fleet host's manifest has a non-empty fallback distinct from its
+    """Every profile has a non-empty fallback distinct from its
     main (the auto-degrade contract needs both), and the benchmark champion is
-    protected on m5, where the benches run (it left m1 2026-12-29)."""
+    protected on `big`, where the benches run (it left `mid` 2026-12-29)."""
     chat_cfg = Path(__file__).parent.parent / "configs" / "chat.yaml"
     cfg = load_config(chat_cfg)
-    assert set(cfg.hosts) == {"m1", "m5"}   # m4 retired 2026-10
-    for name, m in cfg.hosts.items():
+    assert set(cfg.profiles) == {"big", "mid"} and cfg.hosts == {}
+    for name, m in cfg.profiles.items():
         assert m.main and m.fallback and m.fallback != m.main, name
-    assert "Qwen3.6-35B-A3B-6bit" in cfg.hosts["m5"].all_models()
-    assert "Qwen3.6-35B-A3B-6bit" not in cfg.hosts["m1"].all_models()
-    # m5's fallback is the champion, and its main runs as it was benched.
-    m5, glimmer = cfg.hosts["m5"], "Muse-Glimmer-1.5-30B-6bit"
+    assert "Qwen3.6-35B-A3B-6bit" in cfg.profiles["big"].all_models()
+    assert "Qwen3.6-35B-A3B-6bit" not in cfg.profiles["mid"].all_models()
+    # `big`'s fallback is the champion, and its main runs as it was benched.
+    big, glimmer = cfg.profiles["big"], "Muse-Glimmer-1.5-30B-6bit"
     champ_id = "Qwen3.6-35B-A3B-6bit"
-    assert (m5.main, m5.fallback) == (glimmer, champ_id)
-    assert m5.num_ctx[glimmer] == 262144 and m5.max_steps[glimmer] == 150
-    assert m5.ctx_max[glimmer] == 1048576
-    assert glimmer in m5.reasoning_roundtrip and glimmer in m5.failed_output
-    for per_model in (m5.num_ctx, m5.max_steps, m5.ctx_max,
-                      m5.reasoning_roundtrip, m5.failed_output):
+    assert (big.main, big.fallback) == (glimmer, champ_id)
+    assert big.num_ctx[glimmer] == 262144 and big.max_steps[glimmer] == 150
+    assert big.ctx_max[glimmer] == 1048576
+    assert glimmer in big.reasoning_roundtrip and glimmer in big.failed_output
+    for per_model in (big.num_ctx, big.max_steps, big.ctx_max,
+                      big.reasoning_roundtrip, big.failed_output):
         assert champ_id not in per_model
-        assert set(per_model) <= set(m5.all_models())   # no typo'd model id
+        assert set(per_model) <= set(big.all_models())   # no typo'd model id
     # Per-model /ctx clamps (2026-07-30 KV audit): dense-27B is capped at the
     # 32K default on the small hosts (64 KB/token KV + ~65 tok/s prefill).
-    assert cfg.hosts["m1"].ctx_max["Qwen3.6-27B-4bit"] == 32768
-    assert set(cfg.hosts["m1"].ctx_max) <= set(cfg.hosts["m1"].all_models())
-    assert "Qwen3.6-35B-A3B-4bit" not in cfg.hosts["m1"].ctx_max  # MoE uncapped
+    assert cfg.profiles["mid"].ctx_max["Qwen3.6-27B-4bit"] == 32768
+    assert set(cfg.profiles["mid"].ctx_max) <= set(cfg.profiles["mid"].all_models())
+    assert "Qwen3.6-35B-A3B-4bit" not in cfg.profiles["mid"].ctx_max  # MoE uncapped
 
 
-def test_luxe_code_posture_puts_dense_first_on_m1(monkeypatch):
-    """2026-10-17 (m5max_moe_r2, user decision): `luxe code` on m1 starts on
+def test_luxe_code_posture_puts_dense_first_on_mid(monkeypatch):
+    """2026-10-17 (m5max_moe_r2, user decision): `luxe code` under `mid` starts on
     the dense 27B-4bit and degrades to the MoE; `luxe chat` is unchanged; a
-    host without `code_main` (m5) is identical under both postures."""
+    profile without `code_main` (`big`) is identical under both postures."""
     import luxe.config as config_mod
 
     chat_cfg = Path(__file__).parent.parent / "configs" / "chat.yaml"
     cfg = load_config(chat_cfg)
-    m5_before = cfg.hosts["m5"]
+    big_before = cfg.profiles["big"]
     cfg.apply_code_posture()
-    m1 = cfg.hosts["m1"]
-    assert (m1.main, m1.fallback) == ("Qwen3.6-27B-4bit", "Qwen3.6-35B-A3B-4bit")
-    assert m1.keep == ["Muse-Glimmer-1.5-30B-4bit"]
-    assert cfg.hosts["m5"] == m5_before
-    monkeypatch.setattr(config_mod, "short_hostname", lambda: "m1")
+    mid = cfg.profiles["mid"]
+    assert (mid.main, mid.fallback) == ("Qwen3.6-27B-4bit", "Qwen3.6-35B-A3B-4bit")
+    assert mid.keep == ["Muse-Glimmer-1.5-30B-4bit"]
+    assert cfg.profiles["big"] == big_before
+    monkeypatch.setattr(config_mod, "short_hostname", lambda: "midhost")
+    cfg.apply_site({"midhost": "mid"}, {})
     for slot in ("chat", "plan", "code"):
         assert cfg.model_for_slot(slot) == "Qwen3.6-27B-4bit"
 
@@ -226,11 +228,11 @@ def test_host_manifest_normalizes_hostnames():
     cfg = PipelineConfig(
         models={"monolith": "Champ"},
         roles={"monolith": RoleConfig(model_key="monolith")},
-        hosts={"M1": HostManifest(main="A", fallback="B")},
+        hosts={"MidHost": HostManifest(main="A", fallback="B")},
     )
-    assert cfg.host_manifest("m1.local").main == "A"
-    assert cfg.host_manifest("M1.Tailnet.ts.net").main == "A"
-    assert cfg.host_manifest("m5") is None
+    assert cfg.host_manifest("midhost.local").main == "A"
+    assert cfg.host_manifest("MidHost.Tailnet.ts.net").main == "A"
+    assert cfg.host_manifest("bighost") is None
     assert cfg.host_manifest("") is None
 
 
@@ -345,9 +347,9 @@ def test_backends_parse_from_yaml(tmp_path: Path):
         "omlx_base_url: http://127.0.0.1:8000\n"
         "backends:\n"
         "  local: {base_url: 'http://127.0.0.1:8000', default: true}\n"
-        "  m5:\n"
-        "    base_url: 'http://m5.example.ts.net:8000'\n"
-        "    api_key_env: OMLX_API_KEY_M5\n"
+        "  remote1:\n"
+        "    base_url: 'http://bighost.example.ts.net:8000'\n"
+        "    api_key_env: OMLX_API_KEY_REMOTE1\n"
         "    timeout_s: 2400\n"
         "models: {monolith: Champ}\n"
         "roles:\n"
@@ -356,14 +358,14 @@ def test_backends_parse_from_yaml(tmp_path: Path):
         "  review: {description: x, pipeline: [monolith]}\n"
     )
     cfg = load_config(overlay)
-    assert set(cfg.backends) == {"local", "m5"}
+    assert set(cfg.backends) == {"local", "remote1"}
     assert cfg.default_backend_name() == "local"
-    m5 = cfg.backend_entry("m5")
-    assert m5.base_url == "http://m5.example.ts.net:8000"
-    assert m5.api_key_env == "OMLX_API_KEY_M5"
-    assert m5.timeout_s == 2400.0
+    remote = cfg.backend_entry("remote1")
+    assert remote.base_url == "http://bighost.example.ts.net:8000"
+    assert remote.api_key_env == "OMLX_API_KEY_REMOTE1"
+    assert remote.timeout_s == 2400.0
     # keys are env-var NAMES only — never key material in YAML
-    assert "api_key" not in type(m5).model_fields
+    assert "api_key" not in type(remote).model_fields
 
 
 def test_backend_entry_unknown_raises():
@@ -385,33 +387,32 @@ def test_default_backend_name_falls_back_to_first_entry(tmp_path: Path):
     assert cfg.default_backend_name() == "a"
 
 
-def test_chat_yaml_ships_local_default_and_m5():
+def test_chat_yaml_ships_local_default_and_no_private_backend():
     chat_cfg = Path(__file__).parent.parent / "configs" / "chat.yaml"
     cfg = load_config(chat_cfg)
     assert cfg.default_backend_name() == "local"
     assert cfg.backend_entry("local").base_url == "http://127.0.0.1:8000"
-    m5 = cfg.backend_entry("m5")
-    assert m5.base_url == "http://m5:8000"
-    assert m5.api_key_env == "OMLX_API_KEY_M5"
-    assert m5.timeout_s == 2400.0
+    assert set(cfg.backends) == {"local", "openrouter"}
 
 
-def test_dense_m5_yaml_defaults_to_m5_backend():
-    """The dense-27B-on-m5 config folds the old hardcoded-timeout/tunnel hack
-    into the backends scheme: m5 is the default entry with the long timeout."""
+def test_dense_remote_yaml_defaults_to_the_remote_backend():
+    """The remote dense-27B config folds the old hardcoded-timeout/tunnel hack
+    into the backends scheme: the remote entry is the default, with the long
+    timeout."""
     p = Path(__file__).parent.parent / "configs" / "dense_27b_6bit_m5.yaml"
     cfg = load_config(p)
-    assert cfg.default_backend_name() == "m5"
-    assert cfg.backend_entry("m5").timeout_s == 2400.0
+    name = cfg.default_backend_name()
+    assert name != "local" and cfg.backend_entry(name).is_shared()
+    assert cfg.backend_entry(name).timeout_s == 2400.0
     assert cfg.backend_entry("local").base_url == "http://127.0.0.1:8000"
-    # non-chat paths keep reading omlx_base_url → also m5
-    assert cfg.omlx_base_url == cfg.backend_entry("m5").base_url
+    # non-chat paths keep reading omlx_base_url → the same endpoint
+    assert cfg.omlx_base_url == cfg.backend_entry(name).base_url
 
 
 class TestBackendEngine:
     """`backends: <name>: engine:` — which serving stack is behind the URL.
 
-    Added 2026-08-13 for neo, which serves a GGUF through llama.cpp's
+    Added 2026-08-13 for the 8 GB host, which serves a GGUF through llama.cpp's
     `llama-server`. It steers DIAGNOSTICS only; the request luxe sends is
     identical on every engine.
     """
@@ -703,7 +704,6 @@ def test_chat_yaml_openrouter_declares_its_default_model():
     assert e.default_model in e.visible_models
     # local entries keep resolving from the host manifest
     assert cfg.backend_entry("local").default_model == ""
-    assert cfg.backend_entry("m5").default_model == ""
 
 
 
@@ -737,7 +737,7 @@ class TestBuildBackend:
         cfg = PipelineConfig(
             models={"monolith": "M"},
             roles={"monolith": RoleConfig(model_key="monolith")},
-            backends={"m5": BackendEntry(base_url="http://m5:8000",
+            backends={"remote1": BackendEntry(base_url="http://bighost:8000",
                                          timeout_s=2400.0, default=True)})
         b = cfg.build_backend(None, "x", base_url="http://127.0.0.1:9")
         assert b.base_url == "http://127.0.0.1:9"

@@ -61,7 +61,7 @@ class SlotManager:
         self.stats = SwapStats()
         self._on_status = on_status  # callable(str) for swap notices
         # Per-host manifest (chat-only): main/fallback pair for auto-degrade.
-        # None when no `hosts:` entry matches. `manifest_host` selects WHOSE
+        # None when this host has no profile. `manifest_host` selects WHOSE
         # manifest governs: None = this machine (the chat-session rule,
         # chat.sdd) — chat never passes it, so sessions are untouched.
         # `luxe ready --backend <name>` passes the endpoint's host (the drill
@@ -73,7 +73,7 @@ class SlotManager:
         # announced ONCE via on_status. Manual /model overrides still win.
         self.degraded_from: str | None = None
         self.degraded_to: str | None = None
-        # A manifest whose fallback IS its main (neo: one 4B model, "same
+        # A manifest whose fallback IS its main (the 8 GB host: one 4B model, "same
         # model, told loudly") has nothing to reroute to, but the failure is
         # still announced — once. See `_degrade`.
         self._same_model_announced = False
@@ -82,7 +82,7 @@ class SlotManager:
         # RAM per host — the headroom is reserved for context. The swap path
         # always enforced this; this flag makes the first-use path enforce it
         # too (a session inheriting someone else's resident model would
-        # otherwise leave two loaded on a big-RAM host like the m5).
+        # otherwise leave two loaded on a big-RAM host).
         self._residency_enforced = False
         # B5: models THIS session caused to load. On a shared endpoint we only
         # ever unload from this set — evicting a model we didn't load means
@@ -192,7 +192,7 @@ class SlotManager:
         Otherwise, unchanged: the role's `num_ctx_max` (or its `num_ctx` when
         no expansion is configured), REPLACED by the host manifest's per-MODEL
         `ctx_max` when the model this slot currently resolves to has one, in
-        either direction (2026-12-30: m5's Glimmer goes past the role's 256K).
+        either direction (2026-12-30: `big`'s Glimmer goes past the role's 256K).
         Overrides and auto-degrade included, so a session that lands on the
         fallback gets the fallback's ceiling automatically.
         """
@@ -560,7 +560,7 @@ class SlotManager:
         return True
 
     def _announce_same_model(self, reason: str) -> str | None:
-        """The "same model, told loudly" degrade (neo's manifest declares its
+        """The "same model, told loudly" degrade (the 8 GB host's manifest declares its
         main as its own fallback): there are no other weights to run, so no
         reroute — but the session must not fail SILENTLY either, which is
         what the old `fallback == main` early-return did. Announces once;

@@ -234,8 +234,8 @@ def test_ctx_ceiling_clamps_per_model(monkeypatch):
     assert sm.ctx_ceiling("chat") == 1048576
 
 
-def test_m5_opens_at_256k_and_offers_1m_in_128k_steps(monkeypatch):
-    """The shipped config on m5 (2026-12-30): Glimmer starts at 256K and every
+def test_big_opens_at_256k_and_offers_1m_in_128k_steps(monkeypatch):
+    """The shipped `big` profile (2026-12-30): Glimmer starts at 256K and every
     128K step up to 1M is selectable; its fallback keeps the role's 256K."""
     from pathlib import Path
 
@@ -244,8 +244,9 @@ def test_m5_opens_at_256k_and_offers_1m_in_128k_steps(monkeypatch):
 
     monkeypatch.setattr(slots_mod, "Backend", ManifestBackend)
     ManifestBackend.served = ["Muse-Glimmer-1.5-30B-6bit", "Qwen3.6-35B-A3B-6bit"]
-    monkeypatch.setattr(config_mod, "short_hostname", lambda: "m5")
+    monkeypatch.setattr(config_mod, "short_hostname", lambda: "bighost")
     cfg = config_mod.load_config(Path(__file__).parent.parent / "configs/chat.yaml")
+    cfg.apply_site({"bighost": "big"}, {})
     sm = slots_mod.SlotManager(cfg)
     assert sm.default_num_ctx("chat") == 256 * 1024
     ceiling = sm.ctx_ceiling("chat")
@@ -326,19 +327,19 @@ def test_turn_failure_on_dead_endpoint_does_not_degrade(monkeypatch):
 
 
 def test_same_model_fallback_is_told_loudly_once(monkeypatch):
-    """neo's manifest declares its main as its own fallback ("same model,
-    told loudly", ~/dotfiles/luxe/neo.yaml). `_degrade` used to return early
+    """The 8 GB host's manifest declares its main as its own fallback ("same model,
+    told loudly", an out-of-repo config). `_degrade` used to return early
     on fallback == main, so a failing main was never announced at all."""
     import luxe.config as config_mod
     from luxe.config import HostManifest
 
     monkeypatch.setattr(slots_mod, "Backend", ManifestBackend)
-    monkeypatch.setattr(config_mod, "short_hostname", lambda: "neo")
+    monkeypatch.setattr(config_mod, "short_hostname", lambda: "smallhost")
     ManifestBackend.served = ["Q4B"]
     cfg = PipelineConfig(
         models={"monolith": "Champ"},
         roles={"monolith": RoleConfig(model_key="monolith")},
-        hosts={"neo": HostManifest(main="Q4B", fallback="Q4B")},
+        hosts={"smallhost": HostManifest(main="Q4B", fallback="Q4B")},
     )
     notices: list[str] = []
     sm = slots_mod.SlotManager(cfg, on_status=notices.append)

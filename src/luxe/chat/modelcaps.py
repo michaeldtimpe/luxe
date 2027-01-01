@@ -16,10 +16,10 @@ the weights (via oMLX's reported `model_path`). For a remote endpoint the path
 is on the other machine, so capability is UNKNOWN and we assume tools work —
 the previous behaviour, and the champion is what runs there.
 
-Same fail-open answer on a **llama-server** endpoint (neo, 2026-08-13): it has
+Same fail-open answer on a **llama-server** endpoint (2026-08-13): it has
 no `/v1/models/status`, so `model_paths()` is empty and capability is UNKNOWN.
 That is the right answer there and not merely a lucky one — llama.cpp is
-started with `jinja = true` and applies the GGUF's own template, and neo's
+started with `jinja = true` and applies the GGUF's own template, and the 8 GB host's
 `Qwen3-4B-Instruct-2507` demonstrably round-trips native `tool_calls`
 (`luxe smoke --chat --code`, 2026-08-13). The gemma failure mode this module
 exists for is an oMLX-silently-drops-`tools` behaviour; llama-server instead

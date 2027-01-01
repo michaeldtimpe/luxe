@@ -39,7 +39,7 @@ _TOOL_SCHEMA = [{
 
 
 #: Liveness-probe deadline (seconds). `Backend.health()` otherwise uses the
-#: client's GENERATION read timeout (600s local, 2400s for the m5 entry), so a
+#: client's GENERATION read timeout (600s local, 2400s for a slow remote entry), so a
 #: hung endpoint that accepts the socket could hold the drill's very first
 #: step for forty minutes. Same few-second bound `/doctor`'s hint probe uses.
 _LIVENESS_TIMEOUT_S = 4.0
@@ -230,10 +230,10 @@ def _resolve_drill_backend(cfg, backend_name: str | None,
                            model_override: str | None = None,
                            code: bool = False):
     """(Backend, model, entry) for a drill. The model comes from the manifest
-    of the host the URL POINTS AT — a drill against the m5 must run an m5
-    model (it serves the 6-bit pair, not this host's 4-bit pair).
+    of the host the URL POINTS AT — a drill against a remote host must run
+    THAT host's model, not this host's pair.
     `model_override` (`--model`) drills a specific cached model instead —
-    e.g. m1's Glimmer, which is a `keep:`, never a `main`.
+    e.g. `mid`'s Glimmer, which is a `keep:`, never a `main`.
     `code=True` (the code drill) drills the host's `luxe code` main."""
     from luxe.chat.origin import host_for_endpoint
 
@@ -295,7 +295,7 @@ def _make_drill_repo(kind: str, files: dict[str, str]):
 #: which lands the fix and concludes in 5–6 steps.
 _CODE_DRILL_STEPS = 12
 
-#: Low-bit quants need headroom. Measured on m1 (2026-08-10,
+#: Low-bit quants need headroom. Measured on the 64 GB host (2026-08-10,
 #: Qwen3.6-35B-A3B-4bit) from ~/.luxe/runs/smoke-code/events.jsonl: the run
 #: takes 14 tool calls over 13 steps, because it probes with SEVEN bash calls
 #: before editing at step 9, then verifies with three more. The work is
@@ -306,8 +306,8 @@ _CODE_DRILL_STEPS = 12
 #: 13 a comfortable margin. Reproducible — 3/3 fail at 12, 2/2 pass at 20.
 _CODE_DRILL_STEPS_LOW_BIT = 20
 
-#: Quant markers that select the larger budget. m1 runs 4-bit models by the
-#: 2026-07-30 fallback-kit manifest (m4 did too until it was retired,
+#: Quant markers that select the larger budget. The 64 GB host runs 4-bit models by the
+#: 2026-07-30 fallback-kit manifest (the 48 GB one did too until it was retired,
 #: 2026-10); 2- and 3-bit are listed so a future low-bit main is not a
 #: silent regression.
 _LOW_BIT_MARKERS = ("-2bit", "-3bit", "-4bit")
@@ -345,7 +345,7 @@ def _run_drill_turn(backend, role, goal: str, task_type: str, repo, report,
     if not shared:
         try:
             # Single-residency policy: a drill must not leave two models
-            # loaded (the m5 ended up with both after a drill ran beside a
+            # loaded (the 128 GB host ended up with both after a drill ran beside a
             # warm model). OWNED endpoints only — on a shared one the other
             # residents are someone else's live session (chat.sdd: a remote
             # drill never unloads that server's models).
@@ -524,13 +524,14 @@ def run_smoke(cfg, *, backend_name: str | None = None,
     DRILL rule (chat.sdd, same as the agentic drills and `luxe ready`): the
     manifest is the one for the host the ENDPOINT points at. Before
     2026-09-26 this function took no backend at all, so `luxe smoke --backend
-    m5` from m1 drilled m1's own endpoint with m1's pair and printed READY
+    <remote>` drilled the LOCAL endpoint with the local pair and printed READY
     about a server it never touched.
     """
     from luxe.chat import origin as origin_mod
     from luxe.chat.doctor import (
         endpoint_fixes,
         stale_build_check,
+        unmapped_fix,
         weights_checks,
     )
 
@@ -550,18 +551,23 @@ def run_smoke(cfg, *, backend_name: str | None = None,
                    "drill a local or fleet backend instead")
         return report
 
-    # 1. Manifest resolution — a typo'd hosts: block dies here, not in an
-    #    outage (pydantic silently drops unknown top-level keys).
+    # 1. Manifest resolution — a host without a profile dies here, not in an
+    #    outage.
     host = origin_mod.host_for_endpoint(url)
     manifest = cfg.host_manifest(host) if host else None
     if manifest is None:
+        if cfg.profiles:
+            report.add("manifest", "fail",
+                       f"no profile for {host or url!r}: "
+                       + unmapped_fix(cfg, host))
+            return report
         if cfg.hosts:
             report.add("manifest", "fail",
                        f"hosts: has no entry for {host or url!r} — "
                        "add that host to the config's hosts: block")
             return report
         report.add("manifest", "warn",
-                   "no hosts: block — smoking the monolith default")
+                   "no profiles: or hosts: block — smoking the monolith default")
         main = cfg.model_for_slot("chat")
         fallback = ""
         keep: list[str] = []
@@ -574,7 +580,7 @@ def run_smoke(cfg, *, backend_name: str | None = None,
 
     # 2. Weights really on disk (local oMLX only — dangling symlinks into a
     #    wiped HF cache list fine and load never). The oMLX store is the
-    #    only disk layout luxe knows: llama-server (neo) loads from its
+    #    only disk layout luxe knows: llama-server loads from its
     #    preset's paths, so reading ~/.omlx/models there reported a working
     #    host's main as missing. Its main turn below is the proof instead.
     if local and entry.is_omlx():

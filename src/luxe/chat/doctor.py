@@ -16,8 +16,10 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from luxe import config as config_mod
 from luxe.chat import origin as origin_mod
 from luxe.chat.gitdiff import session_diff
+from luxe.paths import luxe_home
 
 OK, WARN, FAIL = "ok", "warn", "fail"
 
@@ -70,21 +72,35 @@ def _manifest_checks(doc: Doctor, slots, reachable: bool,
         # The SlotManager already resolved WHOSE manifest governs (this host
         # for sessions; the endpoint's host for `luxe ready --backend <name>`,
         # the drill rule) — never re-derive locally here, that was the bug
-        # that judged m1's pair against m5's catalog.
+        # that judged this host's pair against a remote host's catalog.
         manifest = getattr(slots, "manifest", None)
-        if not getattr(cfg, "hosts", None):
+        if not (getattr(cfg, "profiles", None) or getattr(cfg, "hosts", None)):
             doc.add("host manifest", OK, "none configured (single-model default)")
             return
         if manifest is None:
-            from luxe.config import short_hostname
-            looked_for = (getattr(slots, "_manifest_host", None)
-                          or short_hostname() or "(unknown)")
-            doc.add("host manifest", WARN,
-                    f"no hosts: entry matches {looked_for!r}",
-                    "add this host under hosts: in configs/chat.yaml")
+            remote_host = getattr(slots, "_manifest_host", None)
+            looked_for = remote_host or config_mod.short_hostname() or "(unknown)"
+            if not getattr(cfg, "profiles", None):
+                doc.add("host manifest", WARN,
+                        f"no hosts: entry matches {looked_for!r}",
+                        "add this host under hosts: in the config in use")
+                return
+            doc.add("host manifest", FAIL,
+                    f"no profile for {looked_for!r} — it runs the config's "
+                    "default model, not one chosen for this machine",
+                    unmapped_fix(cfg, remote_host))
             return
         fb = manifest.fallback or "—"
-        doc.add("host manifest", OK, f"main {manifest.main} · fallback {fb}")
+        origin = cfg.resolve_manifest(getattr(slots, "_manifest_host", None))[1]
+        doc.add("host manifest", OK,
+                (f"profile {origin} · " if origin in cfg.profiles else "")
+                + f"main {manifest.main} · fallback {fb}")
+        if origin == "hosts:":
+            doc.add("legacy hosts:", WARN,
+                    "this config names machines under hosts: (deprecated, "
+                    "still works)",
+                    "move the entry to profiles: and map this host with "
+                    "`luxe site profile <name>`")
 
         if getattr(slots, "degraded_from", None):
             doc.add("degraded", WARN,
@@ -96,7 +112,7 @@ def _manifest_checks(doc: Doctor, slots, reachable: bool,
         # Weight presence on the LOCAL oMLX store — a remote endpoint's disk
         # is its own doctor's problem; served-catalog coverage is checked
         # below. `~/.omlx/models` is the only layout luxe knows: llama-server
-        # (neo) loads the paths in its preset, so reading the oMLX store
+        # loads the paths in its preset, so reading the oMLX store
         # there FAILED a working host's main as "not in the store".
         from luxe.chat.origin import endpoint_is_local
         local = endpoint_is_local(getattr(slots.backend, "base_url", ""))
@@ -129,6 +145,16 @@ def _manifest_checks(doc: Doctor, slots, reachable: bool,
                             served_fix)
     except Exception as e:
         doc.add("host manifest", WARN, f"check errored: {e}")
+
+
+def unmapped_fix(cfg, remote_host: str | None = None) -> str:
+    """The fix for a host without a profile. `luxe site profile` maps the host
+    it runs on, so another host's entry is a line to add to the site file."""
+    names = list(cfg.profiles)
+    if remote_host and remote_host != config_mod.short_hostname():
+        return (f"add `{remote_host}: {names[0]}` under hosts: in "
+                f"{luxe_home() / 'site.yaml'} (profiles: {', '.join(names)})")
+    return " or ".join(f"`luxe site profile {n}`" for n in names)
 
 
 def _weights_fix(mid: str, state: str, hf_repo_for) -> str:
@@ -176,7 +202,7 @@ def weights_checks(models: list[str], *, main: str, fallback: str = ""
 
 #: Deadline for `/doctor`'s one catalog GET, which doubles as its liveness
 #: probe. The client's own read timeout is sized for GENERATION (600s local,
-#: 2400s for the m5 entry) — wrong for a question asked during an outage.
+#: 2400s for a slow remote entry) — wrong for a question asked during an outage.
 _LIVENESS_TIMEOUT_S = 4.0
 
 
@@ -201,7 +227,7 @@ def endpoint_fixes(entry) -> dict[str, str]:
     model is missing from its catalog).
 
     Shared by `/doctor`, `luxe ready` and `luxe smoke` so no surface prints
-    `brew services restart omlx` at a llama-server host (neo) or a cloud
+    `brew services restart omlx` at a llama-server host or a cloud
     endpoint again. `entry` None = the oMLX defaults. Never raises.
     """
     try:
@@ -219,13 +245,13 @@ def endpoint_fixes(entry) -> dict[str, str]:
     start = (cloud_fix if is_cloud else
              "start it (`brew services start omlx`) or `/backend <other>`"
              if is_omlx else
-             "start the server (on neo: `launchctl bootstrap gui/$UID "
+             "start the server (under launchd: `launchctl bootstrap gui/$UID "
              "~/Library/LaunchAgents/com.micromind.llama-server.plist`), "
              "or `/backend <other>`")
     restart = (cloud_fix if is_cloud else
                "`brew services restart omlx`, or `/backend <other>`"
                if is_omlx else
-               "restart the server (on neo: `launchctl kickstart -k "
+               "restart the server (under launchd: `launchctl kickstart -k "
                "gui/$UID/com.micromind.llama-server`), or `/backend <other>`")
     served = ("restart oMLX after provisioning (`brew services restart omlx`)"
               if is_omlx else
@@ -378,7 +404,7 @@ def _endpoint_checks(doc: Doctor, slots) -> tuple[bool, list[str] | None]:
     base_url = getattr(backend, "base_url", "") or "?"
     name = getattr(slots, "backend_name", "?")
     # Which serving stack is behind this URL. oMLX unless `backends:` says
-    # otherwise, so every host but neo is unchanged. It switches only the
+    # otherwise, so every oMLX host is unchanged. It switches only the
     # DIAGNOSTIC lines — a fix that reads `brew services start omlx` is
     # worse than no fix at all on a box with no omlx formula.
     is_omlx, engine_label = slots.is_omlx(), slots.engine_label()
@@ -425,7 +451,7 @@ def _key_check(doc: Doctor, slots) -> None:
                 f"`echo '{key_env}=<key>' >> ~/.luxe/secrets.env` "
                 "(or export it in this shell), then restart the session")
     elif slots.is_omlx():
-        # The ENTRY's variable, not a hard-coded OMLX_API_KEY: the m5 entry
+        # The ENTRY's variable, not a hard-coded OMLX_API_KEY: a remote entry
         # reads OMLX_API_KEY_M5, and writing the other name fixes nothing.
         doc.add("API key", WARN, "no key resolved for this endpoint",
                 f"`echo '{key_env}=<key>' >> ~/.luxe/secrets.env` "

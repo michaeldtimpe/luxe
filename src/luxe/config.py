@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, PrivateAttr, field_validator
 
 
 ENGINE_OMLX = "omlx"
@@ -29,7 +29,7 @@ KNOWN_ENGINES = (ENGINE_OMLX, ENGINE_LLAMA_SERVER, ENGINE_OPENROUTER)
 #: are the highest-risk class for a tool-using agent. An HF pull from an org
 #: NOT on this list is refused unless `--allow-untrusted`. Overridable per
 #: config file via the top-level `trusted_publishers:` key (an out-of-tree
-#: host config such as neo's sets its own). Matched case-insensitively — HF
+#: host config sets its own). Matched case-insensitively — HF
 #: org names are. Chat/pull/doctor only; the benchmark path never reads it.
 DEFAULT_TRUSTED_PUBLISHERS: tuple[str, ...] = (
     "mlx-community", "lmstudio-community", "Qwen", "bartowski", "unsloth",
@@ -69,7 +69,7 @@ class BackendEntry(BaseModel):
     in YAML — `api_key_env` names the environment variable holding the key,
     resolved at Backend construction time (Backend falls back to OMLX_API_KEY
     when the variable is empty/unset). `timeout_s` exists because remote
-    endpoints (e.g. m5 over Tailscale running dense 16384-tok turns, ~25 min)
+    endpoints (e.g. another Mac over Tailscale running dense 16384-tok turns, ~25 min)
     need a far larger read timeout than the local default.
 
     `stall_timeout_s` / `decode_stall_timeout_s` are the PROGRESS deadlines
@@ -80,9 +80,9 @@ class BackendEntry(BaseModel):
     `backend.py` alone so a per-endpoint override here can never silently
     drift from the shipped default.
 
-    `engine` names the SERVING STACK behind the URL (2026-08-13, neo). It
+    `engine` names the SERVING STACK behind the URL (2026-08-13). It
     exists because several of luxe's *diagnostics* are oMLX-specific and lie
-    against anything else: neo (8 GB, A18 Pro) serves a GGUF through
+    against anything else: the 8 GB host serves a GGUF through
     llama.cpp's `llama-server`, which needs no API key, exposes no model-path
     catalog, and has no `brew services` unit or admin download API. Declaring
     the engine lets `/doctor` / `luxe ready` skip or reword those checks and
@@ -102,7 +102,7 @@ class BackendEntry(BaseModel):
     default: bool = False
     # Whether this endpoint is shared with other clients (B5). luxe's
     # single-residency policy evicts every other model on the server — correct
-    # when luxe owns the box, actively harmful on a fleet endpoint like m5,
+    # when luxe owns the box, actively harmful on a fleet endpoint,
     # where it pulls weights out from under another host mid-turn. `None` =
     # auto-detect: loopback is owned, anything reachable over the network is
     # assumed shared. Set explicitly to override either way.
@@ -356,20 +356,22 @@ class ChatSlots(BaseModel):
 
 
 class HostManifest(BaseModel):
-    """Per-host model manifest for the interactive front-end (chat-only).
+    """What one class of machine runs in the interactive front-end (chat-only).
 
-    Keyed by short hostname under `hosts:` in configs/chat.yaml. `main` is the
+    An entry of `profiles:` in configs/chat.yaml, keyed by role; the private
+    site file (`luxe/sitefile.py`) maps a short hostname to a role. (Legacy: an
+    entry of `hosts:`, keyed by short hostname.) `main` is the
     model every slot resolves to on this host (unless `slots:` or a CLI/`/model`
     override says otherwise); `fallback` is the model the session auto-degrades
     to — loudly — when `main` cannot be served or fails to load (the 2026-07-29
     deleted-weights incident is the motivating failure). `keep` lists extra
-    model ids that must stay on disk (e.g. the benchmark champion on m1) so
+    model ids that must stay on disk (e.g. the benchmark champion) so
     `/doctor` watches them and `luxe pull --remove` refuses them.
 
     The manifest is a declaration about DISK as well as selection: main,
     fallback, and keep are expected to be locally cached on the host
     (`luxe pull` provisions, `/doctor` verifies). Benchmark/maintain never
-    read `hosts:`.
+    read `profiles:` or `hosts:`.
     """
 
     main: str
@@ -400,7 +402,7 @@ class HostManifest(BaseModel):
     reasoning_roundtrip: list[str] = Field(default_factory=list)
     failed_output: list[str] = Field(default_factory=list)
     # Optional main for `luxe code` sessions only (2026-10-17, m5max_moe_r2:
-    # on m1 the 4-bit MoE main is 23/30 hand-verified on code fixtures, the
+    # on the 64 GB host the 4-bit MoE main is 23/30 hand-verified on code fixtures, the
     # 4-bit dense fallback 30/30). Empty = code sessions use `main` like chat.
     # See `for_code`.
     code_main: str = ""
@@ -428,7 +430,7 @@ class HostManifest(BaseModel):
 
 
 def short_hostname() -> str:
-    """Lowercased first label of this machine's hostname ("m1.local" -> "m1").
+    """Lowercased first label of this machine's hostname.
 
     Mirrors the normalization chat/origin.py uses for endpoint locality.
     Guarded: returns "" when gethostname fails (it can raise OSError).
@@ -436,9 +438,14 @@ def short_hostname() -> str:
     import socket
 
     try:
-        return socket.gethostname().split(".")[0].lower()
+        return short_host(socket.gethostname())
     except OSError:
         return ""
+
+
+def short_host(name: str) -> str:
+    """"BigHost.local" -> "bighost": the form every host lookup compares."""
+    return name.split(".")[0].lower()
 
 
 class PipelineConfig(BaseModel):
@@ -462,13 +469,22 @@ class PipelineConfig(BaseModel):
     # Empty = show everything the server reports (previous behaviour).
     # Benchmark/maintain never read it.
     visible_models: list[str] = Field(default_factory=list)
-    # Per-host main/fallback model manifests, keyed by short hostname
-    # (chat-only; see HostManifest). Absent block => legacy behaviour
-    # (champion-everywhere via the monolith role). NOTE: pydantic drops
-    # unknown top-level keys silently, so a typo'd `hosts:` block vanishes
-    # without error — `/doctor` and `luxe smoke` assert the resolved manifest
-    # to close that hole.
+    # Model manifests keyed by ROLE (chat-only; see HostManifest). Which
+    # machine has which role is private and lives in the site file, never
+    # here. Neither block => champion-everywhere via the monolith role. NOTE:
+    # pydantic drops unknown top-level keys silently, so a typo'd `profiles:`
+    # block vanishes without error — `/doctor` and `luxe smoke` assert the
+    # resolved manifest to close that hole.
+    profiles: dict[str, HostManifest] = Field(default_factory=dict)
+    # LEGACY: full manifests keyed by short hostname. Still resolves (an
+    # out-of-repo per-host config uses it); `/doctor` prints a deprecation line.
     hosts: dict[str, HostManifest] = Field(default_factory=dict)
+    # Short hostname -> profile name, set by `apply_site` only. Private, so no
+    # YAML handed to `load_config` can fill it.
+    _site_hosts: dict[str, str] = PrivateAttr(default_factory=dict)
+    # What `apply_site` decided that a session's debug.log should repeat (the
+    # merge happens before that log exists).
+    _site_notes: list[str] = PrivateAttr(default_factory=list)
     # Chat-only: distil a few bullets of session working notes into
     # `<repo>/.luxe/memory.md` when a session with a project ends
     # (chat/notes.py). `/note` works regardless — an explicit invocation is
@@ -528,29 +544,71 @@ class PipelineConfig(BaseModel):
     # -- per-host manifest (chat-only) ---------------------------------------
 
     def host_manifest(self, hostname: str | None = None) -> HostManifest | None:
-        """This host's manifest from `hosts:`, or None (no block / no match).
+        """This host's (or `hostname`'s) manifest, or None (no entry).
+        Chat-only; benchmark/maintain never call this."""
+        return self.resolve_manifest(hostname)[0]
 
-        Matching is by lowercased short hostname against lowercased keys, so
-        `m1.local` matches an `m1:` entry. Chat-only; benchmark/maintain never
-        call this.
+    def resolve_manifest(self, hostname: str | None = None
+                         ) -> tuple[HostManifest | None, str]:
+        """`(manifest, origin)`; origin is the profile name, "hosts:" for a
+        legacy entry, or "" when nothing matched.
+
+        Order: the site mapping onto `profiles:`, then a legacy `hosts:` entry.
+        Matching is by lowercased short hostname, so `bighost.local` matches
+        `bighost`. A config with no `profiles:` has nothing the mapping could
+        name, so the mapping is ignored there; otherwise a mapping to a profile
+        that does not exist raises ValueError (`apply_site` checks it at load).
         """
-        if not self.hosts:
-            return None
-        name = (hostname if hostname is not None else short_hostname())
+        name = short_host(hostname if hostname is not None else short_hostname())
         if not name:
-            return None
-        name = name.split(".")[0].lower()
+            return None, ""
+        if self.profiles and name in self._site_hosts:
+            profile = self._site_hosts[name]
+            if profile not in self.profiles:
+                raise ValueError(
+                    f"host {name!r} has profile {profile!r}, which this config "
+                    f"does not define (known: {', '.join(self.profiles)})")
+            return self.profiles[profile], profile
         for key, manifest in self.hosts.items():
-            if key.split(".")[0].lower() == name:
-                return manifest
-        return None
+            if short_host(key) == name:
+                return manifest, "hosts:"
+        return None, ""
+
+    def apply_site(self, hosts: dict[str, str],
+                   backends: dict[str, BackendEntry]) -> None:
+        """Lay the private site file's content over this config (chat-only;
+        called by `sitefile.load_chat_config` and nothing else).
+
+        Raises ValueError for a host mapped to a profile this config does not
+        define. A site backend replaces a public one of the same name, and one
+        flagged `default: true` takes the default over.
+        """
+        self._site_hosts = {short_host(h): p for h, p in hosts.items()}
+        if self.profiles:
+            for host in self._site_hosts:
+                self.resolve_manifest(host)
+        elif self._site_hosts:
+            self._site_notes.append(
+                "site file: this config has no profiles:, host mapping not used")
+        if not backends:
+            return
+        merged = dict(self.backend_entries())   # keeps a synthesized "local"
+        self._site_notes += [
+            f"site file: backend {n!r} replaces the public entry of that name"
+            for n in backends if n in merged]
+        if any(e.default for e in backends.values()):
+            merged = {n: e.model_copy(update={"default": False})
+                      for n, e in merged.items()}
+        self.backends = {**merged, **backends}
 
     def apply_code_posture(self) -> None:
-        """Re-point every host manifest at its `luxe code` pair (`for_code`).
+        """Re-point every profile and legacy host manifest at its `luxe code`
+        pair (`for_code`).
 
         Called once at `luxe code` startup, before the session resolves a
         model, so slots, auto-degrade, `/doctor` and the status bar all see
         the same pair. `luxe chat` never calls it."""
+        self.profiles = {k: m.for_code() for k, m in self.profiles.items()}
         self.hosts = {k: m.for_code() for k, m in self.hosts.items()}
 
     def slot_config(self, slot: str) -> SlotConfig:
@@ -566,14 +624,15 @@ class PipelineConfig(BaseModel):
         """Resolve a chat slot to a concrete model id.
 
         Resolution order for an unconfigured slot (empty `model_key`):
-        the manifest `main` (when a `hosts:` entry matches), else the
+        the manifest `main` (when this host has one), else the
         `monolith` role's model. An explicit `slots:` entry or CLI/`/model`
         override always wins over the manifest. Chat-only — the benchmark/
-        maintain path never calls this, so `hosts:` cannot perturb it.
+        maintain path never calls this, so a manifest cannot perturb it.
 
         `manifest_host` picks WHOSE manifest resolves the default: None (the
         chat-session rule, chat.sdd — this host's) or an endpoint host (the
-        drill rule — `luxe ready --backend m5` judges m5's pair, not ours).
+        drill rule — `luxe ready --backend remote1` judges the remote host's
+        pair, not ours).
         """
         sc = self.slot_config(slot)
         if sc.model_key:

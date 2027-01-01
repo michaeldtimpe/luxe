@@ -266,8 +266,8 @@ class TestDrillRuleManifestResolution:
     """`luxe ready --backend <remote>` judges the ENDPOINT host's manifest.
 
     The chat.sdd drill rule (2026-08-12): before this, the stand-in doctor
-    resolved models from the LOCAL host's manifest, so from m1 a
-    `ready --backend m5` judged m1's 4-bit main against m5's catalog and was
+    resolved models from the LOCAL host's manifest, so a
+    `ready --backend remote1` judged the local main against the remote catalog and was
     structurally NOT READY even with endpoint and key green.
     """
 
@@ -278,10 +278,10 @@ class TestDrillRuleManifestResolution:
             models={"monolith": "Champ"},
             roles={"monolith": RoleConfig(model_key="monolith")},
             hosts={"here": HostManifest(main="Local-M", fallback="Local-Fb"),
-                   "m5": HostManifest(main="Remote-M", fallback="Remote-Fb")},
+                   "bighost": HostManifest(main="Remote-M", fallback="Remote-Fb")},
             backends={
                 "local": BackendEntry(base_url="http://127.0.0.1:8000"),
-                "m5": BackendEntry(base_url="http://m5.tailexample.ts.net:8000",
+                "remote1": BackendEntry(base_url="http://bighost.tailexample.ts.net:8000",
                                    default=True),
             },
         )
@@ -293,20 +293,20 @@ class TestDrillRuleManifestResolution:
 
     def test_host_for_endpoint_remote_resolves_to_url_short_host(self):
         from luxe.chat.origin import host_for_endpoint
-        assert host_for_endpoint("http://m5.tailexample.ts.net:8000") == "m5"
+        assert host_for_endpoint("http://bighost.tailexample.ts.net:8000") == "bighost"
 
     def test_model_for_slot_manifest_host_selects_that_manifest(self, monkeypatch):
         monkeypatch.setattr("luxe.config.short_hostname", lambda: "here")
         cfg = self._fleet_cfg()
         assert cfg.model_for_slot("chat") == "Local-M"
-        assert cfg.model_for_slot("chat", manifest_host="m5") == "Remote-M"
+        assert cfg.model_for_slot("chat", manifest_host="bighost") == "Remote-M"
 
     def test_slotmanager_manifest_host_governs_manifest_and_models(
             self, monkeypatch):
         monkeypatch.setattr("luxe.config.short_hostname", lambda: "here")
         _use_backend(monkeypatch, models=("Remote-M", "Remote-Fb"))
         cfg = self._fleet_cfg()
-        sm = slots_mod.SlotManager(cfg, manifest_host="m5")
+        sm = slots_mod.SlotManager(cfg, manifest_host="bighost")
         assert sm.manifest is not None and sm.manifest.main == "Remote-M"
         assert sm.model_for("chat") == "Remote-M"
         default_sm = slots_mod.SlotManager(cfg)
@@ -331,7 +331,7 @@ class TestDrillRuleManifestResolution:
         monkeypatch.setattr("luxe.config.short_hostname", lambda: "here")
         _use_backend(monkeypatch, models=("Local-M", "Local-Fb"))
         cfg = self._fleet_cfg()
-        cfg.backends["m5"].default = False
+        cfg.backends["remote1"].default = False
         cfg.backends["local"].default = True
         doc = cli.build_ready_doctor(cfg, str(_repo(tmp_path)))
         chat_model = next(c for c in doc.checks if c.name == "chat model")
@@ -340,7 +340,7 @@ class TestDrillRuleManifestResolution:
 
 class TestLuxeConfigEnvVar:
     """`$LUXE_CONFIG` — per-host config discovery for the commands the
-    dotfiles wrappers do NOT cover (2026-08-13, neo).
+    dotfiles wrappers do NOT cover (2026-08-13, the 8 GB host).
 
     `luxe-chat`/`luxe-code` pass `--config ~/dotfiles/luxe/<host>.yaml`; bare
     `luxe ready` / `luxe smoke` / `luxe pull` had no equivalent and read the
@@ -362,15 +362,15 @@ class TestLuxeConfigEnvVar:
                 == repo_root / "configs" / "chat.yaml")
 
     def test_set_wins_over_the_default(self, monkeypatch, tmp_path):
-        p = tmp_path / "neo.yaml"
+        p = tmp_path / "smallhost.yaml"
         p.write_text("models: {}\n")
         monkeypatch.setenv("LUXE_CONFIG", str(p))
         assert cli._default_chat_config() == str(p)
 
     def test_a_tilde_path_is_expanded(self, monkeypatch):
-        monkeypatch.setenv("LUXE_CONFIG", "~/dotfiles/luxe/neo.yaml")
+        monkeypatch.setenv("LUXE_CONFIG", "~/dotfiles/luxe/smallhost.yaml")
         got = cli._default_chat_config()
-        assert not got.startswith("~") and got.endswith("neo.yaml")
+        assert not got.startswith("~") and got.endswith("smallhost.yaml")
 
     def test_blank_is_treated_as_unset(self, monkeypatch):
         monkeypatch.setenv("LUXE_CONFIG", "   ")
@@ -504,7 +504,7 @@ class TestPullRefusesOnOpenRouter:
         assert "bills per token" in out
         assert "/model find" in out
         # the llama-server advice must not leak onto this engine
-        assert "neo-models.ini" not in out
+        assert "llama-server preset" not in out
         assert "login failed" not in out.lower()
 
     def test_search_is_refused_too(self, monkeypatch, tmp_path):
@@ -521,11 +521,11 @@ class TestPullRefusesOnOpenRouter:
 
 class TestUnloadFollowsTheConfig:
     """#12: `luxe unload` / `_unload_unless` hard-coded 127.0.0.1:8000 and
-    ignored $LUXE_CONFIG — on neo (llama-server :8080) they hit nothing."""
+    ignored $LUXE_CONFIG — on the 8 GB host (llama-server :8080) they hit nothing."""
 
     @staticmethod
-    def _neo_yaml(tmp_path) -> Path:
-        p = tmp_path / "neo.yaml"
+    def _llama_yaml(tmp_path) -> Path:
+        p = tmp_path / "smallhost.yaml"
         p.write_text(
             "omlx_base_url: http://127.0.0.1:8080\n"
             "models:\n  monolith: Q4B\n"
@@ -551,7 +551,7 @@ class TestUnloadFollowsTheConfig:
                 return []
 
         monkeypatch.setattr(backend_mod, "Backend", B)
-        monkeypatch.setenv("LUXE_CONFIG", str(self._neo_yaml(tmp_path)))
+        monkeypatch.setenv("LUXE_CONFIG", str(self._llama_yaml(tmp_path)))
         res = CliRunner().invoke(cli.main, ["unload"])
         assert res.exit_code == 0, res.output
         assert made == ["http://127.0.0.1:8080"]
@@ -559,7 +559,7 @@ class TestUnloadFollowsTheConfig:
     def test_unload_refuses_a_shared_default_backend_without_force(
             self, tmp_path, monkeypatch):
         """PR #14 review: `unload` follows the config now, so a config whose
-        default entry is m5 would evict that server's models. Refuse."""
+        default entry is remote would evict that server's models. Refuse."""
         import luxe.backend as backend_mod
 
         unloaded: list[str] = []
@@ -576,11 +576,11 @@ class TestUnloadFollowsTheConfig:
                 return {"Theirs": True}
 
         monkeypatch.setattr(backend_mod, "Backend", B)
-        p = tmp_path / "m5.yaml"
+        p = tmp_path / "remote1.yaml"
         p.write_text(
             "models:\n  monolith: Q\n"
             "roles:\n  monolith:\n    model_key: monolith\n"
-            "backends:\n  m5:\n    base_url: http://m5.example.ts.net:8000\n"
+            "backends:\n  remote1:\n    base_url: http://bighost.example.ts.net:8000\n"
             "    default: true\n")
         monkeypatch.setenv("LUXE_CONFIG", str(p))
         res = CliRunner().invoke(cli.main, ["unload"])
@@ -588,7 +588,7 @@ class TestUnloadFollowsTheConfig:
         assert unloaded == []
         res = CliRunner().invoke(cli.main, ["unload", "--force"])
         assert res.exit_code == 0, res.output
-        assert unloaded == ["http://m5.example.ts.net:8000"]
+        assert unloaded == ["http://bighost.example.ts.net:8000"]
 
     def test_teardown_uses_the_commands_cfg_and_never_a_remote(
             self, tmp_path, monkeypatch):
@@ -618,6 +618,6 @@ class TestUnloadFollowsTheConfig:
         assert instances[0].closed
         made.clear()
         remote = local.model_copy(
-            update={"omlx_base_url": "http://m5.example.ts.net:8000"})
+            update={"omlx_base_url": "http://bighost.example.ts.net:8000"})
         cli._unload_unless(False, remote)
         assert made == []                       # never evicts a shared host

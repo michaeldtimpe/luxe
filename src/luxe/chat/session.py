@@ -37,7 +37,7 @@ from luxe.memory import project as project_mem
 # Context-window sizes for `/ctx` and its slider (chat-only). The window applied
 # each turn is clamped to the model's ceiling (`SlotManager.ctx_ceiling`): 256K
 # or less for local weights unless the host's manifest says more for that model
-# (m5's Glimmer: 1M), the catalog's own figure for a hosted model. From 128K
+# (`big`'s Glimmer: 1M), the catalog's own figure for a hosted model. From 128K
 # the steps are 128K apart. 32K = the shipped default (configs/chat.yaml).
 CTX_TIERS: dict[str, int] = {
     "32K": 32768,

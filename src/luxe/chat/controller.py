@@ -33,6 +33,7 @@ from typing import Any, Callable, Protocol
 from rich.markup import escape as _escape
 from rich.text import Text
 
+from luxe import config as config_mod
 from luxe import ephemeral
 from luxe.backend import BackendError
 from luxe.chat import approval
@@ -40,6 +41,7 @@ from luxe.chat import commands as cmd
 from luxe.chat import cost as cost_mod
 from luxe.chat import modelcaps
 from luxe.chat import origin as origin_mod
+from luxe.chat.doctor import unmapped_fix
 from luxe.chat.render import (
     CancelToken,
     ChatCancelled,
@@ -308,7 +310,7 @@ def model_origin_notice(slots, status=None) -> str:
     try:
         # Bounded: this runs at TUI mount / REPL startup, and the client's
         # read timeout is sized for GENERATION — a wedged endpoint used to
-        # hold startup for 10 min locally, 40 on m5.
+        # hold startup for 10 min locally, 40 on a slow remote entry.
         org = origin_mod.origin_for(slots.backend, model,
                                     timeout_s=_LIVENESS_TIMEOUT_S)
     except Exception:
@@ -366,6 +368,27 @@ def ephemeral_notice_markup() -> str:
     """The one-line `--ephemeral` startup notice, or ""."""
     notice = ephemeral.startup_notice()
     return f"[yellow]·[/] [dim]{_escape(notice)}[/]" if notice else ""
+
+
+def profile_notice(slots) -> str:
+    """One line when the config has `profiles:` and this host has none, naming
+    the model the session runs instead; "" otherwise, and on a billable
+    endpoint (manifests describe local weights only). Duck-typed slots (test
+    stand-ins) get ""."""
+    cfg = getattr(slots, "cfg", None)
+    if (not getattr(cfg, "profiles", None)
+            or getattr(slots, "manifest", None) is not None
+            or slots.is_billable()):
+        return ""
+    return (f"no profile for host {config_mod.short_hostname() or '(unknown)'!r}: "
+            f"running {slots.model_for('chat')}. Fix: "
+            f"{unmapped_fix(cfg)}")
+
+
+def profile_notice_markup(slots) -> str:
+    """`profile_notice` as one startup markup line, or ""."""
+    notice = profile_notice(slots)
+    return f"[yellow]⚠ {_escape(notice)}[/]" if notice else ""
 
 
 def fetch_execute_notice_markup(session: ChatSession) -> str:
@@ -535,6 +558,11 @@ class ChatController:
         self.log.info("session %s start · repo=%s · backend=%s (%s) · slots=%s",
                       meta.session_id, session.repo_path or "(none)",
                       slots.backend_name, slots.backend.base_url, slots.slot_models())
+        # The site file is merged before this log exists, so repeat what it did.
+        for note in getattr(self.cfg, "_site_notes", ()):
+            self.log.debug("%s", note)
+        if (notice := profile_notice(slots)):
+            self.log.warning("%s", notice)
         if session.repo_path:
             from luxe.gitkit.health import current_head
             session.index_head = current_head(session.repo_path)

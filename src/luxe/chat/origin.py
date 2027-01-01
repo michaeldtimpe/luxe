@@ -6,7 +6,7 @@ NAS, or run inference on another machine entirely, and look exactly like a
 local one:
 
 1. **The endpoint.** `configs/chat.yaml` `backends:` can point at another host
-   (`m5` over Tailscale). Then compute AND weights are remote — `kind="remote"`.
+   (another Mac over Tailscale). Then compute AND weights are remote — `kind="remote"`.
 2. **The weights.** Even on `localhost`, oMLX serves a `model_path`, and that
    path can live on a network volume (SMB/NFS mount) or inside a cloud-sync
    placeholder tree (`~/Library/CloudStorage/...`). Then loading the model
@@ -93,7 +93,7 @@ class ModelOrigin:
             return f"served by a REMOTE host ({self.detail}) — " \
                    "prompts and weights cross the network"
         # Engine-neutral wording: oMLX reports model paths via
-        # `/v1/models/status`, llama-server (neo) has no such endpoint at all,
+        # `/v1/models/status`, llama-server has no such endpoint at all,
         # so "oMLX did not report" reads as a fault on a host where it is
         # simply not a thing that exists.
         return "weight location unknown (the endpoint reports no model path)"
@@ -126,7 +126,7 @@ def host_for_endpoint(base_url: str) -> str:
     """Short hostname of the machine an endpoint URL points at.
 
     The DRILL rule (chat.sdd): models for a drill resolve from the manifest of
-    the host the ENDPOINT points at — `--backend m5` must judge m5's pair, not
+    the host the ENDPOINT points at — `--backend remote1` must judge ITS pair, not
     this host's. Local endpoints resolve to this machine's short hostname so
     the default case is unchanged. A bare-IP URL yields its first octet, which
     matches no `hosts:` key and so degrades to the no-manifest default — same
@@ -214,7 +214,7 @@ def origins_for_backend(backend, *, force: bool = False,
     `served` is a catalog the caller ALREADY fetched (`/doctor` does); a
     remote endpoint then needs no request of its own. `timeout_s` bounds that
     one request (startup passes a liveness-sized bound — the client's own
-    read timeout is sized for generation, 600s locally / 2400s on m5).
+    read timeout is sized for generation, 600s locally / 2400s on a slow remote entry).
     """
     base_url = getattr(backend, "base_url", "") or ""
     if not force and base_url in _origin_cache:

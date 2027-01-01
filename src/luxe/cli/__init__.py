@@ -8,6 +8,7 @@ A package since 2026-09-26 (was the single module `cli.py`). Layout:
 - `kit.py`   — fallback kit + diagnostics: ready/doctor, smoke, repair,
   outage, net, planeproxy, claudecode, unload, update.
 - `pull.py`  — `luxe pull` and its `_pull_*` helpers.
+- `site.py`  — `luxe site`: this host's profile + private backends.
 - `git.py`   — gitaudit / gitchange / gitapply, and `init`.
 - `maint.py` — maintain, compare, pr, serve, runs, check.
 - `chat.py`  — the `chat` / `code` shells over `luxe.chat.launch`.
@@ -79,6 +80,7 @@ from luxe.cli.maint import (  # noqa: F401
     runs_list_cmd,
     serve_cmd,
 )
+from luxe.cli.site import site_group  # noqa: F401
 from luxe.cli.chat import (  # noqa: F401
     _INDEX_MAX_FILES,
     _INDEX_MAX_MB,

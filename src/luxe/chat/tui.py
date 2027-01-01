@@ -45,6 +45,7 @@ from luxe.chat.controller import (
     initial_status,
     mcp_only_summary,
     model_origin_notice,
+    profile_notice_markup,
 )
 from luxe.chat.render import (
     format_tool_call_verbose,
@@ -438,6 +439,8 @@ class ChatApp(App):
                   "(esc interrupts a turn)[/]")
         if (eph_notice := ephemeral_notice_markup()):
             log.write(eph_notice)
+        if (prof_notice := profile_notice_markup(self.slots)):
+            log.write(prof_notice)
         if (hint := build_hint_markup()):
             log.write(hint)
         # Model provenance (local disk / network volume / remote host), stated
