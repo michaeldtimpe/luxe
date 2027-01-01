@@ -79,6 +79,9 @@ class MCPServerConfig:
     always_ask: list[str] = field(default_factory=list)
     # fnmatch allowlist (raw tool names); empty = expose every tool.
     only_tools: list[str] = field(default_factory=list)
+    # One line saying what the server is for; chat shows it to the model when
+    # the server is configured but not attached (chat.sdd).
+    description: str = ""
 
     def tool_allowed(self, tool_name: str) -> bool:
         if not self.only_tools:
@@ -147,6 +150,10 @@ def _str_list(value: Any) -> list[str]:
     return [value] if isinstance(value, str) else [str(x) for x in value or []]
 
 
+#: Longest `description:` kept; the rest is cut.
+_DESCRIPTION_CAP = 160
+
+
 def load_mcp_config(path: str | Path | None = None) -> MCPClientConfig:
     p = Path(path) if path else default_mcp_config_path()
     if not p.is_file():
@@ -171,6 +178,8 @@ def load_mcp_config(path: str | Path | None = None) -> MCPClientConfig:
             gate_tools=[str(x) for x in s.get("gate_tools", []) or []],
             always_ask=_str_list(s.get("always_ask")),
             only_tools=[str(x) for x in s.get("only_tools", []) or []],
+            description=" ".join(
+                str(s.get("description") or "").split())[:_DESCRIPTION_CAP],
         ))
     cb_raw = client_raw.get("circuit_breaker", {}) or {}
     cb = CircuitBreakerConfig(

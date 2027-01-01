@@ -15,6 +15,7 @@ LAST-seen text is the ask, not a fact dump.
 from __future__ import annotations
 
 import re
+import shlex
 from dataclasses import dataclass, field
 
 from luxe import quoteguard
@@ -29,6 +30,7 @@ from luxe.agents.prompts import (
     PLANEPROXY_HINT,
     READ_ONLY_CHAT_HINT,
     TERSE_HINT,
+    session_guide as render_session_guide,
 )
 from luxe.chat import mcptools
 from luxe.chat.summarize import SUMMARIZER_VERSION, fold_history, user_budget_for
@@ -463,6 +465,12 @@ class ChatSession:
     # -- /plan mode (B5) ------------------------------------------------------
     plan_pending: str | None = None  # objective awaiting a planning turn
     plan_text: str = ""              # last drafted plan (run provenance)
+    research_pending: str | None = None  # /research question awaiting its turn
+
+    # -- session guide (chat.sdd): facts fixed at startup ---------------------
+    mcp_unattached: list = field(default_factory=list)  # (name, description)
+    mcp_config_flag: str = ""    # --mcp-config path when not the default
+    guidance: list = field(default_factory=list)  # site file `guidance:`
 
     # -- goal auto-runner (B4) ------------------------------------------------
     goal: str = ""               # objective for the autonomous runner
@@ -515,6 +523,18 @@ class ChatSession:
         self.attachments = []
         return ("<attached_files>\nThe user attached these files for this "
                 f"turn:\n{file_blocks}\n</attached_files>")
+
+    def session_guide(self) -> str:
+        """What is switched off here and how to turn it on, "" when nothing
+        applies. Not for `--mcp-only` or a model whose tools are withheld."""
+        if self.mcp_only or self.tools_withheld:
+            return ""
+        flag = shlex.quote(self.mcp_config_flag) if self.mcp_config_flag else ""
+        return render_session_guide(
+            web_off=not self.web_enabled,
+            bash_allowlisted=self.write_enabled and not self.unrestricted_bash,
+            mcp_servers=self.mcp_unattached, mcp_config=flag,
+            notes=self.guidance)
 
     def build_extra_context(self, current_user_message: str, *, budget_chars: int = 4000,
                             memory: str | None = None,
@@ -570,6 +590,9 @@ class ChatSession:
             # This machine runs the user's SSH-tunnel tool: point the model
             # at planeproxy_diag (and its no-CA/no-bypass doctrine) up front.
             mode_hints.append(PLANEPROXY_HINT)
+        guide = self.session_guide()
+        if guide:
+            mode_hints.append(guide)
         if mode_hints:
             parts.append("<session_mode>\n" + "\n\n".join(mode_hints)
                          + "\n</session_mode>")
@@ -643,6 +666,7 @@ class ChatSession:
             self.mcp_mode, self.planeproxy_present, self.terse, list(self.system_constraints),
             memory_block, self.goal_active,
             self.plan_text if self.goal_active else "",
+            self.session_guide(),
             [str(x) for x in extra],
         ]
         return hashlib.sha256(_json.dumps(frame, default=str).encode()).hexdigest()

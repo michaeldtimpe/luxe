@@ -23,7 +23,7 @@ from luxe import spec_resolver
 from luxe.agents import prompts as prompts_mod
 from luxe.agents.single import run_single
 from luxe.chat import cost as cost_mod
-from luxe.chat import guard, mcptools, refs
+from luxe.chat import guard, mcptools, refs, research as research_mod
 from luxe.chat import modelcaps
 from luxe.chat.render import compose_answer, strip_leaked_reasoning
 from luxe.chat.session import ChatTurn, TurnCarry
@@ -200,7 +200,8 @@ def _drop_unavailable_index_tools(role_cfg):
 
 def prepare_turn(message, session, slots, cfg, languages, infer,
                  *, plan_mode: bool = False, cancel=None,
-                 on_tool_start=None, approver=None) -> TurnPrep:
+                 on_tool_start=None, approver=None,
+                 research: bool = False) -> TurnPrep:
     """UI-agnostic turn setup: slot routing, role/tool/ledger wiring, `/ctx`
     clamp, `extra_context`, user-turn persistence, and the `run_single` closure.
     Shared by both front-ends; the benchmark path is untouched (these tools/args
@@ -211,25 +212,31 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     the currently running command (completion-time events can't — a hung
     command was invisible). Both optional; None keeps prior behaviour.
     `approver` (approval.Approver) puts the mutating tools behind a prompt; the
-    controller always passes one."""
+    controller always passes one.
+    `research` is the `/research` turn: read-only like a `/plan` draft, the
+    conversational persona, and a hard budget on its web calls."""
     from luxe.mcp.server import make_read_only_role
     from luxe.state.ledger import make_update_ledger_tool
 
     task_type = infer(message)
     pinned = session.pinned_slot
-    slot = pinned or _SLOT_FOR_TASK.get(task_type, "chat")
+    slot = pinned or ("chat" if research
+                      else _SLOT_FOR_TASK.get(task_type, "chat"))
     session.pinned_slot = None
+    # A /plan draft and a /research turn change no files, whatever /write says.
+    read_only_turn = plan_mode or research
 
     model = slots.model_for(slot)
     dev_bash = (session.write_enabled and session.unrestricted_bash
-                and not plan_mode and not session.mcp_only)
+                and not read_only_turn and not session.mcp_only)
 
     backend = slots.backend_for(slot)
     # After backend_for, which may have degraded: the role carries the step
     # limit of the model this turn really runs.
     base_role = slots.role_for(slot)
     # /plan (B5) forces a read-only drafting turn regardless of write mode.
-    write_on = session.write_enabled and not plan_mode and not session.mcp_only
+    write_on = (session.write_enabled and not read_only_turn
+                and not session.mcp_only)
     role_cfg = base_role if write_on else make_read_only_role(base_role)
     # No index (a session started outside a project) → withhold the tools that
     # need one, rather than offering them and answering "index not built" to
@@ -270,7 +277,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         role_cfg = role_cfg.model_copy(update={
             "system_prompt_id": persona, "task_prompt_id": persona,
             "task_overlay_id": ""})
-    elif pinned is None and not plan_mode and not session.goal_active:
+    elif research or (pinned is None and not plan_mode
+                      and not session.goal_active):
         role_cfg = role_cfg.model_copy(update={
             "system_prompt_id": prompts_mod.chat_persona_id(model),
             "task_prompt_id": "chat_conversational",
@@ -355,6 +363,10 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         from luxe.web.tools import (make_web_download_stub,
                                     make_web_download_tool, web_tools)
         _web_defs, _web_fns = web_tools(capture=cfg.capture, cancel=cancel)
+        if research:
+            _web_fns = research_mod.budget_web_fns(
+                _web_fns, max_searches=cfg.research_max_searches,
+                max_pages=cfg.research_max_pages)
         extra_tool_defs.extend(_web_defs)
         extra_tool_fns.update(_web_fns)
         # web_download is the exception: it saves to disk, so it needs write
@@ -382,9 +394,10 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     mcp_on = session.mcp_mode != "off"
     if mcp_surface is not None and caps.usable:
         extra_tool_defs.extend(mcp_surface.always_defs)
-        if mcp_on and not plan_mode:
+        if mcp_on and not read_only_turn:
             extra_tool_defs.extend(mcp_surface.gated_defs)
-        extra_tool_fns.update(mcp_surface.fns_for(mcp_on, drafting=plan_mode))
+        extra_tool_fns.update(
+            mcp_surface.fns_for(mcp_on, drafting=read_only_turn))
 
         def _demanded(demand):
             notice = session.require_mcp_approval(demand)   # before the notice
@@ -399,9 +412,9 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         extra_tool_fns.update(_ref_fns)
 
     # Last, so nothing registered above escapes it. With both gates closed, or
-    # in a /plan draft, the gated names hold only refusal stubs; there is
+    # in a /plan draft or /research turn, the gated names hold only refusal stubs; there is
     # nothing to approve.
-    if approver is not None and (write_on or mcp_on) and not plan_mode:
+    if approver is not None and (write_on or mcp_on) and not read_only_turn:
         extra_tool_fns = approver.wrap(
             extra_tool_fns,
             gated_defs=mcp_surface.gated_defs if mcp_surface is not None else [],
@@ -502,7 +515,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     )
     carry = _carry_for_turn(
         session, cfg, carry_frame, role_cfg.num_ctx,
-        eligible=pinned is None and not plan_mode and not session.goal_active)
+        eligible=(pinned is None and not read_only_turn
+                  and not session.goal_active))
     prior_messages = carry.messages if carry is not None else None
     if carry is not None:
         extra_context, fold_version = session.build_followup_context(), "carry"

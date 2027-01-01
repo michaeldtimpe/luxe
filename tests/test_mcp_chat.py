@@ -224,7 +224,7 @@ def test_prepare_turn_registers_gated_mcp_fns_only_through_the_gate():
     import inspect
     from luxe.chat import repl
     src = inspect.getsource(repl.prepare_turn)
-    assert "mcp_surface.fns_for(mcp_on, drafting=plan_mode)" in src
+    assert "mcp_surface.fns_for(mcp_on, drafting=read_only_turn)" in src
     assert "update(mcp_surface.fns)" not in src
 
 

@@ -69,6 +69,7 @@ from luxe.chat.supervisor import (  # noqa: F401
     evaluate_goal_round,
     run_goal_loop,
     run_plan,
+    run_research,
 )
 from luxe.chat.turn import (
     TurnOutcome,
@@ -415,6 +416,10 @@ class StartupFlags:
     theme_name: str | None = None      # resolved palette name
     dev_mode: bool = False             # --dev: write + unrestricted bash
     mcp_only: bool = False             # --mcp-only: no native or luxe tool
+    #: Configured MCP servers not attached, as (name, description), and the
+    #: `--mcp-config` path when it is not the default (the session guide).
+    mcp_unattached: tuple = ()
+    mcp_config_flag: str = ""
     start_web: bool = False            # --web
     start_write: bool = False          # the `luxe code` posture
     verbose: str | None = None         # --verbose off|diff|full
@@ -432,6 +437,8 @@ def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
     """The CLI's startup flags, applied to the session before the first turn
     (so /goal users get them without typing REPL commands first)."""
     session.mcp_only = flags.mcp_only
+    session.mcp_unattached = list(flags.mcp_unattached)
+    session.mcp_config_flag = flags.mcp_config_flag
     if flags.dev_mode:
         session.write_enabled = True
         session.unrestricted_bash = True
@@ -529,6 +536,7 @@ class ChatController:
         # tool get PLANEPROXY_HINT in the frame (session.py); others see nothing.
         from luxe.planeproxy import binary_present as _pp_present
         session.planeproxy_present = _pp_present()
+        session.guidance = list(cfg.site_guidance)
         apply_startup_flags(session, flags)
         return cls(cfg, session=session, slots=slots, infer=infer,
                    status=initial_status(slots), keep_loaded=flags.keep_loaded,
@@ -684,7 +692,8 @@ class ChatController:
 
     # -- the turn ------------------------------------------------------------
     def run_turn(self, message: str, sink: TurnSink, *,
-                 plan_mode: bool = False) -> TurnOutcome:
+                 plan_mode: bool = False,
+                 research: bool = False) -> TurnOutcome:
         """ONE interactive turn = exactly one `run_single` call (chat.sdd).
 
         The spend cap refuses BEFORE dispatch: a refused turn must not persist
@@ -706,7 +715,8 @@ class ChatController:
         # shows the command as it STARTS so a hung one is identifiable.
         prep = prepare_turn(message, self.session, self.slots, self.cfg,
                             self.session.languages, self.infer,
-                            plan_mode=plan_mode, cancel=self.cancel,
+                            plan_mode=plan_mode, research=research,
+                            cancel=self.cancel,
                             on_tool_start=sink.on_tool_start,
                             approver=approval.Approver(
                                 self.approve, getattr(sink, "approve", None),
@@ -900,6 +910,10 @@ class ChatController:
     # -- /plan and /goal (chat/supervisor.py) -------------------------------
     def run_plan(self, sink: TurnSink, *, run_turn: Callable | None = None) -> None:
         run_plan(self, sink, run_turn=run_turn)
+
+    def run_research(self, sink: TurnSink, *,
+                     run_turn: Callable | None = None) -> None:
+        run_research(self, sink, run_turn=run_turn)
 
     def run_goal(self, sink: TurnSink, *, run_turn: Callable | None = None) -> None:
         run_goal_loop(self, sink, run_turn=run_turn)

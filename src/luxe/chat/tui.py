@@ -806,6 +806,8 @@ class ChatApp(App):
         # run their supervisors on this worker, driving TUI turns + a modal prompt.
         if self.session.plan_pending:
             self.controller.run_plan(self.sink)
+        if self.session.research_pending:
+            self.controller.run_research(self.sink)
         if self.session.goal_active:
             self.controller.run_goal(self.sink)
 

@@ -1,5 +1,5 @@
 """`luxe site`: show and edit the private site file (`luxe/sitefile.py`) —
-this host's profile and the private backends.
+this host's profile, the private backends and the guidance lines.
 
 Reads the chat config with the plain `load_config`, not `_chat_cfg`: a mapping
 to a profile that does not exist stops `_chat_cfg`, and this is the command
@@ -89,6 +89,8 @@ def site_group(ctx):
         row("downloads", site.download_dir)
     # The program name only: the rest of the command line is private.
     row("capture", Path(site.capture.command[0]).name if site.capture else "none")
+    n = len(site.guidance)
+    row("guidance", f"{n} line{'' if n == 1 else 's'}" if n else "none")
 
 
 @site_group.command("profile")

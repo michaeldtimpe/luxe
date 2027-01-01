@@ -1,4 +1,5 @@
-"""Commands that steer the next turn(s): `/goal` `/plan` `/attach` `/sys`.
+"""Commands that steer the next turn(s): `/goal` `/plan` `/research` `/attach`
+`/sys`.
 
 Split out of `commands.py` 2026-08-04 (behavior unchanged). `ATTACH_MAX_*` are
 re-exported from `commands` for back-compat with the tests that import them
@@ -56,6 +57,24 @@ def _plan(args, ctx: CommandContext) -> CommandResult:
     ctx.session.plan_pending = objective
     ctx.console.print(f"[green]✓[/] planning [dim](read-only draft; you'll choose "
                       f"save / execute / both next)[/]\n  [dim]{escape(objective)}[/]")
+    return CommandResult(handled=True)
+
+
+def _research(args, ctx: CommandContext) -> CommandResult:
+    """/research <question>: queue one web-research turn. Never turns /web on."""
+    question = " ".join(args).strip()
+    if not question:
+        return _usage(ctx, "/research")
+    if not ctx.session.web_enabled:
+        ctx.console.print("[yellow]· research needs the web tools — run /web "
+                          "first.[/]")
+        return CommandResult(handled=True)
+    from luxe.web import search
+
+    if not search.configured():
+        ctx.console.print(f"[yellow]· {escape(search.missing_key_message())}[/]")
+        return CommandResult(handled=True)
+    ctx.session.research_pending = question
     return CommandResult(handled=True)
 
 

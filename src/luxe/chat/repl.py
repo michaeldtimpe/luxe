@@ -208,6 +208,11 @@ def run_chat_repl(
                 ctl.cancel.reset()
                 ctl.contain("plan", ctl.run_plan, sink, sink=sink)
                 continue
+            # /research: its one read-only, web-budgeted turn.
+            if session.research_pending:
+                ctl.cancel.reset()
+                ctl.contain("research", ctl.run_research, sink, sink=sink)
+                continue
             # Goal auto-runner (B4): while a goal is active, the supervisor drives
             # rounds itself instead of blocking on the prompt. Returns when the
             # goal completes, pauses, or is interrupted — then we fall back to the

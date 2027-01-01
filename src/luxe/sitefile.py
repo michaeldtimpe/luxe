@@ -15,6 +15,8 @@ private URLs and the env-var NAMES of their keys live in
       command: ["pagegrab", "{url}", "--headless"]   # argv, {url} exactly once
       text_file: page.md              # default; in the directory it prints
       timeout_s: 180                  # default
+    guidance:            # your own notes, shown to the chat model
+      - "Work on remote1: quit and run start-remote1 first"
 
 The file is optional. `load_chat_config` lays it over whichever chat config is
 loaded. Its only caller is `cli/_common._chat_cfg`; the benchmark/maintain path
@@ -46,7 +48,9 @@ from luxe.paths import luxe_home
 logger = logging.getLogger(__name__)
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
-_TOP_KEYS = ("hosts", "backends", "download_dir", "capture")
+_TOP_KEYS = ("hosts", "backends", "download_dir", "capture", "guidance")
+_GUIDANCE_MAX_LINES = 12
+_GUIDANCE_MAX_CHARS = 300
 
 
 class SiteConfigError(ValueError):
@@ -61,6 +65,7 @@ class Site:
     backends: dict[str, BackendEntry] = field(default_factory=dict)
     download_dir: str = ""
     capture: CaptureConfig | None = None
+    guidance: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
     exists: bool = False
     has_comments: bool = False
@@ -81,6 +86,29 @@ def _section(p: Path, raw: dict, name: str) -> dict:
     if not isinstance(value, dict):
         raise _bad(p, f"{name}: must be a mapping")
     return value
+
+
+def _guidance(p: Path, value) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise _bad(p, "guidance: must be a list of lines")
+    if len(value) > _GUIDANCE_MAX_LINES:
+        raise _bad(p, f"guidance: has {len(value)} entries; at most "
+                      f"{_GUIDANCE_MAX_LINES}")
+    lines: list[str] = []
+    for i, item in enumerate(value, 1):
+        where = f"guidance entry {i}"
+        if not isinstance(item, str) or not item.strip():
+            raise _bad(p, f"{where} must be a line of text")
+        line = item.strip()
+        if len(line.splitlines()) > 1:
+            raise _bad(p, f"{where} must be a single line")
+        if len(line) > _GUIDANCE_MAX_CHARS:
+            raise _bad(p, f"{where} is longer than {_GUIDANCE_MAX_CHARS} "
+                          "characters")
+        lines.append(line)
+    return lines
 
 
 def parse_backend(name: str, value, p: Path) -> BackendEntry:
@@ -187,7 +215,7 @@ def read_site(path: Path | None = None) -> Site:
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
-        raise _bad(p, "must be a mapping with hosts: and/or backends:")
+        raise _bad(p, f"must be a mapping with any of: {', '.join(_TOP_KEYS)}")
     unknown = [repr(str(k)) for k in raw if k not in _TOP_KEYS]
     if unknown:
         raise _bad(p, f"unknown key(s) {', '.join(unknown)} "
@@ -209,6 +237,7 @@ def read_site(path: Path | None = None) -> Site:
     return Site(hosts=hosts, backends=backends, raw=raw, exists=True,
                 download_dir=_download_dir(raw.get("download_dir"), p),
                 capture=None if capture is None else parse_capture(capture, p),
+                guidance=_guidance(p, raw.get("guidance")),
                 has_comments=any(line.lstrip().startswith("#") or " #" in line
                                  for line in text.splitlines()))
 
@@ -222,6 +251,7 @@ def merge(cfg: PipelineConfig, site: Site, path: Path | None = None) -> None:
         raise _bad(path or site_path(),
                    f"{e}. Fix the entry, or run `luxe site profile <name>` on "
                    "that host") from None
+    cfg._site_guidance = list(site.guidance)
     for note in cfg._site_notes:
         logger.debug("%s", note)
 

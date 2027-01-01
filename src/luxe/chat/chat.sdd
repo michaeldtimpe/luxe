@@ -1060,6 +1060,31 @@ never touches this module.
 - In read-only mode a lowest-precedence `<session_mode>` block (string =
   `prompts.READ_ONLY_CHAT_HINT`, never inlined here) is injected so the model
   points the user at `/write` instead of claiming luxe can't create/edit files
+- Session guide (`ChatSession.session_guide`, text =
+  `prompts.session_guide`, never inlined here): the LAST entry in
+  `<session_mode>`, after every other hint, naming what is switched off and how
+  the user turns it on. Only the lines that apply, nothing at all when none do:
+  web off (`/web`; downloads also need `/write`); write mode on with the shell
+  allowlisted (`/bash`); MCP servers configured but not attached, each with its
+  `description:` when set (restart with `luxe chat --mcp <name>`, plus
+  `--mcp-config <path>` when not the default); the site file's `guidance:`
+  lines under one fixed sentence; and, after any of these, one closing rule. No
+  guide in an `--mcp-only` session or for a model whose tools are withheld. The
+  server list is read from the config at startup without connecting; a config
+  that cannot be read means no list and no error. The rendered guide is part of
+  `carry_frame`, so a toggle re-folds and an unchanged state keeps the text
+  byte-identical
+- `/research <question>` (`cmd_agentic._research` queues,
+  `supervisor.run_research` runs): ONE turn, message =
+  `prompts.research_task(question)`. Refused with `/web` off (it never turns it
+  on), with no web-search provider key, and in `--mcp-only`. The turn changes no
+  files whatever `/write` says (`prepare_turn(research=True)` is read-only as a
+  `/plan` draft is, and runs no gated MCP tool), keeps the conversational
+  persona, and writes no report file. Its web calls have a hard budget in code
+  (`chat/research.py`): `research_max_searches` (`web_search` + `web_answer`,
+  default 6) and `research_max_pages` (`web_fetch` + `web_page` open, click
+  and back, default 8); past a cap the call is not run and returns
+  `prompts.research_budget_spent`
 - In write mode in a GIT project the same `<session_mode>` slot instead
   carries `prompts.GIT_WORKFLOW_HINT` (2026-08-05) — the one state where the
   model can actually run git. It pins the user's discipline: one git command

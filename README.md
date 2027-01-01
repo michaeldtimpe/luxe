@@ -335,6 +335,7 @@ separate lower-level debug layer (see that module).
 | Command | What it does |
 |---|---|
 | `/goal <objective>` · `/goal stop` | Autonomous runner: round 1 = objective, later rounds = `continue work`, until the objective is reached, the round budget (20) is hit, the agent is stuck, or 3 consecutive crashes. Completion is **ledger-aware**: a settled round (no edits) is only DONE when the ledger corroborates (completed non-empty, in_progress cleared) for 2 rounds; settled rounds that record no new completed work trip an honest **"stuck — needs a human"** exit. Each round prints `[goal round N/M]`. Needs `/write`; Ctrl-C or `/goal stop` halts it. |
+| `/research <question>` | One read-only turn that answers from the web with numbered sources. Needs `/web` and a search key; changes no files, even with `/write` on. At most 6 searches and 8 page reads (`research_max_searches` / `research_max_pages` in chat.yaml). |
 | `/plan <objective>` | Draft an implementation plan **read-only** (no edits), then choose: **s**ave to a file (never clobbers an existing `plan.md`), **e**xecute it (hands off to the `/goal` runner with the plan as provenance context), **b**oth, or **d**iscard. |
 
 **Working-state ledger.** Across `continue work` / `/goal` rounds, luxe keeps a

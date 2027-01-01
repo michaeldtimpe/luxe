@@ -42,7 +42,8 @@ def test_first_turn_no_memory_write_mode_is_empty_context(repo: Path):
     # only outside a git project (write mode in a git repo injects
     # GIT_WORKFLOW_HINT, the one state where the model can actually run git).
     s = ChatSession(repo_path=str(repo), write_enabled=True, terse=False,
-                    project_kind="dir")
+                    project_kind="dir", web_enabled=True,
+                    unrestricted_bash=True)   # nothing for the session guide
     ctx, version = s.build_extra_context("what does foo do?")
     assert ctx == ""  # Goal carries the message; nothing else to disambiguate
     assert version == "trunc-v3"
@@ -71,7 +72,8 @@ def test_read_only_injects_session_mode_hint_even_on_first_turn(repo: Path):
 def test_write_mode_drops_the_read_only_hint(repo: Path):
     # Write mode replaces the read-only hint; in a NON-git project no other
     # mode hint applies, so the block disappears entirely.
-    s = ChatSession(repo_path=str(repo), write_enabled=True, project_kind="dir")
+    s = ChatSession(repo_path=str(repo), write_enabled=True, project_kind="dir",
+                    web_enabled=True, unrestricted_bash=True)
     s.add_turn(ChatTurn(user="hi", assistant="hello"))
     ctx, _ = s.build_extra_context("now what?")
     assert "<session_mode>" not in ctx
@@ -225,7 +227,8 @@ def test_unpromoted_facts_do_not_leak_into_context(repo: Path):
     # terse off + non-git kind so the only thing that could appear is the
     # (forbidden) fact — see the empty-context test above.
     s = ChatSession(repo_path=str(repo), write_enabled=True, terse=False,
-                    project_kind="dir")
+                    project_kind="dir", web_enabled=True,
+                    unrestricted_bash=True)
     ctx, _ = s.build_extra_context("hello")
     assert "secret auto fact" not in ctx
     assert ctx == ""  # nothing injected

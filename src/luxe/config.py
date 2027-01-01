@@ -495,6 +495,12 @@ class PipelineConfig(BaseModel):
     # What `apply_site` decided that a session's debug.log should repeat (the
     # merge happens before that log exists).
     _site_notes: list[str] = PrivateAttr(default_factory=list)
+    # The site file's `guidance:` lines (`sitefile.merge`; chat-only).
+    _site_guidance: list[str] = PrivateAttr(default_factory=list)
+
+    @property
+    def site_guidance(self) -> list[str]:
+        return list(self._site_guidance)
     # Chat-only: distil a few bullets of session working notes into
     # `<repo>/.luxe/memory.md` when a session with a project ends
     # (chat/notes.py). `/note` works regardless — an explicit invocation is
@@ -508,6 +514,11 @@ class PipelineConfig(BaseModel):
     # `turn_carry_max_fraction` of the window. Benchmark/maintain never read it.
     turn_carry: bool = True
     turn_carry_max_fraction: float = 0.5
+
+    # `/research` (chat-only): the hard per-question budget on search calls
+    # (web_search + web_answer) and page reads (web_fetch + web_page opens).
+    research_max_searches: int = Field(6, ge=0)
+    research_max_pages: int = Field(8, ge=0)
     # Publisher allowlist for `luxe pull` / `/pull` (see
     # DEFAULT_TRUSTED_PUBLISHERS) and `/doctor`'s template lines. Chat/pull
     # only — benchmark/maintain never read it.

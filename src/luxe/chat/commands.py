@@ -112,6 +112,7 @@ _HELP_ROWS: list[tuple[str, str, str]] = [
      "autonomously run rounds until the objective is met (esc/Ctrl-C halts a "
      "running goal; `/goal stop` typed in the TUI ends it after the round)"),
     ("/plan", "<objective>", "draft a plan, then choose: save / execute / both"),
+    ("/research", "<question>", "answer from the web with sources (needs /web; changes no files)"),
     ("/attach", "<path> [...]", "attach file contents to the NEXT turn (one-shot)"),
     ("/sys", "[add <rule>|list|remove <n>|clear]", "manage session-scoped system constraints"),
     ("/memory", "list|add|promote|forget|edit", "manage project memory"),
@@ -188,7 +189,7 @@ _HANDLERS: "dict | None" = None
 #: Refused in an `--mcp-only` session, aliases included: each one gives a model
 #: native or web tools, or runs one that has them.
 _NOT_MCP_ONLY = ("/write", "/bash", "/web", "/goal", "/init", "/gitaudit",
-                 "/gitchange", "/compare")
+                 "/gitchange", "/compare", "/research")
 
 
 def _handlers() -> dict:
@@ -278,6 +279,7 @@ def _build_handlers() -> dict:
         "/compact": cmd_toggles._compact_mode,
         "/goal": cmd_agentic._goal,
         "/plan": cmd_agentic._plan,
+        "/research": cmd_agentic._research,
         "/attach": cmd_agentic._attach,
         "/sys": cmd_agentic._sys,
         "/memory": cmd_project._memory,
@@ -406,6 +408,7 @@ def _clear(args, ctx: CommandContext) -> CommandResult:
     s.consumed_attachments = []
     s.plan_text = ""
     s.plan_pending = None
+    s.research_pending = None
     s.goal = ""
     s.goal_active = False
     s.goal_round = 0

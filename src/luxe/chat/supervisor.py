@@ -363,6 +363,26 @@ def _write_plan_file(session: ChatSession, plan_text: str):
     return target
 
 
+def run_research(ctl: ChatController, sink: TurnSink, *,
+                 run_turn: Callable | None = None) -> None:
+    """The one turn of `/research <question>` (chat.sdd)."""
+    from luxe.agents.prompts import research_task
+
+    session = ctl.session
+    question = (session.research_pending or "").strip()
+    session.research_pending = None
+    if not question:
+        return
+    if run_turn is None:
+        def run_turn(message: str, **kw):
+            return ctl.run_turn(message, sink, **kw)
+    sink.print(f"[bold cyan]· researching[/] [dim]{_escape(question)}[/]")
+    try:
+        run_turn(research_task(question), research=True)
+    except (ChatCancelled, KeyboardInterrupt):
+        sink.print("[yellow]· research interrupted.[/]")
+
+
 def run_plan(ctl: ChatController, sink: TurnSink, *,
              run_turn: Callable | None = None) -> None:
     """Draft a plan read-only, then ask: save / execute / both / discard (B5).

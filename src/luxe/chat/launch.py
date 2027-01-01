@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from pathlib import Path
 
 import click
 from rich.console import Console
@@ -332,7 +333,9 @@ def _run_interactive(
         show_reasoning=startup_show_reasoning, no_terse=startup_no_terse,
         debug=startup_debug, compact=startup_compact, ctx_tier=ctx_tier,
         frontier=frontier, approve=approve, mcp_only=mcp_only,
-        mcp_approve=mcp_approve or "off")
+        mcp_approve=mcp_approve or "off",
+        mcp_unattached=_unattached_mcp(mcp_servers, mcp_config_path),
+        mcp_config_flag=_mcp_config_flag(mcp_config_path))
     try:
         if run_app is not None:
             run_app(cfg, repo_path, languages, flags=flags,
@@ -548,6 +551,32 @@ def _index_project(root: str) -> tuple[frozenset, dict]:
     return _languages_from_paths(scan.paths), {
         "files": len(bm25.paths), "symbols": len(sym_idx.symbols),
         "truncated": scan.truncated, "used_git": scan.used_git}
+
+
+def _unattached_mcp(attached: tuple[str, ...],
+                    config_path: str | None) -> tuple[tuple[str, str], ...]:
+    """(name, description) of each configured server not named by `--mcp`, for
+    the session guide. Parses the config and connects to nothing; a config that
+    cannot be read means an empty list."""
+    from luxe.mcp.client import load_mcp_config
+
+    try:
+        servers = load_mcp_config(config_path).servers
+    except Exception:
+        return ()
+    return tuple((s.name, s.description) for s in servers
+                 if s.name and s.name not in attached)
+
+
+def _mcp_config_flag(config_path: str | None) -> str:
+    """The `--mcp-config` value the user would have to repeat, "" for the
+    default file."""
+    from luxe.mcp.client import default_mcp_config_path
+
+    if not config_path:
+        return ""
+    default = default_mcp_config_path().resolve()
+    return "" if Path(config_path).resolve() == default else config_path
 
 
 def _check_always_ask(server, ungated: list[str]) -> None:

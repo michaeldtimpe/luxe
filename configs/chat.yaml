@@ -106,6 +106,12 @@ download_dir: "~/Downloads/luxe-downloads"
 download_timeout_s: 7200
 download_max_mb: 2048
 
+# `/research <question>` (chat-only): the hard budget for its one turn, on
+# search calls (web_search + web_answer) and page reads (web_fetch + web_page open,
+# click and back).
+research_max_searches: 6
+research_max_pages: 8
+
 # Model profiles (2026-07-30 fallback-kit pivot; keyed by role since
 # 2026-12-31): what each class of machine runs, as an interactive main +
 # fallback pair. Which machine has which profile is private and lives in the
