@@ -182,7 +182,9 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"LUXE_TEXT_FALLBACK={os.environ.get('LUXE_TEXT_FALLBACK', '(unset)')} "
           f"LUXE_TOOLCALL_QUOTE_GUARD="
-          f"{os.environ.get('LUXE_TOOLCALL_QUOTE_GUARD', '(unset)')}")
+          f"{os.environ.get('LUXE_TOOLCALL_QUOTE_GUARD', '(unset)')} "
+          f"LUXE_TEXT_FALLBACK_MAX_NUDGES="
+          f"{os.environ.get('LUXE_TEXT_FALLBACK_MAX_NUDGES', '(unset)')}")
     dispatched = failed = 0
     for name, prompt in PROMPTS:
         hit, events, error = probe(backend, model, prompt)

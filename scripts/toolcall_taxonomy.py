@@ -187,7 +187,7 @@ def _new_buckets() -> dict[str, Bucket]:
             "LUXE_TEXT_FALLBACK=strict withheld a call because the reply held "
             "other text too. Not a failure by itself: for a quotation it is "
             "the intended result, for a model that wraps its calls in prose "
-            "it is a lost call (one nudge follows)"),
+            "it is a lost call (a nudge follows only when configured)"),
         "empty_response": Bucket(
             "empty_response",
             "a completed (non-interrupted) turn whose assistant text was empty"),

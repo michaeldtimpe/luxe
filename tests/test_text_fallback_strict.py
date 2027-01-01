@@ -116,6 +116,12 @@ def strict(monkeypatch):
 
 
 @pytest.fixture
+def one_nudge(monkeypatch):
+    """The nudge is off unless asked for (default 0 since 2026-12-31)."""
+    monkeypatch.setenv(BOUND, "1")
+
+
+@pytest.fixture
 def events(monkeypatch):
     captured: list[tuple[str, dict]] = []
     monkeypatch.setattr(loop_mod, "append_event",
@@ -297,7 +303,7 @@ def _stream_kwargs(stream):
 
 
 @both_paths
-def test_refused_then_nudged_then_called(stream, events, strict):
+def test_refused_then_nudged_then_called(stream, events, strict, one_nudge):
     ran: list = []
     notices: list[str] = []
     text = f"SENTINEL the page says {BLOCK}"
@@ -321,7 +327,7 @@ def test_refused_then_nudged_then_called(stream, events, strict):
 
 
 @both_paths
-def test_second_refusal_is_the_answer(stream, events, strict):
+def test_second_refusal_is_the_answer(stream, events, strict, one_nudge):
     ran: list = []
     notices: list[str] = []
     again = f"Again: {BLOCK}"
@@ -335,8 +341,21 @@ def test_second_refusal_is_the_answer(stream, events, strict):
     assert len(notices) == 2
 
 
+def test_by_default_a_refused_call_is_the_answer_and_nothing_is_sent(
+        events, strict):
+    """Default bound 0: on a small model the nudge turned one refused quotation
+    in seven into an executed call (probe, 2026-12-31)."""
+    ran: list = []
+    backend, sent = _real(f"See {BLOCK}", BLOCK)
+    result = _run(backend, ran=ran)
+    assert ran == [] and len(sent) == 1
+    assert result.final_text == f"See {BLOCK}" and not result.aborted
+    assert len(_of(events, "textfallback_refused")) == 1
+    assert _of(events, "textfallback_nudge") == []
+
+
 @pytest.mark.parametrize("bound,requests", [
-    ("0", 1), ("1", 2), ("3", 4), ("lots", 2), ("-1", 2), ("", 2)])
+    ("0", 1), ("1", 2), ("3", 4), ("lots", 1), ("-1", 1), ("", 1)])
 def test_the_bound(bound, requests, events, strict, monkeypatch):
     monkeypatch.setenv(BOUND, bound)
     backend, sent = _real(*[f"See {BLOCK}"] * 6)
@@ -475,7 +494,7 @@ def test_the_quote_guard_still_covers_a_recovered_calls_result(
     assert tool_msgs and "<tool_call>" not in tool_msgs[0]["content"]
 
 
-def test_the_nudge_carries_the_compaction_marker(events, strict):
+def test_the_nudge_carries_the_compaction_marker(events, strict, one_nudge):
     backend = _TextOnly(f"See {BLOCK}")
     _run(backend)
     assert len(_nudges(backend.calls[1])) == 1

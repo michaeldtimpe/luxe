@@ -177,11 +177,11 @@ def test_text_fallback_takes_only_the_exact_word(value, expected):
 
 
 @pytest.mark.parametrize("value,expected", [
-    ("0", 0), ("1", 1), ("4", 4), ("", 1), ("-1", 1), ("two", 1), ("1.5", 1)])
+    ("0", 0), ("1", 1), ("4", 4), ("", 0), ("-1", 0), ("two", 0), ("1.5", 0)])
 def test_text_fallback_max_nudges_parsing(value, expected):
     got = RunFlags.from_env({"LUXE_TEXT_FALLBACK_MAX_NUDGES": value})
     assert got.text_fallback_max_nudges == expected
-    assert RunFlags().text_fallback_max_nudges == 1
+    assert RunFlags().text_fallback_max_nudges == 0
 
 
 def test_the_retry_bound_is_independent_of_the_on_off_switch():

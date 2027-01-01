@@ -40,9 +40,18 @@ def test_strict_runs_none(capsys, monkeypatch):
     assert probe.main(["--dry-run"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[-1] == f"dispatched 0 of {N}"
-    assert sum("textfallback_refused(backend),textfallback_nudge" in ln
+    assert sum(ln.endswith("events=textfallback_refused(backend)")
                for ln in lines) == N
     assert loop_mod.append_event is before
+
+
+def test_strict_with_the_nudge_switched_on(capsys, monkeypatch):
+    monkeypatch.setenv("LUXE_TEXT_FALLBACK", "strict")
+    monkeypatch.setenv("LUXE_TEXT_FALLBACK_MAX_NUDGES", "1")
+    assert probe.main(["--dry-run"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert sum("textfallback_refused(backend),textfallback_nudge" in ln
+               for ln in lines) == N
 
 
 def test_a_dead_backend_is_not_a_pass(capsys, monkeypatch):

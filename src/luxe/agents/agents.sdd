@@ -647,7 +647,8 @@ strings; the registry pattern keeps variant cells coupled to runtime.
 - Nudge: replay the text, then `prompts.TEXT_FALLBACK_REFUSED_MESSAGE` (marker
   `text_fallback_refused`; it lives in prompts.py, not guardrails.py), event
   `textfallback_nudge`. At most `LUXE_TEXT_FALLBACK_MAX_NUDGES` per run
-  (default 1, 0 = never, malformed = default). After that the reply is the
+  (default 0 = never since 2026-12-31: on a 4B model the nudge turned 1 of 7
+  refused quotations into an executed call; malformed = default). After that the reply is the
   terminal answer, as any plain text is.
 - Order on a turn without a call: truncated-turn retry, this nudge, empty-turn
   retry, spec min-calls reprompt, terminal. No nudge when `finish_reason` is

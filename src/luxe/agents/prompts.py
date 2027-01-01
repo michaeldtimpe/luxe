@@ -745,7 +745,7 @@ CLEANUP_TURN_TEMPLATE = (
 )
 
 # LUXE_TEXT_FALLBACK=strict (opt-in, 2026-12-31; luxe/textfallback.py). Sent by
-# the loop, at most LUXE_TEXT_FALLBACK_MAX_NUDGES times, after a reply that held
+# the loop, at most LUXE_TEXT_FALLBACK_MAX_NUDGES times (default 0), after a reply that held
 # a tool call together with other text.
 TEXT_FALLBACK_REFUSED_MESSAGE = (
     "Your last reply contained a tool call together with other text, so the "

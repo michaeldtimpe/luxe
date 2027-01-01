@@ -42,8 +42,10 @@ from luxe.textfallback import strict_enabled as _text_fallback_strict
 # would still have ended 3-6 of them at the idle exit, 4 ends none.
 _IDLE_REFUSAL_SPARES_DEFAULT = 4
 
-#: LUXE_TEXT_FALLBACK=strict: nudges per run after a refused text call.
-_TEXT_FALLBACK_MAX_NUDGES = 1
+#: LUXE_TEXT_FALLBACK=strict: nudges per run after a refused text call. 0 since
+#: 2026-12-31: on a 4B model the nudge turned 1 of 7 refused quotations into an
+#: executed call (scripts/quoted_call_probe.py), which is what strict is against.
+_TEXT_FALLBACK_MAX_NUDGES = 0
 
 #: Fallback compaction trigger; also the value any out-of-band override
 #: silently degrades to (see `from_env`).
@@ -232,8 +234,8 @@ class RunFlags:
 
     # LUXE_TEXT_FALLBACK (opt-in, exact "strict"; 2026-12-31, unbenched). On: a
     # call is recovered from reply TEXT only when the reply is nothing but that
-    # call; a refused one is recorded and answered with a nudge, at most
-    # `text_fallback_max_nudges` per run (0 = never). `Backend.chat` reads the
+    # call; a refused one is recorded and is then the answer. Opt-in nudge, at
+    # most `text_fallback_max_nudges` per run (default 0 = never). `Backend.chat` reads the
     # same switch through `luxe.textfallback`. A word, not a bool: the other
     # mode has a name ("legacy"). Off = byte-identical (goldens unchanged).
     text_fallback: str = "legacy"
