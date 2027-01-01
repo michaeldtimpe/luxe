@@ -134,8 +134,8 @@ reports 8/7/8/10/5, and the final turn was answered with a tool call 9/9.
 of real bench cells show it counting a successful silent `python -c
 "py_compile..."`, a fixture-building `python -c`, and `npx eslint` exiting 2
 with 491 bytes of output as idle. The champion was verifying; the gate was
-built for another model's empty-check drift. Also: m5's bench PATH has no
-`python` (127 on every model `python ...`, every m5 bench run to date), and
+built for another model's empty-check drift. Also: the 128 GB host's bench PATH has no
+`python` (127 on every model `python ...`, every bench run on the 128 GB host to date), and
 hand-built "same as bench" diag runs did not reproduce bench trajectories
 (the harness injects a `forbids_create` `.sdd`).
 
@@ -180,7 +180,7 @@ can regress while the rest stay identical. The redirect trap is a separate
 candidate lever on the shared bash path (refusal wording, or tolerate a
 trailing `2>&1`), needing its own A/B. Also found: Python analyzers linted
 `.js` files (63 KB of noise, PR #50); `detect_test_command` keys on
-`package.json` existing, not `scripts.test`; m5's oMLX had been running from a
+`package.json` existing, not `scripts.test`; the 128 GB host's oMLX had been running from a
 deleted Cellar for a week, which only a new model load exposed (`luxe repair`).
 
 **Affected files**: `src/luxe/runcontext.py`, `src/luxe/maintain.py`,
@@ -189,7 +189,7 @@ deleted Cellar for a week, which only a new model load exposed (`luxe repair`).
 
 ### [2026-10-30] harvest_2026_10 — the injection defense had nothing to defend; it changed reporting instead
 
-**What happened**: Five ideas from google-research/harness2 were built and tested on m5. Four landed
+**What happened**: Five ideas from google-research/harness2 were built and tested on the 128 GB host. Four landed
 (grader-leak test, run-ledger audit, config fingerprint, trajectory renderer). The fifth, an opt-in
 "repository content is evidence, not instructions" clause for gitaudit (`LUXE_GITKIT_EVIDENCE_BOUNDARY`),
 was dropped. In an 18-run A/B (clean control, README injection, code-comment injection; off/on; 3 reps)
@@ -211,7 +211,7 @@ re-run deletes the old cell's evidence (plan changed on that finding).
 
 ### [2026-10-17] m5max_moe_r2 — no challenger, and four ways the grading itself lied first
 
-**What happened**: Six-arm 6-bit + six-arm 4-bit bake-off on m5 (K2-Horizon,
+**What happened**: Six-arm 6-bit + six-arm 4-bit bake-off on the 128 GB host (K2-Horizon,
 Laguna-XS, LFM2.5, muse-glimmer vs the Qwen3.6 incumbents), 3 reps wherever
 variance mattered, plus harness ablations and a determinism test. No change:
 every challenger's elimination recurred in ≥2 of 3 runs, mostly byte-identical.
@@ -234,7 +234,7 @@ Report: `acceptance/m5max_moe_r2_2026_10/REPORT.md`.
 **Fix / takeaway**:
 - Resolve each run's commit from the clone's HEAD reflog at the pr_state
   commit time, and check every collected diff's +/- against result.json
-  before reading it (`m5:~/luxe-bench-tmp/r2/{collect,attrcheck}.py`).
+  before reading it (`big-host:~/luxe-bench-tmp/r2/{collect,attrcheck}.py`).
 - Test a grading checker against one doc in each format before trusting it.
 - Read `bailout_reason`, not `bailout_type`. Relabelled 2026-10-21: max
   steps is `max_steps`, and `context_overflow` now means the server rejected
@@ -245,7 +245,7 @@ Report: `acceptance/m5max_moe_r2_2026_10/REPORT.md`.
 - Harness levers (60 steps, compaction off) converted zero challenger failures;
   "the harness is unfair to model X" needs an ablation, and here it was refuted.
 - 4-bit is not free for the 35B MoE (neon reset VACUOUS 3/3, 6-bit REAL 4/4)
-  but is for the 27B dense — relevant to the m1/m4 MoE-first manifest.
+  but is for the 27B dense — relevant to the mid-host/old-host MoE-first manifest.
 
 **Affected files**: none in `src/luxe/`; `benchmarks/maintain_suite/run.py`
 gained the per-variant `max_steps` knob (4cb6590). Evidence in
@@ -253,7 +253,7 @@ gained the per-variant `max_steps` knob (4cb6590). Evidence in
 
 ### [2026-09-11] the fallback kit diagnosed itself perfectly and stayed down — detection is not recovery
 
-**What happened**: `luxe smoke` on m1 printed the exact cause (`oMLX build —
+**What happened**: `luxe smoke` on the 64 GB host printed the exact cause (`oMLX build —
 pid 1166 is running 0.6.3rc3, but 0.6.4 is what's installed — brew replaced
 the tree underneath it — \`brew services restart omlx\``), then both the main
 and fallback turns failed with 409 `No module named
@@ -280,7 +280,7 @@ pid is on the installed tree, and re-runs the drill (second table = verdict;
 `/repair`, and the chat turn-failure path (BEFORE `note_turn_failure`) all
 share it. Refuses everything that is not the signature: remote endpoint,
 non-brew, non-oMLX engine, ordinary errors; one restart per 5-min cooldown;
-never raises. Verified live on m1: `luxe repair --force` → healthy in 3s,
+never raises. Verified live on the 64 GB host: `luxe repair --force` → healthy in 3s,
 build 0.6.4, `luxe smoke` READY.
 
 **Lesson**: a fix line the tool could run itself is a diagnosis, not a
@@ -293,7 +293,7 @@ operator or a drill reaches for the kit.
 
 ### [2026-08-13] the fallback host's model server was dead for 8 days, and every layer said it was fine
 
-**What happened**: neo — the fleet's local-fallback box — booted on 2026-08-04
+**What happened**: the 8 GB host — the fleet's local-fallback box — booted on 2026-08-04
 and its `llama-server` never started. Port 8080 was dark for **8 days 9 hours**.
 Nothing noticed: the plist was present and valid, `luxe` was installed and
 healthy, and the only reason anyone found out is that an unrelated MLX probe
@@ -324,7 +324,7 @@ re-arms the same failure**.
 **Fix / takeaway**: the honest fix is a one-time GUI approval (System Settings
 → General → Login Items & Extensions → Allow in the Background) — there is no
 supported CLI for the `allowed` bit, `sfltool` offers only `dumpbtm` and
-`resetbtm`, and neo's FileVault-on/no-auto-login posture means it cannot boot
+`resetbtm`, and the 8 GB host's FileVault-on/no-auto-login posture means it cannot boot
 unattended anyway. So it is recorded as an open gap with the exact remaining
 step, not papered over with a watchdog. Three general lessons:
 
@@ -341,7 +341,7 @@ step, not papered over with a watchdog. Three general lessons:
 
 **Affected files**: `~/Library/LaunchAgents/com.micromind.llama-server.plist`
 and `~/dotfiles/luxe/{com.micromind.llama-server.plist,README-neo-router.md}`
-(the plist was untracked until now) on neo; `OUTAGE.md` § 3, `CLAUDE.md`
+(the plist was untracked until now) on the 8 GB host; `OUTAGE.md` § 3, `CLAUDE.md`
 § "Fleet sibling"; full evidence in
 `acceptance/luxe_neo_unification_2026_08/REPORT.md`.
 
@@ -349,7 +349,7 @@ and `~/dotfiles/luxe/{com.micromind.llama-server.plist,README-neo-router.md}`
 
 ### [2026-08-13] the diagnostics were oMLX-shaped, so the one host that isn't oMLX read as broken
 
-**What happened**: neo serves a GGUF through llama.cpp's `llama-server`, not
+**What happened**: the 8 GB host serves a GGUF through llama.cpp's `llama-server`, not
 oMLX. Its chat path worked perfectly — `luxe smoke --chat --code` passes, tool
 calls round-trip natively — while `luxe ready` printed a standing `!` for a
 missing API key that endpoint does not want, a standing `!` for a weight
@@ -391,7 +391,7 @@ git prints "Applying autostash resulted in conflicts. Your changes are safe
 in the stash." and **exits 0** — the pull "succeeded". The hook's success
 branch re-staged file names (now clean), the commit ran against a tree
 missing the work, and nothing said so. Observed twice the same day: the
-morning's mysterious "stale autostash" residue on m5 (diagnosed then as
+morning's mysterious "stale autostash" residue on the 128 GB host (diagnosed then as
 harmless hook leftovers — it was this), and live mid-landing when the
 grade.py hardening vanished into `stash@{0}` and the commit reported
 "nothing to commit". Separately, the hook re-staged by FILE NAME
@@ -820,7 +820,7 @@ note) so they aren't re-attempted.
 
 ### [2026-08-04] the stale-oMLX bug recurred the next day, wearing a different mask: `No module named 'transformers.models.qwen3_vl'`
 
-**What happened**: `luxe smoke` on m5 went NOT READY on one line — `fallback
+**What happened**: `luxe smoke` on the 128 GB host went NOT READY on one line — `fallback
 turn — Qwen3.6-27B-6bit: oMLX returned 409: VLM load failed: No module named
 'transformers.models.qwen3_vl'; LLM fallback also failed: No module named
 'transformers.models.qwen3_5'`. Everything else was green: manifest, all three
@@ -843,10 +843,10 @@ mechanism, new symptom: last time the lazy import was certifi's CA bundle and
 the error was `[Errno 2]`; this time it is a transformers submodule and the
 error is `ModuleNotFoundError`.
 
-m1 had the same condition simultaneously and nobody had noticed — running
+The 64 GB host had the same condition simultaneously and nobody had noticed — running
 0.5.4 against an installed 0.5.7, three versions stale.
 
-**Fix**: `brew services restart omlx` on both. m5 → READY (8s), m1 → READY
+**Fix**: `brew services restart omlx` on both. The 128 GB host → READY (8s), the 64 GB host → READY
 (19s), fallback turns included.
 
 **Takeaway — generalise the signature**. The previous entry's rule was too
@@ -861,7 +861,7 @@ upgrading anything to satisfy such an error, run:
     ls -d /opt/homebrew/Cellar/omlx/*/
 
 A mismatch means restart the service, not fix the dependency. Worth checking
-the whole fleet at once — this recurrence was silent on m1 until someone
+the whole fleet at once — this recurrence was silent on the 64 GB host until someone
 looked, and a stale process on the fallback host quietly breaks the
 loud-auto-degrade path the fallback kit exists to provide.
 
@@ -1307,7 +1307,7 @@ tool-class suite) fails after an environment change. Until `uv.lock` is tracked 
 after `uv sync`.
 
 **CLOSED 2026-08-12**: it recurred exactly as predicted — the 2026-08-12
-handoff's "m5-only miss_func_49 red" was this, wearing an `IndexError` mask
+handoff's "big-host-only miss_func_49 red" was this, wearing an `IndexError` mask
 (the canonical host sync omits `--extra bfcl`, so every `luxe update`
 re-pruned mpmath on the one host that vendors the data). Durable fix:
 `mpmath>=1.3` pinned in the `dev` extra (which the canonical sync installs),
@@ -4230,7 +4230,7 @@ Memory: `project_edit_quality_early_bail_refuted.md` (new) — and the prior `pr
 
 ### [2026-05-26] Agentic-patterns audit lands as 3 commits — drift fixes, peak_context_pressure persisted, G1 design doc; cliff confirmed as a structural ceiling
 
-**What happened.** Reviewed an external read-only audit produced on m1 (`agentic-patterns-luxe-research/`) and shipped its actionable findings as three commits onto `origin/main`: `7e896f4` (drift fixes D1+D2+D3), `649e9dc` (instrumentation: `peak_context_pressure` persisted into the taxonomy row), `3f292c0` (G1 context-lifecycle design doc + 13-file research archive under `docs/research/` + one-line `RESUME.md` handoff pointer). 980 tests pass; the only behavior change is instrumentation plumbing — the loop is byte-identical with the prior commit `122831d`.
+**What happened.** Reviewed an external read-only audit produced on the 64 GB host (`agentic-patterns-luxe-research/`) and shipped its actionable findings as three commits onto `origin/main`: `7e896f4` (drift fixes D1+D2+D3), `649e9dc` (instrumentation: `peak_context_pressure` persisted into the taxonomy row), `3f292c0` (G1 context-lifecycle design doc + 13-file research archive under `docs/research/` + one-line `RESUME.md` handoff pointer). 980 tests pass; the only behavior change is instrumentation plumbing — the loop is byte-identical with the prior commit `122831d`.
 
 **The cliff is a structural ceiling, not an instruction problem.** E1's read-only analysis across 23 SWE-bench taxonomy artifacts (4,053 rows, v17→v111) shows `EMPTY_PATCH_CONTEXT_EXHAUSTED` accounts for **80/324 (24.69%) of the empty_patch tier** and **~5% of the full bench**, stable in the 4.0–5.5% band across 11 luxe versions. None of the prompt-variant work, SpecDD Lever 1/2 rollout, Track 1–5 changes, pre-dispatch spec gate, nor any of the existing interventions moved this number. The intervention machinery is **almost silent on the cliff slice** (only 25% of cliff rows fire any intervention vs 71% on the non-cliff empty_patch slice) — the cliff terminates on a backend prompt-size 400, not on any in-loop predicate. **Read this finding as confirming the compaction-preserves-entropy-accumulation prediction**: `elide_old_tool_results(threshold=0.7)` does its job up to ~70% pressure and then has no further signal to give. The 5% is the residual that hierarchical summary / state distillation / phase closure would target — captured in `docs/g1-context-lifecycle-design.md` as a 6-lever menu with tie-in points but no implementation.
 
@@ -4401,9 +4401,9 @@ benchmark-visible), `src/luxe/agents/prompts.py` (`READ_ONLY_CHAT_HINT` — B),
 `src/luxe/chat/repl.py:158` (read-only gate), `src/luxe/chat/chat.sdd` ("Write
 tools default OFF … `/write` toggles"). Memory: `feedback_luxe_dev_platform_write_mode.md`.
 
-### [2026-06-01] m1 dogfooding — bash allowlist blocks real dev; fix is a chat-only `/bash` carve-out (not a global loosen)
+### [2026-06-01] mid-host dogfooding — bash allowlist blocks real dev; fix is a chat-only `/bash` carve-out (not a global loosen)
 
-**What happened**: Live m1 use (scaffolding `mlx-gateway` — venv + pip install)
+**What happened**: Live the 64 GB host use (scaffolding `mlx-gateway` — venv + pip install)
 hit the bash allowlist three ways: (1) `mkdir` absent (model worked around it
 with `python -c os.makedirs`); (2) `./venv/bin/pip` and `./venv/bin/python`
 **rejected even though `pip`/`python` ARE allowlisted** — `_bash` matches
@@ -4411,8 +4411,8 @@ with `python -c os.makedirs`); (2) `./venv/bin/pip` and `./venv/bin/python`
 (`&&`, `|`, `>`) blocked (hardened 2026-05-02 vs `cat x && rm -rf /` bypass).
 Net: `write_file`/`edit_file` worked (the create-first fixes landed), but the
 venv install step was dead. Separately, the user noticed the rainbow prompt /
-tok-s / timestamps weren't on m1 — correct, they'd been reverted earlier ("no UI
-port ATM"); m1 was otherwise current.
+tok-s / timestamps weren't on the 64 GB host — correct, they'd been reverted earlier ("no UI
+port ATM"); the 64 GB host was otherwise current.
 
 **Root cause / decision**: The allowlist is a deliberate, benchmark-visible
 security boundary — globally loosening it would need an A/B and weakens the
@@ -4609,7 +4609,7 @@ overrides something the user configured elsewhere needs an explicit opt-in.
 **What happened**: After the chat-crash fix, the user pointed out a second gap:
 nothing in `luxe chat` said whether the model they were talking to was on this
 machine. A session can (a) run against a remote endpoint over Tailscale
-(`configs/chat.yaml` `backends: m5`), or (b) load weights whose `model_path`
+(`configs/chat.yaml` `backends: remote1`), or (b) load weights whose `model_path`
 resolves onto an SMB/NFS mount or a cloud-sync placeholder tree. Both look
 exactly like a local session: same banner, same status bar, same latency story
 until the first multi-GB load.
@@ -4632,9 +4632,9 @@ HTTP), and any failure degrades to `unknown` rather than blocking a turn.
 
 Takeaway: **state the boring case too**. Flagging only the network case would
 leave "no flag" ambiguous between "local" and "we didn't check" — the reason
-the user couldn't tell in the first place. Measured on m1: all 15 models are
+the user couldn't tell in the first place. Measured on the 64 GB host: all 15 models are
 local (the champion lives in the HF cache on the internal SSD); the network
-exposure is the `m5` endpoint, which now announces itself.
+exposure is the `remote1` endpoint, which now announces itself.
 
 **Affected files**: `src/luxe/chat/origin.py` (new), `src/luxe/chat/status.py`,
 `src/luxe/chat/repl.py`, `src/luxe/chat/tui.py`, `src/luxe/chat/slots.py`,
@@ -4890,7 +4890,7 @@ reasoning about role tables.
 
 ### [2026-07-30] Qwen3.6 rides oMLX's slow vlm engine — dense-27B is interactively unusable
 
-**What happened**: The freshly-provisioned m1 fallback kit ran 63-74s chat
+**What happened**: The freshly-provisioned the 64 GB host fallback kit ran 63-74s chat
 turns on its dense-27B-4bit main ("hello" took 65s). An identical-prompt
 probe showed ~65 tok/s prefill with ZERO prefix-cache reuse (65.8s → 62.6s);
 the MoE sibling cached fine (12.7s → 4.5s).
@@ -4899,25 +4899,25 @@ the MoE sibling cached fine (12.7s → 4.5s).
 `*ForConditionalGeneration`), so oMLX 0.5.3 routes every variant to its vlm
 engine — the fast `batched` engine (paged SSD prefix cache, specprefill) is
 text-only-models-only. The MoE mostly dodges the cost via ~3B active params;
-the dense pays in full. This also retro-explains the m5's historical
+the dense pays in full. This also retro-explains the 128 GB host's historical
 "25-minute dense 16K turns over Tailscale" — it was never the link.
 
-**What changed**: m1/m4 manifests flipped to MoE-main/dense-fallback
+**What changed**: mid-host/old-host manifests flipped to MoE-main/dense-fallback
 (aa8301b); per-model `/ctx` clamps in the manifest cap the dense at 32K
 (0135884). Engine choice, not RAM, is the dense context ceiling. Re-check if
 oMLX optimizes its vlm text path.
 
 ### [2026-07-30] secrets.env without `export` = fleet-wide latent 401
 
-**What happened**: `luxe smoke --code` on the m5 died with 401 "API key
+**What happened**: `luxe smoke --code` on the 128 GB host died with 401 "API key
 required" — in the exact outage-drill scenario the fallback kit exists for.
-The same command worked on the m1 for months.
+The same command worked on the 64 GB host for months.
 
 **Why**: `~/.luxe/secrets.env` has no `export` lines, so any shell that
 sources it without `set -a` launches luxe with an empty environment. The
-m1's shell profile happens to export the key (masking the bug); the m5's
-doesn't. Two independent 401s in one day (an unexported subshell on m1, the
-m5 interactive shell) proved it a class, not an incident.
+the 64 GB host's shell profile happens to export the key (masking the bug); the 128 GB host's
+doesn't. Two independent 401s in one day (an unexported subshell on the 64 GB host, the
+the 128 GB host interactive shell) proved it a class, not an incident.
 
 **What changed**: luxe resolves its own credentials (`luxe/secrets.py`,
 08e9e84): env → secrets.env (export/quoted lines tolerated) → macOS login
@@ -4932,7 +4932,7 @@ a bare `uv sync --extra chat` pruned the dev extra and broke the code drill
 ### [2026-08-03] Coder models "produced no tool call" — the call was in `content` all along, as fenced JSON
 
 **What happened**: Every Qwen2.5-Coder size (1.5B baseline, 3B and 7B in the
-neo bake-off) failed the smoke tool-call leg with "produced no tool call
+the 8 GB host bake-off) failed the smoke tool-call leg with "produced no tool call
 (template dropping `tools`? see chat/modelcaps.py)". The same weights called
 tools fine under micro-mind's harness. modelcaps was innocent: the coder GGUF
 templates carry a proper `{%- if tools %}` block. A minimal curl against a
@@ -5095,7 +5095,7 @@ cmd_toggles}.py`, `configs/chat.yaml`, `agents.sdd`, `chat.sdd`.
 ### [2026-08-18] Qwen3.8 bake-off — the write-pressure nudge is champion-calibrated, and two labels lied
 
 **What happened**: The Qwen3.8-27B elimination bench (4 arms × 10 fixtures
-+ 2 reps, m5) failed exactly one fixture — `nothing-ever-happens-document-
++ 2 reps, big-host) failed exactly one fixture — `nothing-ever-happens-document-
 config` — but failed it in three differently-labeled ways: the 4bit
 "bailed with context_overflow", the bf16 "ERRORed", and the 8bit flipped
 PASS/FAIL/timeout across reps at temp=0. The incumbent passed 3/3.
@@ -5126,7 +5126,7 @@ failures rather than creating them.
 ### [2026-08-19] Gemma 4 printed 9/10 — three of those passes left the repo worse, and both graders called them wins
 
 **What happened**: The Gemma 4 bake-off (4 arms × 10 maintain_suite fixtures,
-m5) printed 9/10 for all three candidates against the reference's 10/10, at up
+big-host) printed 9/10 for all three candidates against the reference's 10/10, at up
 to **4.7× less wall**. Hand-reading every diff of the MoE arm's nine passes
 against the fixture goal text gave a different answer: **5 REAL, 3 THIN, 1
 VACUOUS**, with **three of the nine leaving the repository worse than
@@ -5192,7 +5192,7 @@ and recover the true diff from the workspace clone's reflog.
 
 **Affected files**: `benchmarks/maintain_suite/{grade.py,maintain_suite.sdd}`
 (`d93f6ba`); evidence in `acceptance/gemma4_r1_2026_08_19/{STATUS,HAND-VERIFY}.md`,
-repro in `acceptance/echo_repro_2026_08_19/` (m5-local); the `bailout_type=
+repro in `acceptance/echo_repro_2026_08_19/` (local to the 128 GB host); the `bailout_type=
 "context_overflow"` mislabel at `benchmarks/maintain_suite/run.py:866` is
 unchanged and still open.
 
@@ -5342,15 +5342,15 @@ notes,commands}.py`, `src/luxe/memory/project.py`, `src/luxe/tools/fs.py`,
 
 ---
 
-### [2026-09-03] K2-Horizon-3.7B probe on neo — a fork-only model, native `--reasoning*`, and one more doctor gap
+### [2026-09-03] K2-Horizon-3.7B probe on small-host — a fork-only model, native `--reasoning*`, and one more doctor gap
 
 **What happened**: Same-day probe of IFM/MBZUAI's K2 Horizon release
-(6 Apache-2.0 models) on neo, user-scoped as smoke-it/delete-it/note-it, not
+(6 Apache-2.0 models) on the 8 GB host, user-scoped as smoke-it/delete-it/note-it, not
 a bake-off. K2-Horizon-3.7B ran end-to-end through luxe with zero plumbing
 failures — `luxe ready`, `luxe smoke`, and `luxe smoke --chat --code` all
 exit 0 (38-39s), hand-verified real one-line fix both arms, pytest green,
 exactly the target file changed. It is the first model besides the champion
-to clear neo's code drill. NOT promoted: n=1, ~0.75 GB heavier resident than
+to clear the 8 GB host's code drill. NOT promoted: n=1, ~0.75 GB heavier resident than
 the champion's 3.66 GB, and it needs a fork build. Full report:
 `acceptance/k2horizon_neo_probe_2026_09/REPORT.md`.
 
@@ -5376,7 +5376,7 @@ the champion's 3.66 GB, and it needs a fork build. Full report:
   benefit here.
 - `luxe ready` on an `engine: llama-server` backend still checks
   `~/.omlx/models/<id>/` for the weights-on-disk probe — oMLX-specific
-  plumbing that a non-oMLX engine shouldn't need. neo already carries
+  plumbing that a non-oMLX engine shouldn't need. The 8 GB host already carries
   pointer shims there for its GGUFs for exactly this reason; the probe
   needed one more. Logged as a doctor-gap candidate, not fixed.
 - The "printed pass is not a result" discipline (2026-08-19 entry) was

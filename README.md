@@ -258,7 +258,7 @@ palettes). The shipped **default palette is `cool`**, resolved `--theme` flag �
 terminal/YASL theme instead. The banner shows the build's git short-SHA so a run
 is traceable to a commit. `/ctx` opens a ←/→ slider from 32K
 to 1M (or `/ctx 256K` directly); sizes past the model's ceiling are greyed out, so
-local models stop at 256K or lower (Glimmer on m5 goes to 1M). `--ctx SIZE` and `--frontier` set both at start.
+local models stop at 256K or lower (Glimmer on the 128 GB host goes to 1M). `--ctx SIZE` and `--frontier` set both at start.
 
 **Web (`/web`, default OFF):** `web_fetch` retrieves a page over HTTP(S) and
 returns readable markdown (HTML stripped to prose/headings/code/links; JSON and
@@ -672,11 +672,11 @@ luxe smoke --chat --code      # agentic drills, in a planted scratch git repo:
                               #           by trusting the model's word
                               # Scratch repo kept on failure (path printed).
 
-luxe smoke --code --backend m5   # drill a REMOTE host's manifest model from here
+luxe smoke --code --backend remote1   # drill a REMOTE host's manifest model from here
 
 luxe smoke --chat --code --model Muse-Glimmer-1.5-30B-4bit
                               # drill a specific cached model instead of the
-                              # manifest main (e.g. m1's Glimmer —
+                              # manifest main (e.g. mid-host's Glimmer —
                               # a keep:, never a main). --chat/--code only.
 ```
 
