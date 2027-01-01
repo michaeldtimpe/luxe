@@ -68,7 +68,7 @@ def test_no_private_infrastructure_in_tracked_files():
 
 
 @pytest.mark.parametrize("text", [
-    "see /Users/" + "jdoe/Downloads/luxe", "reachable at 192.168." + "100.85:8000", "ssh host.tail" + "ab12cd.ts.net",
+    "see /Users/" + "jdoe/Downloads/luxe", "reachable at 192.168." + "100.85:8000", "ssh host.tailab12cd.ts" + ".net",
     "mail j.doe@" + "gmail.com", "nas:/volume1/" + "homes/admin/backups", "tailnet peer 100.101." + "5.9",
 ])
 def test_the_rules_catch_the_kinds_that_were_found(text):
