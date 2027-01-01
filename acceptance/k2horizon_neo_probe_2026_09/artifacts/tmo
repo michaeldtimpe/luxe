@@ -1,5 +1,5 @@
 #!/bin/bash
-# tmo <seconds> <cmd...> — timeout(1) stand-in (neo has no coreutils timeout).
+# tmo <seconds> <cmd...> — timeout(1) stand-in (the 8 GB host has no coreutils timeout).
 secs="$1"; shift
 "$@" &
 pid=$!

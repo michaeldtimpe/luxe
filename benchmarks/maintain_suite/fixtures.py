@@ -3,7 +3,7 @@ scripts/_archive/opencode_harness.py all read fixtures through here.
 
 fixtures.yaml pins absolute fixture-cache paths under one host's home
 (`~/.luxe/fixture-cache/<repo>`). On a host whose user differs
-(m1 is `user`) that path does not exist, and before this module each
+(the 64 GB host is `user`) that path does not exist, and before this module each
 reader handled it differently: run.py cloned from the literal path (fresh
 clones failed; a reused clone kept working because ITS origin pointed at the
 local cache, while `_prune_for_fixture` silently skipped the origin — the
@@ -13,7 +13,7 @@ remap.
 
 `origin_problem` is the preflight: a local origin must exist and be writable,
 because every bench run pushes its branch there and `regrade_local.py` grades
-the pushed branch. A read-only cache (m1's is `dr-xr-xr-x`) made every push
+the pushed branch. A read-only cache (the 64 GB host's is `dr-xr-xr-x`) made every push
 fail — an ENVIRONMENT failure that used to surface only as a lower score.
 """
 

@@ -1,5 +1,5 @@
 # Gemma 4 exploratory bake-off — 2026-08-19
-# Round 1: 1 rep x 10 fixtures x 4 arms on m5 (M5 Max, 128 GB).
+# Round 1: 1 rep x 10 fixtures x 4 arms on the 128 GB host (M5 Max).
 # EXPLORATORY PROBE, NOT A PROMOTION RUN. The single-champion pin
 # (Qwen3.6-35B-A3B-6bit, configs/single_64gb.yaml) is untouched — per
 # CLAUDE.md's single-champion policy this bake-off exists only because the
@@ -14,13 +14,13 @@
 # Both blockers are gone for current Gemma 4: the shipped template is ~17 KB
 # with a real tools block, luxe.chat.modelcaps.from_template returns
 # SUPPORTED on gemma-4-31b-it-4bit and gemma-4-26b-a4b-it-6bit (verified
-# 2026-08-19), and oMLX 0.5.7 on m5 carries a dedicated gemma4 tool parser
+# 2026-08-19), and oMLX 0.5.7 on the 128 GB host carries a dedicated gemma4 tool parser
 # (mlx_lm/tool_parsers/gemma4.py).
 #
 # Gemma 4 is multimodal (text+image+video->text), so oMLX may route it to
 # the slower vlm engine — the same property that makes dense Qwen3.6-27B
 # prefill at ~65 tok/s and that drove the 2026-07-30 MoE-first manifest flip
-# on m1/m4. Wall-time per fixture is therefore a first-class result here,
+# on the 64 GB and 48 GB hosts. Wall-time per fixture is therefore a first-class result here,
 # not a footnote.
 #
 # Schema note: these cells omit `mode:`, matching variants_qwen38_27b.yaml
@@ -35,10 +35,10 @@
 #
 # model_id CAVEAT: the model_id strings for arms 2-4 are the EXPECTED oMLX
 # registrations — oMLX derives the id from the HF repo basename, so verify
-# each against `/v1/models` on m5 after the weights are pulled, and correct
+# each against `/v1/models` on the 128 GB host after the weights are pulled, and correct
 # this file if a registered id differs.
 #
-# Memory peak per cell (weights + KV) against m5's max_model_memory: 96GB:
+# Memory peak per cell (weights + KV) against the 128 GB host's max_model_memory: 96GB:
 #   qwen3.6-27b-6bit-ref      (dense 27B, 6bit):   ~23 GB +  7 GB =  ~30 GB
 #   gemma-4-26b-a4b-it-6bit   (MoE  26B-A4B, 6bit): ~21.6 GB + 7 GB = ~28.6 GB
 #   gemma-4-31b-it-4bit       (dense 31B, 4bit):    ~18.4 GB + 7 GB = ~25.4 GB
@@ -51,7 +51,7 @@
 # shape (1 rep x 10 fixtures x 4 arms, --per-fixture-timeout 1800) took
 # ~4h10m wall.
 #
-# Run, ON m5 (OMLX_API_KEY is not exported in m5's ssh/login shells — it
+# Run, ON the 128 GB host (OMLX_API_KEY is not exported in the 128 GB host's ssh/login shells — it
 # lives in the launchd plist and ~/.luxe/secrets.env, so source it first):
 #
 #   cd ~/Downloads/luxe && set -a && . ~/.luxe/secrets.env && set +a

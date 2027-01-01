@@ -1,5 +1,5 @@
 # Qwen3.8-27B elimination bake-off — 2026-08-17
-# Round 1: 1 rep x 10 fixtures x 4 arms on m5 (M5 Max, 128 GB).
+# Round 1: 1 rep x 10 fixtures x 4 arms on the 128 GB host (M5 Max).
 # Reference arm re-runs the incumbent thick fallback on TODAY!s substrate
 # (server-truth ctx calibration ON; old dense numbers predate it).
 #

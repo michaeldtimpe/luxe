@@ -15,7 +15,7 @@ Workflow:
    - Emits `<run_id>.<model_name>.json` with per-instance `resolved`
 4. Aggregate results, write a luxe-format `harness_summary.json`.
 
-Runtimes: Docker Desktop (m1), or colima on m5 (2026-09-28: `colima start`,
+Runtimes: Docker Desktop (the 64 GB host), or colima on the 128 GB host (2026-09-28: `colima start`,
 a vz VM with Rosetta, `DOCKER_HOST=unix://$HOME/.colima/default/docker.sock`,
 swebench 4.1.0 in the isolated `~/.venvs/swebench-grading`). An arm64-native
 daemon needs `prepull_amd64_images`, which `run_harness` always runs.
@@ -120,9 +120,9 @@ def prepull_amd64_images(
 
     The published `sweb.eval.x86_64.*` images carry only an amd64 manifest.
     swebench's `build_container` pulls with no platform, so a daemon whose
-    native platform is arm64 (colima on m5, 2026-09-28) answers "no matching
+    native platform is arm64 (colima on the 128 GB host, 2026-09-28) answers "no matching
     manifest for linux/arm64/v8" and every instance ERRORs in under a second.
-    Docker Desktop happened to fall back to amd64, which is why m1 never saw
+    Docker Desktop happened to fall back to amd64, which is why the 64 GB host never saw
     it. build_container uses a local image when one exists, so pulling here
     with the platform pinned is enough. Returns the image keys pulled.
     Instances with an empty patch are skipped, since the harness never runs them.

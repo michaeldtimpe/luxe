@@ -145,7 +145,7 @@ def classify_record(
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--rep", action="append", default=[],
-                    help="Per-category record dir. Repeatable. Defaults to the two miss_* m5 reps.")
+                    help="Per-category record dir. Repeatable. Defaults to the two miss_* big-host reps.")
     ap.add_argument("--out", type=Path,
                     default=ROOT / "acceptance" / "bfcl" / "reflect_phase0" / "convertible_manifest.json")
     args = ap.parse_args()

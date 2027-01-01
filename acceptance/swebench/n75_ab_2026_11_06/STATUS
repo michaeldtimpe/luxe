@@ -9,7 +9,7 @@ control run start 2026-11-06 05:41:40 cfg=configs/single_64gb_swebench.yaml
 control run exit=0 2026-11-06 06:41:59
 control grade exit=0 2026-11-06 08:00:13
 ALL DONE 2026-11-06 08:00:13
-pylint-6528 regrade (control patch, 3600s timeout) still running tests after ~30 min; stopped 2026-11-06 08:49:01 ahead of the m5 maintenance reboot. Unresolved: harness timeout, not model. Rerun: regrade6528.py
+pylint-6528 regrade (control patch, 3600s timeout) still running tests after ~30 min; stopped 2026-11-06 08:49:01 ahead of the maintenance reboot of the 128 GB host. Unresolved: harness timeout, not model. Rerun: regrade6528.py
 reps start 2026-11-06 10:41:54 head=65fd43c
 rep2 control run start 2026-11-06 10:41:54 cfg=configs/single_64gb_swebench.yaml
 rep2 control run exit=0 2026-11-06 11:39:51

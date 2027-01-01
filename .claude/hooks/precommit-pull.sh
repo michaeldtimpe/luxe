@@ -12,7 +12,7 @@
 #    when re-applying the autostash CONFLICTS — git prints "Your changes are safe in the
 #    stash" and leaves them there. That parked uncommitted work in stash@{0}, the commit
 #    ran against a clean tree, and nothing said so (observed twice same day; the morning
-#    "stale autostash" on m5 was this mechanism's residue). The hook now compares stash
+#    "stale autostash" on the 128 GB host was this mechanism's residue). The hook now compares stash
 #    depth across the pull: a stranded entry is popped; if the pop itself conflicts, the
 #    half-applied state is reset (the stash still holds everything) and the hook EXITS 2
 #    to block the commit with instructions — committing without the work is worse than

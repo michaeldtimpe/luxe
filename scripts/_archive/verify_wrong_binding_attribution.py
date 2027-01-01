@@ -12,7 +12,7 @@ Sanity gate: re-grading the unmodified `decoded_turns` must reproduce the stored
 (the grader is deterministic) — else the counterfactual can't be trusted.
 
 Read-only. Needs the sizing manifest (run `analyze_acted_but_wrong` first) + the gitignored
-m5 rep dirs + the BFCL data dir. Usage:
+big-host rep dirs + the BFCL data dir. Usage:
     .venv/bin/python -m scripts._archive.verify_wrong_binding_attribution [--list]
 """
 

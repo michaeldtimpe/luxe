@@ -15,9 +15,9 @@
 # Arm 4 is self-converted (PLAN.md § P1); its id is the --mlx-path basename.
 #
 # Order: references first, then the arms we'd least like to lose. LFM2.5 is
-# last — the newest and the one whose verdict matters least for m5.
+# last — the newest and the one whose verdict matters least for the 128 GB host.
 #
-# Preflight, then R1, ON m5:
+# Preflight, then R1, ON the 128 GB host:
 #
 #   cd ~/Downloads/luxe && set -a && . ~/.luxe/secrets.env && set +a
 #   .venv/bin/python -m benchmarks.maintain_suite.preflight \

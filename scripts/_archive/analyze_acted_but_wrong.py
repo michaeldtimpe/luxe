@@ -369,7 +369,7 @@ def _run_dump(reps: list[str], category: str | None, bucket: str | None, sample:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Size the multi_turn acted-but-wrong corpus (read-only).")
     ap.add_argument("--rep", action="append", default=[],
-                    help="Per-category record dir. Repeatable. Defaults to the two miss_* m5 reps.")
+                    help="Per-category record dir. Repeatable. Defaults to the two miss_* big-host reps.")
     ap.add_argument("--out", type=Path,
                     default=ROOT / "acceptance" / "bfcl" / "wrong_binding" / "sizing_manifest.json")
     ap.add_argument("--dump", action="store_true", help="Print a sampled skim instead of the summary.")
