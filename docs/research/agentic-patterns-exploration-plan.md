@@ -209,7 +209,7 @@ counts as a **finding**.
 
 ## This session's scope (chosen)
 Constraints: **no agent loaded, no interference with parallel luxe development
-on the m5.** All reads against the local `~/Downloads/luxe`
+on the 128 GB host.** All reads against the local `~/Downloads/luxe`
 checkout are read-only; all outputs land in
 `~/Downloads/agentic-patterns-luxe-research/`.
 

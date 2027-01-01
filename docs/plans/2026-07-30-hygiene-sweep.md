@@ -33,7 +33,7 @@ Non-negotiable, from CLAUDE.md + the `.sdd` chain. Re-read the relevant
 5. `src/luxe/chat/chat.sdd`, `compare/compare.sdd`, `gitkit/gitkit.sdd`,
    `memory/memory.sdd` — before editing those packages.
 6. Single-champion policy: no model fan-out beyond the sanctioned chat
-   slots / per-host manifests. Do not "restore" the champion as the m1/m4
+   slots / per-host manifests. Do not "restore" the champion as the mid-host/old-host
    interactive default.
 7. Git: **rebase, never merge**; linear history on origin/main. One logical
    change per commit.

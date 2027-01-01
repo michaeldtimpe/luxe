@@ -2,8 +2,8 @@
 
 This folder holds **proposed** doc/contract changes for the drift items
 surfaced in `e5-instruction-contract-drift-report.md`. **Nothing has been
-applied to the luxe tree** — these are drafts to apply during an m5-quiet
-window.
+applied to the luxe tree** — these are drafts to apply during a quiet window
+on the 128 GB host.
 
 ## What's here
 
@@ -12,10 +12,10 @@ window.
 | `proposed-AGENTS.md` | **D1 (critical)** | Full replacement for `AGENTS.md`. Replaces the 286-line stale swarm-pipeline reference with a ~45-line mono-only architecture summary + pointers to the `.sdd` chain and other docs. |
 | `proposed-sdd-and-claude-additions.md` | **D2, D3 (medium)** | Two surgical additions: positive Must clauses in `luxe.sdd` pinning the champion model, and a new "Opt-in modes" section in `CLAUDE.md` surfacing the reflect / adaptive-policy / cohort-priors invariants that currently live only in `agents.sdd`. |
 
-## How to apply (m5-quiet window)
+## How to apply (quiet window on big-host)
 
 These commands are written to be run *from a luxe checkout that isn't
-currently the m5's active workspace*. Sanity-check first.
+currently the 128 GB host's active workspace*. Sanity-check first.
 
 ```sh
 # 1. Verify no in-flight work in your local luxe checkout.

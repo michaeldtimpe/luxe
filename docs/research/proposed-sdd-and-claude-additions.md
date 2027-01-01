@@ -1,6 +1,6 @@
 # Proposed `.sdd` and `CLAUDE.md` additions (drift fixes D2, D3)
 
-These are textual patches to apply during an m5-quiet window. Each is small
+These are textual patches to apply during a quiet window on the 128 GB host. Each is small
 enough to apply by hand without a unified diff; the exact insertion point is
 given. **No files have been modified in the luxe tree.**
 
