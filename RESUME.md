@@ -318,9 +318,9 @@ compaction-marker change and two fixes that need cold-storage benchmarks. **Benc
 (user preference). Use worktrees in `~/luxe-bench-tmp` there and an m5 baseline.
 **Bench artifacts before 2026-11-05 are archived, not on m5:** every arm that was under `m5:~/luxe-bench-tmp/`
 (r2, sx_out, rd_out, hv_*, ... 107,057 files, 105 GB) is in
-`backup-nas:backups/m5-archive-20261105/luxe-bench-tmp.tar.zst` (+ `.sha256`). A REPORT
+`m5-archive-20261105/luxe-bench-tmp.tar.zst` (+ `.sha256`) in the backups folder on the backup NAS. A REPORT
 path `m5:~/luxe-bench-tmp/<x>` resolves with
-`ssh kappa cat <that file> | zstd -dc | tar -xf - luxe-bench-tmp/<x>`. The m5 folder is empty and still the
+`ssh <backup-nas> cat <that file> | zstd -dc | tar -xf - luxe-bench-tmp/<x>`. The m5 folder is empty and still the
 place for new worktrees.
 
 ## ⇒ SESSION NOTE (2026-09-11, m1) — stale-oMLX self-repair landed (`luxe.repair`)
@@ -446,8 +446,8 @@ disabled:**
   any promotion decision.
 
 **Open, needs a user decision, deliberately not implemented:** agent commit
-attribution. `cbfef4f` is authored as the user (`Michael Timpe
-<owner@example.com>`) with no trailer marking it agent-written, and the
+attribution. `cbfef4f` is authored as the user (the owner's own git
+identity) with no trailer marking it agent-written, and the
 turn that produced it claimed it *"bypassed the protected ref rule on
 main"*. **That claim was initially recorded here as unsupported; it is
 CORRECT and the correction is the point.** `main` on GitHub is a protected
@@ -1280,8 +1280,8 @@ failures on a tunnelled machine.)
 **Fleet drill first.** `luxe smoke` on m5: READY in 9s, exit 0 — manifest
 (main Qwen3.6-35B-A3B-6bit · fallback Qwen3.6-27B-6bit), both weight sets on
 disk, endpoint, catalog, main turn 2.7s, tool call 1.9s, fallback turn 4.1s.
-All three mage-hands relays were brought up this session (alpha was already
-up; kappa and router1 via `relay.sh <name> up`) — `luxe-all` now publishes 38
+All three mage-hands relays were brought up this session (one was already
+up; the other two via `relay.sh <name> up`) — `luxe-all` now publishes 38
 read-only tools from 3 servers.
 
 **New: `src/luxe/web/`** — the chat-only web surface, `/web` (and `--web`),

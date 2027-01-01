@@ -33,8 +33,8 @@ pytestmark = pytest.mark.usefixtures("stub_public_dns")
     "127.0.0.1",        # loopback — the oMLX endpoint lives here
     "::1",
     "10.0.0.5",         # RFC1918 — the LAN / NAS
-    "192.168.1.20",    # kappa
-    "100.64.0.5",     # CGNAT range — the tailnet
+    "192.168.1.20",     # a NAS on the LAN
+    "100.64.0.5",      # CGNAT range — the tailnet
     "169.254.169.254",  # cloud metadata
     "0.0.0.0",
     "224.0.0.1",        # multicast
