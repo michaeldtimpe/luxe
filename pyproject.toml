@@ -71,10 +71,15 @@ web = ["playwright>=1.48,<2"]
 # name the `brew install` when one is missing.
 # pypdf >=6.1: security fixes for crafted-PDF resource exhaustion.
 pdf = ["pypdf>=6.1", "reportlab>=4.0", "pillow>=10.0"]
+# The opt-in image capability module (`src/luxe/mcp_image/`, server
+# `luxe-image-mcp`). Same rules as [pdf]: attached only with `--mcp`, never a
+# base dependency, never on the benchmark path.
+image = ["pillow>=10.0"]
 
 [project.scripts]
 luxe = "luxe.cli:main"
 luxe-pdf-mcp = "luxe.mcp_pdf.server:main"
+luxe-image-mcp = "luxe.mcp_image.server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/luxe"]

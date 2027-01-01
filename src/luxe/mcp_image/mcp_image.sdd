@@ -1,0 +1,53 @@
+# mcp_image
+
+Contract for the opt-in image tool server (`luxe-image-mcp`). This package is a
+CAPABILITY MODULE: it is reachable only as an MCP server the user starts
+(`--mcp image` on `luxe chat` / `luxe code`), and it is invisible to the
+benchmark/maintain path. The agent core does not import it.
+
+It holds ONLY operations that write a new file: convert, resize, crop, rotate,
+strip metadata. Reading and looking at images is built into `luxe chat`
+separately.
+
+## Must
+- Keep `ops.py` free of MCP imports: every operation is a plain function
+  taking and returning JSON-safe values, so `tests/test_mcp_image.py` can
+  exercise the whole surface with no server running
+- Take an explicit input path on every operation. When `output` is omitted,
+  derive a SIBLING of the input named `<stem>-<op><suffix>`, adding a number on
+  collision
+- Never write over anything: `_resolve_out` raises when the resolved output is
+  the input or already exists (a dangling symlink counts). There is no
+  `overwrite` flag
+- Write to a temp name in the destination directory, then `os.replace`; remove
+  the temp on failure
+- Raise `ImageToolError` with a remedy in the text — what to sync
+  (`uv sync --extra image`) or which argument to change — and fail at startup
+  with that remedy when Pillow is missing
+- Bound the work: `MAX_INPUT_BYTES` on the file, `MAX_PIXELS` on input and
+  output with Pillow's decompression-bomb warning turned into an error, and
+  only the first frame of a multi-frame file (said in the result)
+- Open files only through the `_DECODERS` allowlist
+- Apply the EXIF orientation to the pixels and drop the tag. Carry over only
+  the ICC profile and re-serialised EXIF (no thumbnail; none from or into
+  TIFF); never comments, XMP or text chunks
+- Verify `image_strip_metadata` by re-opening the written file; if metadata
+  remains, keep nothing and return an error
+- Declare all five tools in the server entry's `gate_tools` so `luxe chat`
+  withholds them until `/mcp ask|all`: each writes a file
+
+## Must not
+- Add anything here to `luxe.tools.TOOL_FNS`, `run_single`'s default tool
+  list, or any benchmark config
+- Add read-only tools (info, view, OCR)
+- Enable the server by default in `configs/mcp.yaml`
+- Make `pillow` a base dependency. It lives in the `[image]` optional extra;
+  importing this package without it must not raise
+- Shell out, or enable a decoder that does (EPS)
+
+## Owns
+- src/luxe/mcp_image/**
+- tests/test_mcp_image.py
+
+## Forbids
+- src/luxe/mcp_image/**/prompts.py

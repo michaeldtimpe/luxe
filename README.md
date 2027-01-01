@@ -508,6 +508,38 @@ unless you pass `allow_label=true`, and `dry_run=true` shows the exact `lp`
 command without spooling. None of this is on the benchmark tool surface —
 `configs/mcp.yaml` `client.servers` stays `[]`.
 
+### Image module (opt-in)
+
+`src/luxe/mcp_image/` is the PDF module's sibling: an in-repo stdio MCP server,
+`luxe-image-mcp`, for changing images from a chat session. It is **off by
+default**, and it only holds operations that write a new file.
+
+```bash
+uv sync --extra image               # pillow
+luxe chat --mcp image --mcp-config <config with an image entry>
+```
+
+The entry to add under `client.servers`:
+
+```yaml
+  - name: image
+    transport: stdio
+    command: ~/Downloads/luxe/.venv/bin/luxe-image-mcp
+    gate_tools: ["image_*"]          # all five write files
+```
+
+Tools arrive namespaced `mcp__image__<tool>` and need `/mcp ask` or `all`:
+`image_convert` (png, jpeg, webp, tiff), `image_resize`, `image_crop`,
+`image_rotate`, `image_strip_metadata`.
+
+Every tool writes a new `<name>-<op>` sibling by default and never overwrites a
+file. Transparency going to jpeg is flattened onto white, resize does not
+upscale unless you pass `allow_upscale=true`, and only the first frame of an
+animated file is used. EXIF orientation is applied to the pixels. Comments, XMP
+and text chunks are not carried over; EXIF is (except from or into TIFF), so run
+`image_strip_metadata` before sharing a photo: it removes EXIF and GPS, keeps
+the colour profile, and re-reads the output to check.
+
 ## Benchmarks
 
 Three benches live in `benchmarks/`. Use them in this order:
@@ -650,7 +682,8 @@ luxe/
 │   ├── agents/                 # loop.py, single.py, prompts.py (registry)
 │   ├── tools/                  # fs (write/edit + Forbids gate), git, shell, analysis, cve_lookup
 │   ├── mcp/                    # client, server, bridge
-│   └── mcp_pdf/                # opt-in PDF module (luxe-pdf-mcp), [pdf] extra
+│   ├── mcp_pdf/                # opt-in PDF module (luxe-pdf-mcp), [pdf] extra
+│   └── mcp_image/              # opt-in image module (luxe-image-mcp), [image] extra
 ├── benchmarks/
 │   ├── maintain_suite/         # 10-fixture acceptance harness + variants
 │   ├── swebench/               # SWE-bench Verified n=75 A/B
