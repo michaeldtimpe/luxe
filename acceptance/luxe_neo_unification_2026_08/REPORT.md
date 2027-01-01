@@ -283,7 +283,7 @@ auto-discovery inside luxe (leaks dotfiles layout).
 
 Two commits on `feat/neo-unification`:
 
-- **`a123b3a`** feat(chat): an endpoint can say it is not oMLX, and the 8 GB host stops being lied to
+- **`a123b3a`** feat(chat): an endpoint can say it is not oMLX, and neo stops being lied to
 - **`70bbe92`** fix(pull): `--list` no longer blames a missing key for a queue that doesn't exist
 
 ### 4.4 G-LUXE-LOCAL evidence — after deploy, **with no flags**, cold engine
@@ -415,7 +415,7 @@ the 8 GB host's router (twice, deliberately, both times verified back up).
 ## 7. P6 — micro-mind retirement, and the auto-invoke inventory
 
 **Commit on the 8 GB host (NOT pushed):** `d831090` — *docs: superseded for deployment by
-luxe-on-small-host — the ENGINE stays in service*. `README.md` +45 / `CLAUDE.md` +34;
+luxe-on-neo — the ENGINE stays in service*. `README.md` +45 / `CLAUDE.md` +34;
 `lessons.md` and `bench/` untouched. Nothing deleted; the llama-server build, the
 router LaunchAgent, and `neo-models.ini` were not touched.
 
@@ -442,7 +442,7 @@ on the box is the router LaunchAgent, which is engine infrastructure and stays.
 
 | Commit | Subject |
 |---|---|
-| `a123b3a` | feat(chat): an endpoint can say it is not oMLX, and small-host stops being lied to |
+| `a123b3a` | feat(chat): an endpoint can say it is not oMLX, and neo stops being lied to |
 | `70bbe92` | fix(pull): `--list` no longer blames a missing key for a queue that doesn't exist |
 
 12 files: `CLAUDE.md`, `OUTAGE.md`, `lessons.md`, `src/luxe/chat/chat.sdd`,
