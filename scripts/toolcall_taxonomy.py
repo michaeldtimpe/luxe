@@ -176,6 +176,11 @@ def _new_buckets() -> dict[str, Bucket]:
             "assistant prose containing a literal <tool_call> block with no tool "
             "call recorded that turn — the candidate was parsed and DROPPED, and "
             "the model got no feedback at all"),
+        "textfallback_recovered": Bucket(
+            "textfallback_recovered",
+            "a reply with no structured call whose text held one, which the "
+            "loop RAN. Not a failure by itself: `whole reply` is the fallback "
+            "doing its job, `in other text` may be a quotation that was run"),
         "empty_response": Bucket(
             "empty_response",
             "a completed (non-interrupted) turn whose assistant text was empty"),
@@ -266,6 +271,19 @@ def _on_textfallback_drop(scan: _Scan, run: _RunState, rec: dict) -> None:
             key=str(nm))
 
 
+def _on_textfallback_recovered(scan: _Scan, run: _RunState, rec: dict) -> None:
+    form = rec.get("form") or "(unknown form)"
+    outside = rec.get("outside_chars")
+    where = ("(unknown size)" if outside is None
+             else "in other text" if outside else "whole reply")
+    scan.buckets["textfallback_recovered"].hit(
+        run.session,
+        f"{run.run_id} step {rec.get('step')}: "
+        f"{rec.get('name') or '(unnamed)'!r} {form}, {outside} of "
+        f"{rec.get('reply_chars')} chars outside the call",
+        key=f"{form}, {where}")
+
+
 def _on_run_done(scan: _Scan, run: _RunState, rec: dict) -> None:
     b = scan.buckets
     scan.stats["runs_completed"] += 1
@@ -291,6 +309,8 @@ def _on_run_record(scan: _Scan, run: _RunState, rec: dict) -> None:
         _on_tool_reject(scan, run, rec)
     elif kind == "textfallback_drop":
         _on_textfallback_drop(scan, run, rec)
+    elif kind == "textfallback_recovered":
+        _on_textfallback_recovered(scan, run, rec)
     elif kind == "single_mode_done":
         _on_run_done(scan, run, rec)
 
@@ -444,6 +464,12 @@ _UNMEASURABLE_NOTES = {
         "back to the proxy (a literal `<tool_call>` surviving into the "
         "assistant's prose with no tool event that run), suppressed for runs "
         "that already produced a direct event."),
+    "textfallback_recovered": (
+        "Direct event only, recorded from 2026-12-31 on; older records have no "
+        "proxy. It covers the LOOP's fallback. `Backend.chat` runs its own "
+        "text recovery first (`recover_tool_calls_from_text`) and hands the "
+        "loop a structured call with no text, which emits nothing, so a zero "
+        "here does not mean that no text was run as a call."),
 }
 
 
@@ -464,8 +490,8 @@ def render(buckets: dict, stats: collections.Counter, *, days: int,
     now = time.strftime("%Y-%m-%d %H:%M")
     meta = stats.get("_meta") or {"tools_from": "?", "apparatus": "?"}
     order = ["schema_reject", "unknown_tool_name", "textfallback_drop",
-             "duplicate_storm", "empty_response", "aborted_run", "turn_error",
-             "backend_retry"]
+             "textfallback_recovered", "duplicate_storm", "empty_response",
+             "aborted_run", "turn_error", "backend_retry"]
     lines = [
         "# Tool-call taxonomy — evidence before code",
         "",
@@ -561,7 +587,8 @@ def render_context(buckets: dict, stats: collections.Counter, *,
     only the contract window may clear the bar.
     """
     order = ["schema_reject", "unknown_tool_name", "textfallback_drop",
-             "duplicate_storm", "empty_response", "aborted_run", "turn_error"]
+             "textfallback_recovered", "duplicate_storm", "empty_response",
+             "aborted_run", "turn_error"]
     lines = [
         f"## Context: the last {days} days (NOT counted against the bar)",
         "",

@@ -106,6 +106,79 @@ class TestParseTextToolCallsDrops:
         assert calls == []
 
 
+BLOCK = '<tool_call>{"name": "read_file", "arguments": {"path": "x"}}</tool_call>'
+BARE = '{"name": "read_file", "arguments": {"path": "x"}}'
+
+
+class TestParseTextToolCallsRecovered:
+    """`recovered=` (2026-12-31): how the accepted candidate sat in the reply.
+    A call with text around it may be a quotation; one alone rarely is."""
+
+    @pytest.mark.parametrize("text,form,outside", [
+        (BLOCK, "tag", 0),
+        (f"\n  {BLOCK}\n", "tag", 0),
+        (f"The file says: {BLOCK}", "tag", len("The file says:")),
+        (f"```\n{BLOCK}\n```", "tag", 6),
+        (BARE, "bare_json", 0),
+        (f"I will call {BARE} now", "bare_json", len("I will call") + len("now")),
+    ])
+    def test_form_and_outside_chars(self, text, form, outside):
+        recovered: list[dict] = []
+        calls = _parse_text_tool_calls(text, {"read_file"}, recovered=recovered)
+        assert [c.name for c in calls] == ["read_file"]
+        assert recovered == [{"form": form, "outside_chars": outside}]
+        # The out-parameter changes nothing about what is returned.
+        assert calls == _parse_text_tool_calls(text, {"read_file"})
+
+    def test_unknown_name_is_a_drop_and_not_recovered(self):
+        drops: list[str] = []
+        recovered: list[dict] = []
+        assert _parse_text_tool_calls(
+            '<tool_call>{"name": "made_up", "arguments": {}}</tool_call>',
+            {"read_file"}, drops=drops, recovered=recovered) == []
+        assert drops == ["made_up"]
+        assert recovered == []
+
+
+class TestTextfallbackRecoveredEvents:
+    def test_quoted_block_is_recorded_and_still_dispatched(self, events):
+        text = f"SENTINEL the page says {BLOCK}"
+        backend = _ScriptedBackend([_resp(text=text)])
+        result = _run(backend, "tel-recovered")
+        recs = [f for k, f in events if k == "textfallback_recovered"]
+        assert recs == [{"phase": "main", "step": 0, "name": "read_file",
+                         "form": "tag",
+                         "outside_chars": len("SENTINEL the page says"),
+                         "reply_chars": len(text)}]
+        assert "SENTINEL" not in repr(events)
+        # Dispatch and the next request are what they were before the event.
+        assert [(c.name, c.arguments, c.result) for c in result.tool_calls] == [
+            ("read_file", {"path": "x"}, "contents of x")]
+        assert len(backend.calls) == 2
+        assistant, tool = backend.calls[1][-2:]
+        assert assistant["role"] == "assistant" and assistant["content"] == text
+        assert tool == {"role": "tool", "tool_call_id": "call_0",
+                        "name": "read_file", "content": "contents of x"}
+
+    def test_recording_does_not_change_the_requests(self, events, monkeypatch):
+        logged = _ScriptedBackend([_resp(text=f"quote: {BLOCK}")])
+        _run(logged, "tel-a")
+        monkeypatch.setenv("LUXE_SUPPRESS_TOOL_LOG", "1")
+        silent = _ScriptedBackend([_resp(text=f"quote: {BLOCK}")])
+        _run(silent, "tel-b")
+        assert logged.calls == silent.calls
+
+    @pytest.mark.parametrize("resp", [
+        _resp(text="no call here"),
+        _resp(text='<tool_call>{"name": "made_up", "arguments": {}}</tool_call>'),
+        _resp(text=BLOCK, tool_calls=[ToolCallResponse(
+            id="c", name="read_file", arguments={"path": "y"})]),
+    ], ids=["prose", "unknown", "structured"])
+    def test_nothing_recovered_means_no_event(self, events, resp):
+        _run(_ScriptedBackend([resp]), "tel-none")
+        assert [k for k, _ in events if k == "textfallback_recovered"] == []
+
+
 class TestToolRejectEvents:
     def test_schema_reject_emits_tool_reject(self, events):
         bad = _resp(tool_calls=[
