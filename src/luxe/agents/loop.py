@@ -175,6 +175,7 @@ def _parse_text_tool_calls(
     text: str,
     known_names: set[str],
     drops: list[str] | None = None,
+    recovered: list[dict[str, Any]] | None = None,
 ) -> list[ToolCallResponse]:
     """Recover tool calls from text when model doesn't use structured output.
 
@@ -182,8 +183,20 @@ def _parse_text_tool_calls(
     the caller gets no call and the model gets no tool message, so nothing
     downstream records that it happened. Pass `drops` to collect those names
     (taxonomy 2026-08-04: this was an unmeasurable failure class).
+
+    Pass `recovered` to collect, for the call that IS returned, how it sat in
+    the reply: `form` ("tag" | "bare_json") and `outside_chars`, the
+    characters before and after the matched block, each side stripped.
     """
     calls: list[ToolCallResponse] = []
+
+    def _note_recovered(form: str, start: int, end: int) -> None:
+        if recovered is not None:
+            recovered.append({
+                "form": form,
+                "outside_chars": (len(text[:start].strip())
+                                  + len(text[end:].strip())),
+            })
 
     # Qwen/Hermes: <tool_call>{"name":...,"arguments":...}</tool_call>
     for m in re.finditer(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", text, re.DOTALL):
@@ -195,6 +208,7 @@ def _parse_text_tool_calls(
                 args = json.loads(args)
             if name in known_names:
                 calls.append(ToolCallResponse(id="", name=name, arguments=args))
+                _note_recovered("tag", m.start(), m.end())
                 return calls  # first only
             if drops is not None and name and name not in drops:
                 drops.append(name)
@@ -223,6 +237,7 @@ def _parse_text_tool_calls(
                 args = json.loads(args)
             if name in known_names:
                 calls.append(ToolCallResponse(id="", name=name, arguments=args))
+                _note_recovered("bare_json", start, end)
                 return calls
             if drops is not None and name and name not in drops:
                 drops.append(name)
@@ -862,12 +877,15 @@ def _resolve_tool_calls(run: _Run, resp: ChatResponse, step: int,
                         emit: Callable[..., None]) -> list[ToolCallResponse]:
     """The response's structured tool calls, or — when it has none, but
     text, and the run offers tools — the first one recovered from the text.
-    Unknown names the text fallback drops are logged and recorded."""
+    Unknown names the text fallback drops are logged and recorded; so is a
+    recovered call (sizes and form only, never the reply's text)."""
     tool_calls = resp.tool_calls
     if not tool_calls and resp.text and run.tool_defs:
         text_drops: list[str] = []
+        recovered: list[dict[str, Any]] = []
         tool_calls = _parse_text_tool_calls(resp.text, run.known_names,
-                                            drops=text_drops)
+                                            drops=text_drops,
+                                            recovered=recovered)
         if text_drops:
             logger.warning(
                 "text-fallback dropped unknown tool call(s): %s",
@@ -878,6 +896,9 @@ def _resolve_tool_calls(run: _Run, resp: ChatResponse, step: int,
                 names=[d[:80] for d in text_drops],
                 recovered=bool(tool_calls),
             )
+        for call, how in zip(tool_calls, recovered):
+            emit("textfallback_recovered", step=step, name=call.name, **how,
+                 reply_chars=len(resp.text))
     return tool_calls
 
 
