@@ -66,7 +66,8 @@ INTERVENTIONS = frozenset({
     "action_density_gate_suppressed_converged", "habituation_exit",
     "post_write_idle_exit", "truncated_turn_retry", "empty_turn_retry",
     "terminal_turn_truncated", "reread_note", "repeat_read_stub",
-    "textfallback_drop", "textfallback_recovered",
+    "textfallback_drop", "textfallback_recovered", "textfallback_refused",
+    "textfallback_nudge",
 })
 
 RUN_LEVEL = frozenset({

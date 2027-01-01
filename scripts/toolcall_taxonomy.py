@@ -182,6 +182,12 @@ def _new_buckets() -> dict[str, Bucket]:
             "call by `Backend.chat` (`backend`) or by the loop's fallback "
             "(`loop`). Not a failure by itself: `whole reply` is the fallback "
             "doing its job, `in other text` may be a quotation that was run"),
+        "textfallback_refused": Bucket(
+            "textfallback_refused",
+            "LUXE_TEXT_FALLBACK=strict withheld a call because the reply held "
+            "other text too. Not a failure by itself: for a quotation it is "
+            "the intended result, for a model that wraps its calls in prose "
+            "it is a lost call (one nudge follows)"),
         "empty_response": Bucket(
             "empty_response",
             "a completed (non-interrupted) turn whose assistant text was empty"),
@@ -272,6 +278,21 @@ def _on_textfallback_drop(scan: _Scan, run: _RunState, rec: dict) -> None:
             key=str(nm))
 
 
+def _on_textfallback_refused(scan: _Scan, run: _RunState, rec: dict) -> None:
+    # The refused block stays in the assistant's prose: without this the
+    # legacy `<tool_call>`-in-prose proxy would count it again, as a drop.
+    scan.direct_drop_runs.add(run.run_id)
+    side = rec.get("where") or "(unknown side)"
+    form = rec.get("form") or "(unknown form)"
+    scan.buckets["textfallback_refused"].hit(
+        run.session,
+        f"{run.run_id} step {rec.get('step')}: "
+        f"{side} {rec.get('name') or '(unnamed)'!r} {form}, "
+        f"{rec.get('outside_chars')} of {rec.get('reply_chars')} chars "
+        "outside the call",
+        key=f"{side}: {form}")
+
+
 def _on_textfallback_recovered(scan: _Scan, run: _RunState, rec: dict) -> None:
     side = rec.get("where") or "(unknown side)"
     form = rec.get("form") or "(unknown form)"
@@ -313,6 +334,8 @@ def _on_run_record(scan: _Scan, run: _RunState, rec: dict) -> None:
         _on_textfallback_drop(scan, run, rec)
     elif kind == "textfallback_recovered":
         _on_textfallback_recovered(scan, run, rec)
+    elif kind == "textfallback_refused":
+        _on_textfallback_refused(scan, run, rec)
     elif kind == "single_mode_done":
         _on_run_done(scan, run, rec)
 
@@ -472,6 +495,11 @@ _UNMEASURABLE_NOTES = {
         "first; `loop` is the loop's fallback, which sees only what that one "
         "declined. A call the SERVER's parser makes out of quoted text "
         "arrives as a native call and is not counted here."),
+    "textfallback_refused": (
+        "Direct event only, and only from runs with LUXE_TEXT_FALLBACK=strict. "
+        "One per refused reply. Such a run is excluded from the "
+        "`<tool_call>`-in-prose proxy of `textfallback_drop`, so the same "
+        "block is not counted twice."),
 }
 
 
@@ -492,7 +520,8 @@ def render(buckets: dict, stats: collections.Counter, *, days: int,
     now = time.strftime("%Y-%m-%d %H:%M")
     meta = stats.get("_meta") or {"tools_from": "?", "apparatus": "?"}
     order = ["schema_reject", "unknown_tool_name", "textfallback_drop",
-             "textfallback_recovered", "duplicate_storm", "empty_response",
+             "textfallback_recovered", "textfallback_refused",
+             "duplicate_storm", "empty_response",
              "aborted_run", "turn_error", "backend_retry"]
     lines = [
         "# Tool-call taxonomy — evidence before code",
@@ -589,7 +618,8 @@ def render_context(buckets: dict, stats: collections.Counter, *,
     only the contract window may clear the bar.
     """
     order = ["schema_reject", "unknown_tool_name", "textfallback_drop",
-             "textfallback_recovered", "duplicate_storm", "empty_response",
+             "textfallback_recovered", "textfallback_refused",
+             "duplicate_storm", "empty_response",
              "aborted_run", "turn_error"]
     lines = [
         f"## Context: the last {days} days (NOT counted against the bar)",

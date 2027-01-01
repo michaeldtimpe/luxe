@@ -168,6 +168,22 @@ def test_truncated_turn_max_retries_parsing(value, expected):
     assert got.truncated_turn_max_retries == expected
 
 
+@pytest.mark.parametrize("value,expected", [
+    ("strict", "strict"), ("", "legacy"), ("1", "legacy"),
+    ("Strict", "legacy"), ("strict ", "legacy"), ("legacy", "legacy")])
+def test_text_fallback_takes_only_the_exact_word(value, expected):
+    assert RunFlags.from_env({"LUXE_TEXT_FALLBACK": value}).text_fallback == expected
+    assert RunFlags().text_fallback == RunFlags.from_env({}).text_fallback == "legacy"
+
+
+@pytest.mark.parametrize("value,expected", [
+    ("0", 0), ("1", 1), ("4", 4), ("", 1), ("-1", 1), ("two", 1), ("1.5", 1)])
+def test_text_fallback_max_nudges_parsing(value, expected):
+    got = RunFlags.from_env({"LUXE_TEXT_FALLBACK_MAX_NUDGES": value})
+    assert got.text_fallback_max_nudges == expected
+    assert RunFlags().text_fallback_max_nudges == 1
+
+
 def test_the_retry_bound_is_independent_of_the_on_off_switch():
     """Lowering the bound is not the same as ablating the mechanism: the
     switch stays on, so `terminal_turn_truncated` still records

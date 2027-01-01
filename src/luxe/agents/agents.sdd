@@ -613,6 +613,58 @@ strings; the registry pattern keeps variant cells coupled to runtime.
   characters, so an `edit_file` that copies them does not match, and a
   `write_file` writes them. Leave it off when working on templates or parsers.
 
+### Strict text fallback (2026-12-31, opt-in, unbenched)
+
+- `LUXE_TEXT_FALLBACK=strict` (`RunFlags.text_fallback`, exact word; anything
+  else is `legacy`, today's behaviour). Why: both text recoveries take the
+  first call they find anywhere in a reply, so an answer that only quotes a
+  call runs it.
+- Rule: a call is recovered from text ONLY when the reply, without surrounding
+  whitespace and a leading `<think>...</think>` block, is exactly one call.
+  Shared by both sites through `luxe.textfallback`: each site's own parser
+  runs on `sole_unit(reply_body(text))` and must leave nothing outside the
+  call. Strict can therefore only recover less than legacy.
+- Accepted as the whole reply: a `<tool_call>` block, the same without its
+  closer, a bare JSON object, and any of these inside one closed code fence.
+  Refused: a second call, any prose, a longer fence, an unclosed fence, inline
+  backticks, an array, a call nested in another object, a closer without its
+  opener, a second reasoning block.
+- A bare `</think>` with no opener is NOT stripped, unlike chat's display
+  (`textfmt.strip_leaked_reasoning`): prose ending in that marker would
+  otherwise turn the quoted call behind it into the whole reply. Cost: a model
+  whose opening tag is lost gets the nudge instead of its call.
+- Mode is read twice with one predicate (`textfallback.strict_enabled`):
+  `RunFlags` for the loop, and `Backend.chat` at call time, which passes
+  `strict=` to `recover_tool_calls_from_text` (default False, so a direct
+  caller is legacy). A backend refusal leaves `text` intact and travels on
+  `ChatResponse.text_refusal`; the loop then does not parse that reply again.
+  Other callers of `Backend.chat(tools=)` get the rule but no nudge.
+- Event `textfallback_refused`, once per refused reply, nudged or not: `step`,
+  `name`, `where` and the size facts of `textfallback_recovered`, measured on
+  the whole reply. Never text or arguments. `on_notice` gets one line. In
+  strict, `outside_chars` of `textfallback_recovered` does not count the
+  reasoning block; it is non-zero only for wrappers.
+- Nudge: replay the text, then `prompts.TEXT_FALLBACK_REFUSED_MESSAGE` (marker
+  `text_fallback_refused`; it lives in prompts.py, not guardrails.py), event
+  `textfallback_nudge`. At most `LUXE_TEXT_FALLBACK_MAX_NUDGES` per run
+  (default 1, 0 = never, malformed = default). After that the reply is the
+  terminal answer, as any plain text is.
+- Order on a turn without a call: truncated-turn retry, this nudge, empty-turn
+  retry, spec min-calls reprompt, terminal. No nudge when `finish_reason` is
+  `"length"` (the truncated-turn gate owns it, also when switched off), when
+  the spec expects zero calls, or when no step is left.
+- Against the others: the quote guard acts earlier, on tool results before the
+  model reads them; redaction and egress refusal act later, inside
+  `_dispatch_one`, which a refused call never reaches and a recovered one
+  always does. An unknown tool name stays a `textfallback_drop`, never a
+  refusal; a loop-site reply holding both records one of each.
+- Off: byte-identical; the golden snapshots pass UNCHANGED. Pinned by
+  `tests/test_text_fallback_strict.py`. Live check:
+  `scripts/quoted_call_probe.py`.
+- Does NOT protect against: a call the SERVER's parser makes out of quoted
+  text (it arrives as a native call), or a reply that is nothing but the
+  quotation ("repeat this exactly").
+
 ### Truncated-turn retry (pinned 2026-08-10, DEFAULT-ON, BENCHED)
 
 - `LUXE_TRUNCATED_TURN_RETRY=1` (`RunFlags.truncated_turn_retry`): when a turn

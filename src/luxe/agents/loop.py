@@ -75,6 +75,7 @@ from luxe.agents.guardrails import (  # noqa: F401  (re-exported for tests)
 )
 from luxe.agents.flags import RunFlags
 from luxe.agents.loopstate import TOOL_HISTORY_MAX, LoopState
+from luxe.agents.prompts import TEXT_FALLBACK_REFUSED_MESSAGE
 from luxe.backend import Backend, ChatResponse, ToolCallResponse
 from luxe.config import RoleConfig
 from luxe.context import (
@@ -90,6 +91,7 @@ from luxe.context import (
     tool_result_clamp_chars,
 )
 from luxe import quoteguard as _quoteguard
+from luxe import textfallback as _textfallback
 from luxe import secrets as _secrets
 from luxe.run_state import append_event, save_messages
 from luxe.spec import Spec
@@ -246,6 +248,23 @@ def _parse_text_tool_calls(
             continue
 
     return calls
+
+
+def _sole_text_tool_call(
+    text: str, known_names: set[str],
+) -> tuple[list[ToolCallResponse], list[dict[str, Any]]]:
+    """LUXE_TEXT_FALLBACK=strict: what `_parse_text_tool_calls` recovers when
+    the reply is nothing but one call, else nothing (`luxe.textfallback`).
+    Returns the calls and their `recovered` records."""
+    body = _textfallback.reply_body(text)
+    alone: list[dict[str, Any]] = []
+    _parse_text_tool_calls(_textfallback.sole_unit(body), known_names,
+                           recovered=alone)
+    if not alone or alone[0]["outside_chars"]:
+        return [], []
+    recovered: list[dict[str, Any]] = []
+    return (_parse_text_tool_calls(body, known_names, recovered=recovered),
+            recovered)
 
 
 # Tools exempt from duplicate-call detection. Reads are idempotent in name
@@ -875,22 +894,37 @@ class _Flow(Enum):
 
 
 def _resolve_tool_calls(run: _Run, resp: ChatResponse, step: int,
-                        emit: Callable[..., None]) -> list[ToolCallResponse]:
+                        emit: Callable[..., None],
+                        ) -> tuple[list[ToolCallResponse], bool]:
     """The response's structured tool calls, or — when it has none, but
     text, and the run offers tools — the first one recovered from the text.
     Unknown names the text fallback drops are logged and recorded; so is a
     recovered call (sizes and form only, never the reply's text), whether the
-    backend salvaged it before the loop saw the reply or the fallback did."""
+    backend salvaged it before the loop saw the reply or the fallback did.
+
+    The second value is True when LUXE_TEXT_FALLBACK=strict withheld a call
+    the text held. A reply the backend already refused is not parsed again:
+    one reply, one verdict, one event."""
     tool_calls = resp.tool_calls
     if tool_calls and resp.text_recovery:
         emit("textfallback_recovered", step=step, name=tool_calls[0].name,
              where="backend", **resp.text_recovery)
-    if not tool_calls and resp.text and run.tool_defs:
+    refused = resp.text_refusal
+    if refused:
+        refused = {"where": "backend", **refused}
+    elif not tool_calls and resp.text and run.tool_defs:
         text_drops: list[str] = []
         recovered: list[dict[str, Any]] = []
         tool_calls = _parse_text_tool_calls(resp.text, run.known_names,
                                             drops=text_drops,
                                             recovered=recovered)
+        if tool_calls and run.flags.text_fallback == "strict":
+            legacy, how = tool_calls[0], recovered[0]
+            tool_calls, recovered = _sole_text_tool_call(
+                resp.text, run.known_names)
+            if not tool_calls:
+                refused = {"where": "loop", "name": legacy.name, **how,
+                           "reply_chars": len(resp.text)}
         if text_drops:
             logger.warning(
                 "text-fallback dropped unknown tool call(s): %s",
@@ -904,7 +938,35 @@ def _resolve_tool_calls(run: _Run, resp: ChatResponse, step: int,
         for call, how in zip(tool_calls, recovered):
             emit("textfallback_recovered", step=step, name=call.name,
                  where="loop", **how, reply_chars=len(resp.text))
-    return tool_calls
+    if refused:
+        emit("textfallback_refused", step=step, **refused)
+        run.notice(f"reply held a {refused['name']} call together with other "
+                   f"text — not run")
+    return tool_calls, bool(refused)
+
+
+def _text_fallback_nudge(run: _Run, st: LoopState, resp: ChatResponse,
+                         step: int, emit: Callable[..., None]) -> bool:
+    """LUXE_TEXT_FALLBACK=strict withheld a call: say so once and let the
+    model send only the call, or its answer. True = it fired. Silent when the
+    reply was cut off (the truncated-turn gate owns those), when the spec
+    wants zero calls (it would invite one), and on the last step (it would
+    turn an answer into a max-steps abort). See agents.sdd."""
+    bound = run.flags.text_fallback_max_nudges
+    if (st.text_fallback_nudges_used >= bound
+            or (getattr(resp, "finish_reason", "") or "") == "length"
+            or run.spec_has_zero_calls
+            or step + 1 >= run.role_cfg.max_steps):
+        return False
+    st.messages.append(run.assistant(resp, resp.text))
+    st.messages.append(_user_message(TEXT_FALLBACK_REFUSED_MESSAGE,
+                                     "text_fallback_refused"))
+    st.text_fallback_nudges_used += 1
+    emit("textfallback_nudge", step=step,
+         nudges_used=st.text_fallback_nudges_used, max_nudges=bound)
+    logger.debug("text fallback nudge step=%d used=%d max=%d",
+                 step, st.text_fallback_nudges_used, bound)
+    return True
 
 
 def _truncated_turn_retry(run: _Run, st: LoopState, resp: ChatResponse,
@@ -1087,11 +1149,15 @@ def _terminal_turn(run: _Run, st: LoopState, result: AgentResult,
 
 def _no_tool_calls(run: _Run, st: LoopState, result: AgentResult,
                    resp: ChatResponse, step: int,
-                   emit: Callable[..., None]) -> _Flow:
+                   emit: Callable[..., None],
+                   *, call_refused: bool) -> _Flow:
     """A turn that ended without a tool call: retry a truncated or empty
-    turn, reprompt an unmet min_tool_calls spec, or end the run on it.
-    The order of the three gates is load-bearing (agents.sdd)."""
+    turn, answer a refused text call, reprompt an unmet min_tool_calls spec,
+    or end the run on it.
+    The order of the gates is load-bearing (agents.sdd)."""
     if _truncated_turn_retry(run, st, resp, step, emit):
+        return _Flow.CONTINUE
+    if call_refused and _text_fallback_nudge(run, st, resp, step, emit):
         return _Flow.CONTINUE
     if _empty_turn_retry(run, st, resp, step, emit):
         return _Flow.CONTINUE
@@ -1929,10 +1995,11 @@ def run_agent(
                 _recalibrate(st, resp, est_sent)
             _token_progress(st, result, step, pressure)
 
-            tool_calls = _resolve_tool_calls(run, resp, step, emit)
+            tool_calls, call_refused = _resolve_tool_calls(run, resp, step, emit)
 
             if not tool_calls:
-                if _no_tool_calls(run, st, result, resp, step, emit) is _Flow.CONTINUE:
+                if _no_tool_calls(run, st, result, resp, step, emit,
+                                  call_refused=call_refused) is _Flow.CONTINUE:
                     continue
                 break
 

@@ -34,12 +34,16 @@ from luxe.context import (
     CALIBRATION_MIN,
     CALIBRATION_UNMEASURED_RATIO,
 )
+from luxe.textfallback import strict_enabled as _text_fallback_strict
 
 # LUXE_IDLE_NARROW=capped default budget (2026-11-19). From the wide arm of
 # acceptance/idle_narrow_ab_2026_11: the runs wide recovered a report on had
 # 2-6 refusal spares; replaying their event streams, a budget of 3 or less
 # would still have ended 3-6 of them at the idle exit, 4 ends none.
 _IDLE_REFUSAL_SPARES_DEFAULT = 4
+
+#: LUXE_TEXT_FALLBACK=strict: nudges per run after a refused text call.
+_TEXT_FALLBACK_MAX_NUDGES = 1
 
 #: Fallback compaction trigger; also the value any out-of-band override
 #: silently degrades to (see `from_env`).
@@ -226,6 +230,15 @@ class RunFlags:
     # byte-identical (golden snapshots unchanged).
     toolcall_quote_guard: bool = False
 
+    # LUXE_TEXT_FALLBACK (opt-in, exact "strict"; 2026-12-31, unbenched). On: a
+    # call is recovered from reply TEXT only when the reply is nothing but that
+    # call; a refused one is recorded and answered with a nudge, at most
+    # `text_fallback_max_nudges` per run (0 = never). `Backend.chat` reads the
+    # same switch through `luxe.textfallback`. A word, not a bool: the other
+    # mode has a name ("legacy"). Off = byte-identical (goldens unchanged).
+    text_fallback: str = "legacy"
+    text_fallback_max_nudges: int = _TEXT_FALLBACK_MAX_NUDGES
+
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "RunFlags":
         """Read the switches. `env` defaults to `os.environ`.
@@ -265,6 +278,14 @@ class RunFlags:
                 max_tt_retries = _TRUNCATED_TURN_MAX_RETRIES
         except ValueError:
             max_tt_retries = _TRUNCATED_TURN_MAX_RETRIES
+
+        # Nudge bound for LUXE_TEXT_FALLBACK=strict: same grammar.
+        try:
+            max_tf_nudges = int(e.get("LUXE_TEXT_FALLBACK_MAX_NUDGES", ""))
+            if max_tf_nudges < 0:
+                max_tf_nudges = _TEXT_FALLBACK_MAX_NUDGES
+        except ValueError:
+            max_tf_nudges = _TEXT_FALLBACK_MAX_NUDGES
 
         # Refusal-spare budget for LUXE_IDLE_NARROW=capped: a non-negative
         # int, anything else degrades silently to the default.
@@ -351,6 +372,10 @@ class RunFlags:
             failed_output=e.get("LUXE_FAILED_OUTPUT") == "1",
             # Opt-in: only the exact string "1" enables it.
             toolcall_quote_guard=e.get("LUXE_TOOLCALL_QUOTE_GUARD") == "1",
+            # Opt-in: only the exact string "strict" enables it. The predicate
+            # of LUXE_TEXT_FALLBACK is shared with `Backend.chat`.
+            text_fallback="strict" if _text_fallback_strict(e) else "legacy",
+            text_fallback_max_nudges=max_tf_nudges,
         )
 
     def for_role(self, role_cfg: Any,

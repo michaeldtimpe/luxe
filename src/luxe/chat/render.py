@@ -29,7 +29,10 @@ from luxe.cancel import (  # noqa: F401  (re-exports; neutral home is luxe.cance
     raise_if_cancelled,
 )
 from luxe.chat import theme as theme_mod
-from luxe.textfmt import truncate_for_display  # noqa: F401  (re-export)
+from luxe.textfmt import (  # noqa: F401  (re-exports)
+    strip_leaked_reasoning,
+    truncate_for_display,
+)
 from luxe.tools.base import ToolCall
 
 # Shared 6-color palette for the rainbow banner and the prompt arrows. Switched
@@ -80,22 +83,6 @@ def arrow_prompt_markup(lead: str = "luxe", *, rng: random.Random | None = None)
 
 # Args most worth surfacing first when summarizing a tool call.
 _SALIENT_ARGS = ("path", "file", "query", "pattern", "symbol", "command", "message")
-
-# GLM-family responses occasionally arrive with the whole reasoning block left
-# in `content` — no opening tag, a bare closing `</think>` mid-text — when the
-# model skips the opening tag and the server-side splitter therefore can't
-# separate reasoning from the answer (measured ~11% of capacity-model turns,
-# 2026-08-03 drills; the champion's reasoning is always split server-side).
-# Chat-only display/transcript hygiene: drop everything through the FIRST
-# closing tag. Text without the marker is returned untouched, so this is a
-# no-op for well-formed responses.
-_LEAKED_THINK_RE = re.compile(r"^\s*(?:<think>)?.*?</think>\s*", re.DOTALL)
-
-
-def strip_leaked_reasoning(text: str) -> str:
-    if "</think>" not in text:
-        return text
-    return _LEAKED_THINK_RE.sub("", text, count=1)
 
 
 def compose_answer(result) -> str:

@@ -25,6 +25,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from luxe import textfallback as _textfallback
+
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +139,12 @@ class ChatResponse:
     # `_describe_recovery`. Sizes, never the text; the agent loop records it
     # as `textfallback_recovered`. Nothing reads it to decide anything.
     text_recovery: dict[str, Any] | None = None
+    # Set only under LUXE_TEXT_FALLBACK=strict, when the reply's text held a
+    # call legacy would have salvaged but was not that call alone: its tool
+    # `name` plus the facts above. `text` is then intact and `tool_calls`
+    # empty. The backend cannot answer the model; the agent loop records
+    # `textfallback_refused` and decides.
+    text_refusal: dict[str, Any] | None = None
 
 
 def _server_perf(usage: dict[str, Any], timings: Any) -> dict[str, Any]:
@@ -245,6 +253,9 @@ def _describe_recovery(text: str, start: int, end: int) -> dict[str, Any]:
 def recover_tool_calls_from_text(
     text: str, tools: list[dict[str, Any]] | None,
     recovery: dict[str, Any] | None = None,
+    *,
+    strict: bool = False,
+    refusal: dict[str, Any] | None = None,
 ) -> list[ToolCallResponse]:
     """Salvage a tool call the model wrote into `content`.
 
@@ -254,7 +265,29 @@ def recover_tool_calls_from_text(
 
     Pass `recovery` (an empty dict) to have it filled with
     `_describe_recovery` when a call is returned; it stays empty otherwise.
+
+    `strict` (LUXE_TEXT_FALLBACK=strict, `luxe.textfallback`): return the call
+    only when the reply is nothing but it. `refusal` (an empty dict) is then
+    filled, when a call legacy would have returned is withheld, with that
+    call's tool name and the same facts. Legacy never fills it.
     """
+    if strict:
+        found: dict[str, Any] = {}
+        legacy = recover_tool_calls_from_text(text, tools, found)
+        if not legacy:
+            return []
+        body = _textfallback.reply_body(text)
+        alone: dict[str, Any] = {}
+        recover_tool_calls_from_text(
+            _textfallback.sole_unit(body), tools, alone)
+        if alone.get("outside_chars") != 0:
+            if refusal is not None:
+                refusal.update(name=legacy[0].name, **found)
+            return []
+        calls = recover_tool_calls_from_text(body, tools, recovery)
+        if recovery is not None:
+            recovery["reply_chars"] = len(text)
+        return calls
     if not text or not tools:
         return []
     offered = {
@@ -1231,10 +1264,13 @@ class Backend:
         reasoning_text = _reasoning_text(msg)
         reasoning_chars = len(reasoning_text)
         recovery: dict[str, Any] = {}
+        refusal: dict[str, Any] = {}
         if not tc_list:
             # Native channel empty — check the text channel (see
             # recover_tool_calls_from_text above for why).
-            tc_list = recover_tool_calls_from_text(text, tools, recovery)
+            tc_list = recover_tool_calls_from_text(
+                text, tools, recovery, refusal=refusal,
+                strict=_textfallback.strict_enabled())
             if tc_list:
                 text = ""
 
@@ -1246,6 +1282,7 @@ class Backend:
             reasoning_chars=reasoning_chars,
             reasoning_text=reasoning_text,
             text_recovery=recovery or None,
+            text_refusal=refusal or None,
         )
 
     def _read_body_with_progress(self, resp) -> bytes:
@@ -1339,13 +1376,15 @@ class Backend:
         tc_list = acc.tool_calls()
         text = "".join(acc.text_parts)
         recovery: dict[str, Any] = {}
+        refusal: dict[str, Any] = {}
         if not tc_list:
             # Same text-channel salvage as the non-streaming path.
             # The raw JSON already streamed to `on_token` (the UI
             # showed it); what matters here is that the agent loop
             # sees a call, not prose.
             tc_list = recover_tool_calls_from_text(
-                text, body.get("tools"), recovery)
+                text, body.get("tools"), recovery, refusal=refusal,
+                strict=_textfallback.strict_enabled())
             if tc_list:
                 text = ""
 
@@ -1364,6 +1403,7 @@ class Backend:
             reasoning_chars=acc.reasoning_chars,
             reasoning_text="".join(acc.reasoning_parts),
             text_recovery=recovery or None,
+            text_refusal=refusal or None,
         )
 
     def _stream_error(self, payload: str, chunk: dict[str, Any]) -> _StatusFailure:

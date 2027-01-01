@@ -85,6 +85,7 @@ class LoopState:
     # --- turn retries -------------------------------------------------------
     truncated_turn_retries_used: int = 0
     empty_turn_retries_used: int = 0
+    text_fallback_nudges_used: int = 0
 
     # --- context calibration / clamp ---------------------------------------
     # Server-truth context calibration (2026-08-11). `estimate_tokens` is

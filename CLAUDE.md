@@ -684,6 +684,10 @@ invariants in its `.sdd` you must read before enabling:
 - **Tool-call quote guard** (`LUXE_TOOLCALL_QUOTE_GUARD=1`, 2026-12-31,
   unbenched): tool-call markup in tool results and `/attach` text is broken
   before the model sees it, so a quotation is not run. See `agents.sdd`.
+- **Strict text fallback** (`LUXE_TEXT_FALLBACK=strict`, 2026-12-31,
+  unbenched): a call is recovered from reply text only when the reply is
+  nothing but that call; otherwise one nudge
+  (`LUXE_TEXT_FALLBACK_MAX_NUDGES`). See `agents.sdd`.
 - **Removed 2026-10-22** (refuted or inert, off by default): cohort priors,
   trajectory-shape and commit-only early_bail, post-write idle repeat
   counting, repeat-read stub, re-read note, `commit_first` — see `agents.sdd`

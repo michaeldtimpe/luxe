@@ -71,6 +71,7 @@ class TestEmptyAndMalformed:
         assert list(b) == ["schema_reject", "unknown_tool_name",
                            "duplicate_storm", "textfallback_drop",
                            "textfallback_recovered",
+                           "textfallback_refused",
                            "empty_response", "aborted_run", "turn_error",
                            "backend_retry"]
         assert _counts(b) == {}
@@ -313,6 +314,34 @@ class TestTextfallbackRecovered:
         assert "`textfallback_recovered`" in tt.render(
             b, stats, days=45, luxe_root=luxe)
         assert "`textfallback_recovered`" in tt.render_context(b, stats, days=400)
+
+
+class TestTextfallbackRefused:
+    def test_one_refusal_is_counted_once_and_not_as_a_drop(self, luxe):
+        _run(luxe, "s1-0", [
+            {"kind": "textfallback_refused", "name": "read_file", "step": 2,
+             "where": "backend", "calls": 1, "form": "tag",
+             "outside_chars": 40, "reply_chars": 120},
+            {"kind": "textfallback_nudge", "step": 2, "nudges_used": 1}])
+        # The refused reply is the answer, block and all.
+        _session(luxe, "s1", [{"kind": "user"},
+                              {"kind": "assistant", "run_id": "s1-0",
+                               "text": "See <tool_call>{}</tool_call>"}])
+        b, stats = _collect(luxe)
+        assert _counts(b) == {"textfallback_refused": 1}
+        assert b["textfallback_refused"].by_key == {"backend: tag": 1}
+        assert b["textfallback_refused"].examples == [
+            "s1-0 step 2: backend 'read_file' tag, 40 of 120 chars outside "
+            "the call"]
+        assert "`textfallback_refused`" in tt.render(
+            b, stats, days=45, luxe_root=luxe)
+        assert "`textfallback_refused`" in tt.render_context(b, stats, days=400)
+
+    def test_a_record_without_fields_still_counts(self, luxe):
+        _run(luxe, "s1-0", [{"kind": "textfallback_refused"}])
+        b, _ = _collect(luxe)
+        assert b["textfallback_refused"].by_key == {
+            "(unknown side): (unknown form)": 1}
 
 
 class TestDirectTextfallbackDrop:

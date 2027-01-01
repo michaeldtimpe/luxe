@@ -50,6 +50,10 @@ def test_corpus_has_42_kinds_all_classified():
 @pytest.mark.parametrize("event,shown", [
     ({"kind": "textfallback_recovered", "where": "backend", "form": "tag",
       "outside_chars": 4}, "where=backend form=tag outside_chars=4"),
+    ({"kind": "textfallback_refused", "where": "loop", "form": "tag",
+      "outside_chars": 4}, "where=loop form=tag outside_chars=4"),
+    ({"kind": "textfallback_nudge", "nudges_used": 1,
+      "max_nudges": 1}, "nudges_used=1 max_nudges=1"),
     ({"kind": "toolcall_markup_neutralised", "name": "web_fetch",
       "count": 2}, "name=web_fetch count=2"),
 ])

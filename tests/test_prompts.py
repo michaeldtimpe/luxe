@@ -603,6 +603,17 @@ def test_reflect_system_prompt_is_critique_only():
     assert "style" in s
 
 
+def test_text_fallback_refused_message_says_what_happened_and_both_ways_on():
+    """LUXE_TEXT_FALLBACK=strict. It must not hold anything a recovery could
+    take for a call, and it must leave answering without one open."""
+    from luxe.agents.prompts import TEXT_FALLBACK_REFUSED_MESSAGE as msg
+    s = msg.lower()
+    assert "was not run" in s
+    assert "only that call" in s
+    assert "without a call" in s
+    assert "{" not in msg and "<" not in msg
+
+
 def test_gitkit_hints_exist_and_are_directives():
     """The two gitkit directives live here (single source of truth) and read as
     markdown directives, never XML/registry variants. The old four (summary/review/
