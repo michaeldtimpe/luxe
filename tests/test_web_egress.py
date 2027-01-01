@@ -180,8 +180,8 @@ def test_any_private_answer_among_several_is_refused(dns, monkeypatch):
     monkeypatch.setattr(
         socket, "getaddrinfo",
         lambda *a, **k: (_gai_answer("93.184.216.34", 80)
-                         + _gai_answer("100.64.1.2", 80)))
-    with pytest.raises(WebError, match="100.64.1.2"):
+                         + _gai_answer("100.64.0.5", 80)))
+    with pytest.raises(WebError, match="100.64.0.5"):
         resolve_public("http://mixed.test/")
 
 

@@ -33,8 +33,8 @@ pytestmark = pytest.mark.usefixtures("stub_public_dns")
     "127.0.0.1",        # loopback — the oMLX endpoint lives here
     "::1",
     "10.0.0.5",         # RFC1918 — the LAN / NAS
-    "192.168.100.48",    # kappa
-    "100.64.9.86",     # CGNAT range — the tailnet
+    "192.168.1.20",     # a NAS on the LAN
+    "100.64.0.5",      # CGNAT range — the tailnet
     "169.254.169.254",  # cloud metadata
     "0.0.0.0",
     "224.0.0.1",        # multicast
@@ -106,11 +106,11 @@ def test_allowlist_does_not_replace_the_ip_guard(monkeypatch):
     import socket
     monkeypatch.setattr(
         socket, "getaddrinfo",
-        lambda *a, **k: [(2, 1, 6, "", ("100.64.9.17", 443))])
+        lambda *a, **k: [(2, 1, 6, "", ("100.64.0.5", 443))])
     from luxe.web.fetch import _assert_public
     with pytest.raises(WebError) as e:
         _assert_public("https://kappa.internal.test/")
-    assert "100.64.9.17" in str(e.value)
+    assert "100.64.0.5" in str(e.value)
 
 
 def test_tool_argument_cannot_lift_the_guard(monkeypatch):

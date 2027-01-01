@@ -284,9 +284,9 @@ def test_startup_notice_survives_a_dead_endpoint(slots):
 
 
 _MOUNT_SAMPLE = """/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled)
-//timemachine@kappa._smb._tcp.local./timemachine on /Volumes/.timemachine/kappa (smbfs, nobrowse)
-//user@alpha._smb._tcp.local/archive on /Volumes/archive (smbfs, nodev, nosuid)
-alpha:/volume1/media on /Volumes/media (nfs, nodev)
+//timemachine@nas2._smb._tcp.local./timemachine on /Volumes/.timemachine/nas2 (smbfs, nobrowse)
+//user@nas1._smb._tcp.local/archive on /Volumes/archive (smbfs, nodev, nosuid)
+nas1:/volume1/media on /Volumes/media (nfs, nodev)
 map auto_home on /System/Volumes/Data/home (autofs, automounted, nobrowse)
 """
 
@@ -302,8 +302,8 @@ def test_network_mounts_parses_mount_output(monkeypatch):
 
     mounts = _REAL_NETWORK_MOUNTS(force=True)
     points = {mp for mp, _fs, _src in mounts}
-    assert points == {"/Volumes/.timemachine/kappa", "/Volumes/archive", "/Volumes/media"}
-    assert ("/Volumes/media", "nfs", "alpha:/volume1/media") in mounts
+    assert points == {"/Volumes/.timemachine/nas2", "/Volumes/archive", "/Volumes/media"}
+    assert ("/Volumes/media", "nfs", "nas1:/volume1/media") in mounts
     # apfs/autofs are local — never flagged
     assert not any("Data" in mp for mp in points)
 

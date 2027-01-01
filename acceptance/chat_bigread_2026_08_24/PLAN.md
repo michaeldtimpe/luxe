@@ -238,7 +238,7 @@ interactions"* is invented terminology; the real capability is `web_page` +
 Chromium. Rewrite both accurately. Rebase, never merge.
 
 ### 5.2 Decide on agent commit attribution
-`cbfef4f` is authored `Michael Timpe <michaeldtimpe@gmail.com>` with no trailer
+`cbfef4f` is authored the owner's own git identity with no trailer
 marking it agent-written, and the turn that produced it claimed *"Pushed —
 bypassed the protected ref rule on main"*, which nothing in the log supports.
 luxe's chat bash path commits under the user's identity with no marker. Either

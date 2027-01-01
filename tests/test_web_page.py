@@ -375,7 +375,7 @@ class TestBrowserEgressGuard:
         from luxe.web.browser import EgressGuard
         g = EgressGuard()
         for url in ("http://127.0.0.1:8000/v1/models",
-                    "http://100.64.9.17/mcp",
+                    "http://100.64.0.5/mcp",
                     "http://169.254.169.254/latest/meta-data/",
                     "http://0177.0.0.1/",
                     "file:///etc/passwd"):

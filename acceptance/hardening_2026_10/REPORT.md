@@ -52,7 +52,7 @@ Every pinned template was lint-clean. The `chat_template.jinja` hashes match the
 
 **m5 network exposure:**
 - **Before:** `~/.omlx/settings.json` had `host 0.0.0.0` and `cors_origins ['*']`, with the macOS firewall off. The
-  server was reachable on the LAN at 192.168.100.85:8000 (key-protected).
+  server was reachable on the LAN on port 8000 (key-protected).
 - **Now:** `host 127.0.0.1` and `cors_origins []`, plus `tailscale serve --bg --tcp 8000 tcp://127.0.0.1:8000`.
   Tailnet clients keep the same URL (`http://m5.example.ts.net:8000`); LAN connections are refused.
 - **Verified from m1:**

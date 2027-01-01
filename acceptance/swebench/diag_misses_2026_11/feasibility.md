@@ -29,8 +29,8 @@ Method. Host: local clone of the workspace repo into scratch, checkout `base_com
 | mwaskom__seaborn-3069 | error | ok | host: ModuleNotFoundError: No module named 'pandas' |
 | mwaskom__seaborn-3187 | error | ok | host: ModuleNotFoundError: No module named 'pandas' |
 | psf__requests-2931 | error | ok | host: ModuleNotFoundError: No module named 'cgi' |
-| psf__requests-5414 | error | ok | host: ImportError: cannot import name 'SNIMissingWarning' from 'urllib3.exceptions' (/Users/mtimpe/Downloads/luxe/.venv/lib/python3.15/site-packag |
-| psf__requests-6028 | error | no image | host: ImportError: cannot import name 'SNIMissingWarning' from 'urllib3.exceptions' (/Users/mtimpe/Downloads/luxe/.venv/lib/python3.15/site-packag; no built image |
+| psf__requests-5414 | error | ok | host: ImportError: cannot import name 'SNIMissingWarning' from 'urllib3.exceptions' (/Users/USER/Downloads/luxe/.venv/lib/python3.15/site-packag |
+| psf__requests-6028 | error | no image | host: ImportError: cannot import name 'SNIMissingWarning' from 'urllib3.exceptions' (/Users/USER/Downloads/luxe/.venv/lib/python3.15/site-packag; no built image |
 | pydata__xarray-2905 | error | ok | host: ModuleNotFoundError: No module named 'pkg_resources' |
 | pydata__xarray-6938 | error | ok | host: ModuleNotFoundError: No module named 'pandas' |
 | pylint-dev__pylint-4604 | error | error | host: ModuleNotFoundError: No module named 'toml'. Did you mean: 'tomli'?; image: ImportError: cannot import name 'IS_PYPY' from 'pylint.constants' (/testbed/pylint/constants.py) |

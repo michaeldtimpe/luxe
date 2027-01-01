@@ -8,7 +8,7 @@
 # A bare "ctl" (no '=') is the shipped-defaults arm.
 # IDS="id1 id2" restricts to those fixtures (the step-2 slice); default --all.
 export PATH=/opt/homebrew/bin:$HOME/.local/bin:$PATH
-D=/Users/mtimpe/Downloads/luxe/acceptance/daisyrose_probe_2026_11
+D=$HOME/Downloads/luxe/acceptance/daisyrose_probe_2026_11
 MODEL=$1; LABEL=$2; REPS=$3; shift 3
 SEL=(--all)
 if [[ -n $IDS ]]; then SEL=(); for i in $IDS; do SEL+=(--id "$i"); done; fi
