@@ -240,6 +240,7 @@ def _manifest_line(cfg, tmp_path, monkeypatch):
     monkeypatch.setattr(doctor, "_fetch_catalog", lambda b: [])
     monkeypatch.setattr(doctor, "_update_check", lambda doc: None)
     monkeypatch.setattr(doctor, "_memory_check", lambda *a: None)   # no server here
+    monkeypatch.setattr(doctor, "_idle_check", lambda *a: None)
     doc = cli.build_ready_doctor(cfg, str(tmp_path))
     return ([c for c in doc.checks if c.name == "host manifest"],
             [c for c in doc.checks if "hosts:" in c.detail and "deprecated" in c.detail])

@@ -59,15 +59,15 @@ import yaml
 from pydantic import ValidationError
 
 from luxe.config import (VOICE_NAME, BackendEntry, CaptureConfig,
-                         PipelineConfig, VoiceEngine, VoiceSite, load_config,
-                         short_host)
+                         PipelineConfig, VoiceEngine, VoiceSite, WebuiConfig,
+                         load_config, short_host)
 from luxe.paths import luxe_home
 
 logger = logging.getLogger(__name__)
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _TOP_KEYS = ("hosts", "backends", "download_dir", "capture", "voice",
-             "guidance")
+             "guidance", "webui")
 _GUIDANCE_MAX_LINES = 12
 _GUIDANCE_MAX_CHARS = 300
 _VOICE_KEYS = ("cwd", "keeps", "timeout_s", "free", "paid")
@@ -94,6 +94,7 @@ class Site:
     capture: CaptureConfig | None = None
     voice: VoiceSite | None = None
     guidance: list[str] = field(default_factory=list)
+    webui: WebuiConfig | None = None
     raw: dict = field(default_factory=dict)
     exists: bool = False
     has_comments: bool = False
@@ -315,6 +316,21 @@ def parse_voice(value, p: Path) -> VoiceSite:
         free=engine, paid=paid, cwd=cwd or "", keeps=keeps,
         timeout_s=_positive(voice.get("timeout_s", 180), "voice.timeout_s", p,
                             _VOICE_MAX_TIMEOUT_S))
+def parse_webui(value, p: Path) -> WebuiConfig:
+    """The `webui:` section."""
+    if not isinstance(value, dict):
+        raise _bad(p, "webui: must be a mapping")
+    unknown = [str(k) for k in value if k not in WebuiConfig.model_fields]
+    if unknown:
+        raise _bad(p, f"webui: has unknown key(s): {', '.join(unknown)}")
+    minutes = value.get("idle_unload_minutes")
+    if minutes is False:
+        minutes = "off"          # YAML reads a bare `off` as false
+    if not (minutes is None or minutes == "off"
+            or (type(minutes) is int and 1 <= minutes <= 1440)):
+        raise _bad(p, "webui.idle_unload_minutes must be a whole number of "
+                      "minutes, 1 to 1440, or off")
+    return WebuiConfig(idle_unload_minutes=minutes)
 
 
 def _download_dir(value, p: Path) -> str:
@@ -366,11 +382,13 @@ def read_site(path: Path | None = None) -> Site:
                 for name, value in _section(p, raw, "backends").items()}
     capture = raw.get("capture")
     voice = raw.get("voice")
+    webui = raw.get("webui")
     return Site(hosts=hosts, backends=backends, raw=raw, exists=True,
                 download_dir=_download_dir(raw.get("download_dir"), p),
                 capture=None if capture is None else parse_capture(capture, p),
                 voice=None if voice is None else parse_voice(voice, p),
                 guidance=_guidance(p, raw.get("guidance")),
+                webui=None if webui is None else parse_webui(webui, p),
                 has_comments=any(line.lstrip().startswith("#") or " #" in line
                                  for line in text.splitlines()))
 
@@ -380,7 +398,7 @@ def merge(cfg: PipelineConfig, site: Site, path: Path | None = None) -> None:
     try:
         cfg.apply_site(site.hosts, site.backends,
                        download_dir=site.download_dir, capture=site.capture,
-                       voice=site.voice)
+                       voice=site.voice, webui=site.webui)
     except ValueError as e:
         raise _bad(path or site_path(),
                    f"{e}. Fix the entry, or run `luxe site profile <name>` on "

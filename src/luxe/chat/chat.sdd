@@ -468,14 +468,56 @@ never touches this module.
   `slots._apply_entry_default_model`, `slots.default_model_applied`
 - SINGLE-RESIDENCY POLICY (2026-07-30, user decision): ONE model in RAM per
   host — including the 128 GB one, whose headroom is reserved for CONTEXT,
-  not warm spares. The swap path always unloaded-except-target;
-  `backend_for`'s first use now evicts other residents even on the no-swap
-  short-circuit (re-armed on `switch_backend` for the new server), and the
-  smoke pings + drills unload-except before generating. Cost accepted: a
+  not warm spares. AMENDED 2027-01-01, because luxe's unload aborts requests
+  running on the server: the swap path, `backend_for`'s first use (also on the
+  no-swap short-circuit, re-armed on `switch_backend`, and again when the
+  server dropped our model) evict another model ONLY when no request is
+  running or waiting and it has been idle 120 s
+  (`slots.IDLE_BEFORE_EVICT_S`); otherwise it stays and the session says so
+  once per model. Every unload a chat SESSION sends (first use, swap, room for
+  a load, exit, `/unload`) goes through `SlotManager.release_model`, which
+  reads the server immediately before the POST. `/compare`, `/repair` and the
+  smoke drills are outside it and unchanged. The smoke pings + drills unload-except before generating. Cost accepted: a
   manual `/model` hop to the other manifest model pays a full unload+load
 - Different-model slot use sequences weight swaps via
-  `Backend.unload_all_loaded` + `thermal_guard`; swap count + seconds are
+  `release_model` (the rule above) + `thermal_guard`; swap count + seconds are
   instrumented and surfaced; keep chat-slot model resident, group code work
+- SERVER MEMORY AND UNLOAD SAFETY (2027-01-01; `chat/serverstate.py`,
+  `chat/serverfit.py`, `chat/slots.py`):
+  - Every `backend_for` MUST read the server once before residency is believed
+    (the server unloads idle models itself). It reads again only to unload
+    (`release_model`) or while waiting for room.
+  - `SlotManager._learn_residency` is the one place that turns a server reading
+    into residency and "loaded by us". A model found already loaded is never
+    ours, so a session that joins one does not unload it at exit.
+  - `release_model` refuses when a read failed or requests are running or
+    waiting. Beyond that: exit takes only a model this session loaded and
+    nobody used after its own last request; first use and a swap take only a
+    model idle 120 s; `/unload` and a load that needs room take one idle that
+    long or used last by this session. Only `/unload --force` checks nothing. Residual: a request that lands between the check and the POST is
+    still aborted (the server has no "unload if idle" route).
+  - A `TurnRefused` is NEVER repaired, degraded or recorded as a failed turn.
+    It reaches `sink.refused(kind="server_memory")`; a one-shot exits 4.
+  - Weights alone over the ceiling are refused before anything is sent. A load
+    that fits only by evicting: a browser session is refused at once and never
+    waits or evicts; a terminal turn waits at most 130 s (idle 120 s plus 10),
+    visibly and cancellably. Calls outside a turn (`/init`, exit notes) do not
+    wait. It is refused at once where waiting cannot help.
+  - An unreadable or unreported MEMORY figure never refuses a turn and is said
+    once per backend per session; an engine that does not report memory is not
+    asked and nothing is said.
+  - Opening a session sends only GETs. The doctor's `server memory` row is
+    WARN at worst.
+  - A browser-served session (`unload_policy == "server"`) never sends an
+    unload and writes no exit notes (they could load the model as a tab
+    closes).
+  - Chat backends set `unload_wait_s=60` (`_build_backend`); the controller
+    sets `on_wait` / `check_cancel` for the length of a turn and clears them.
+  - `/idle` (`chat/cmd_idle.py`) reads and sets the SERVER's persisted idle
+    timeout and is show-only in a browser session. luxe runs NO idle timer of
+    its own. `apply_idle_default` is the web UI's start rule (not yet called).
+    The doctor's `idle unload` row sends one GET with the Bearer key and is
+    WARN at worst.
 - The history summarizer (`chat/summarize.py`) is NON-model, deterministic, and
   versioned (`SUMMARIZER_VERSION`); its output is persisted to `fold.jsonl`.
   `trunc-v2` (2026-09): the recent verbatim turns are capped per message
@@ -550,7 +592,8 @@ never touches this module.
   (`outcome_lines`: answer, `render.footer_lines`, ctx suggestion, verbose
   ledger, abort report — the union of what the two used to print, 2026-10;
   each interactive sink only prints the list), and `shutdown(console)` — always cancel → session notes →
-  unload unless keep_loaded → debug log, the log detached even if an earlier
+  unload unless keep_loaded (only what `release_model` allows; nothing in a
+  browser session) → debug log, the log detached even if an earlier
   step raised (`notes=False` skips the notes step: no model call, no write to
   `.luxe/memory.md`). A front-end is a `TurnSink`: `print`, `choose` (the /plan
   choice — `Prompt.ask` on the line path, a modal in the TUI), the per-turn
@@ -605,7 +648,8 @@ never touches this module.
   - Exit codes: 0 completed (check `approvals_refused`), 1 failed (backend,
     abort incl. max steps, crash), 2 usage / config / no project / bad
     `--resume`, 3 repo locked, 4 spend cap, 5 stream reader gone or stalled,
-    130 SIGINT, 143 SIGTERM. `session.result` goes out BEFORE the model unload
+    130 SIGINT, 143 SIGTERM. Exit 4 also covers a server-memory refusal.
+    `session.result` goes out BEFORE any model unload
     and the lock release, so a caller waits for the process to exit before the
     next run.
   - Cancel (`headless.CancelSignals`): SIGINT and SIGTERM handlers are
@@ -645,8 +689,9 @@ never touches this module.
   - No hook raises an `Exception` (in `on_token` it reads as a dead model
     server). A reader that closed or stalled marks the writer broken, which
     sets cancel; a run that got past startup then exits 5.
-  - Session notes are skipped (`shutdown(notes=False)`). The model unloads as
-    in any session unless `--keep-loaded`.
+  - Session notes are skipped (`shutdown(notes=False)`). Unless
+    `--keep-loaded`, exit unloads what `release_model` allows, as in any
+    terminal session.
 - `prepare_turn` is also the sole chat call site for `tools/fs.py`'s two
   process-global sizing toggles, both set EVERY turn because `/ctx` moves
   `num_ctx` mid-session and because any other caller in the process may have
@@ -788,7 +833,11 @@ never touches this module.
   unescapable), `/tools` prints the ACTUAL tool surface for the next turn with
   read-only-gated tools listed separately, `/status` is the one-screen session
   dump (incl. model origin), `/unload` frees oMLX RAM mid-session (and must call
-  `SlotManager.forget_resident()` so the next turn reloads), `/drafter [on|off]`
+  `SlotManager.forget_resident()` so the next turn reloads); it refuses while
+  requests run or another client used the model in the last 120 s,
+  `/unload --force` overrides and says how many running requests it aborts, and
+  a browser session always refuses. `/idle [on|off|<1-1440 min>]` (see SERVER
+  MEMORY above), `/drafter [on|off]`
   (2026-12-29) switches the slot model's oMLX drafter through the admin API (a
   SERVER setting: it outlives the session, and the output says so), `/retry` re-runs the
   last user message via `CommandResult.submit` — the only sanctioned way a
@@ -921,7 +970,7 @@ never touches this module.
   builders' no-`files` path is the unchanged unbounded walk the benchmarks use.
 - SESSION WORKING NOTES (`chat/notes.py`, 2026-08-04): luxe remembers what it
   did. On session end — the `finally` of both interactive front ends (`-p`
-  skips it), BEFORE the model
+  skips it, and so does a browser-served session), BEFORE the model
   unload so the backend is still usable (the TUI's quit action therefore
   never unloads itself) — and on demand via `/note`, ONE
   non-agentic `backend.chat` call (never `run_single`; no tools are needed;
@@ -934,8 +983,8 @@ never touches this module.
   worker thread finishes (asyncio.run joins executor threads), and the token
   is polled only at the next streamed token or tool dispatch — a quit during
   a long prefill still waits for the first token. The session-end finally
-  therefore always runs with the turn over, and unloads as usual unless
-  `--keep-loaded`. The notes step
+  therefore always runs with the turn over, and unloads what `release_model`
+  allows unless `--keep-loaded`. The notes step
   distils the DETERMINISTIC FOLD of the conversation (`chat/summarize.py`,
   never the raw transcript) into 3–6 bullets using the registry's
   `SESSION_NOTES_HINT`, RECOVERS the bullet list from the reply in Python
@@ -964,9 +1013,9 @@ never touches this module.
   Together with notes, `.luxe/memory.md` now carries TWO machine-managed
   fenced blocks whose markers are load-bearing (memory.sdd); everything else
   in that file is the user's and survives byte-for-byte.
-- The command HANDLERS live in six `chat/cmd_*.py` group modules (2026-08-04
+- The command HANDLERS live in seven `chat/cmd_*.py` group modules (2026-08-04
   split, behavior unchanged): `cmd_models` (`/model` `/backend` `/pull`
-  `/unload`), `cmd_diag` (`/status` `/tools` `/doctor` `/outage` `/net`
+  `/unload` `/drafter`), `cmd_idle` (`/idle`), `cmd_diag` (`/status` `/tools` `/doctor` `/outage` `/net`
   `/planeproxy`), `cmd_transcript` (`/diff` `/export` `/full` `/copy`),
   `cmd_agentic` (`/goal` `/plan` `/attach` `/sys`), `cmd_project` (`/project`
   `/index` `/init` `/note` `/memory` `/gitaudit` `/gitchange` `/compare`), and

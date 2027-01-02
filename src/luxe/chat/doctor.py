@@ -386,6 +386,7 @@ def run_doctor(session, slots, repo_path: str) -> Doctor:
     _key_check(doc, slots)
     _model_checks(doc, slots, reachable, served)
     _memory_check(doc, slots, reachable)
+    _idle_check(doc, slots, reachable)
     # Host manifest (fallback kit): the declared main/fallback pair for this
     # machine, and whether its weights are actually on disk. Config-only plus
     # local filesystem — runs in no-project sessions too. Guarded throughout
@@ -521,6 +522,29 @@ def _memory_check(doc: Doctor, slots, reachable: bool) -> None:
     except Exception as e:  # noqa: BLE001 - doctor contract: never raise
         doc.add(name, WARN, f"not read ({type(e).__name__}); fit NOT checked",
                 "a real turn is the proof: `luxe smoke`")
+
+
+def _idle_check(doc: Doctor, slots, reachable: bool) -> None:
+    """Whether the ACTIVE oMLX server unloads idle models itself. One GET."""
+    backend = slots.backend
+    if (not reachable or not slots.is_omlx()
+            or getattr(backend, "_client", None) is None):
+        return
+    try:
+        from luxe.chat.cmd_idle import describe, server_idle_seconds
+
+        seconds = server_idle_seconds(backend)
+    except Exception as e:  # noqa: BLE001 - doctor contract: never raise
+        why = str(e) or type(e).__name__
+        doc.add("idle unload", WARN, f"not read ({why})")
+        return
+    if seconds is None:
+        doc.add("idle unload", WARN,
+                "OFF on this server: idle models stay loaded",
+                "" if slots.unload_policy == "server" else
+                "`/idle on` in a `luxe chat` session (server-wide, persists)")
+        return
+    doc.add("idle unload", OK, f"{describe(seconds)} (the server's own setting)")
 
 
 def _memory_fix(f, slots) -> str:

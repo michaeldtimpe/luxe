@@ -1,6 +1,8 @@
 # Server memory, idle unload and unload safety: design
 
-Status: design of 2027-01-01 for running `luxe webui` always on. The owner asked for lazy load, a 30-minute idle unload with an override and an `/idle` switch, and a memory check, built before the service gets a name. Section 9 lists the open decisions with recommendations. oMLX paths are relative to its installed package (0.8.9); luxe paths to the repo root.
+Status (2027-01-01): slices 1 to 8 built. Not built: the `--idle-unload` flag on `luxe webui` and its start check (the rule is written, `cmd_idle.apply_idle_default`, but nothing calls it), and the change to `luxe maintain`, git command and smoke teardown (decision 3: approved by the owner as its own change). See "As built" at the end.
+
+Design of 2027-01-01 for running `luxe webui` always on. The owner asked for lazy load, a 30-minute idle unload with an override and an `/idle` switch, and a memory check, built before the service gets a name. Section 9 lists the open decisions with recommendations. oMLX paths are relative to its installed package (0.8.9); luxe paths to the repo root.
 
 I read the installed oMLX 0.8.9, its logs and settings (key names and memory/idle values only), and the luxe code. Nothing was loaded, unloaded, generated or changed. oMLX paths are relative to its package.
 
@@ -197,3 +199,19 @@ Slices 3-5 share `slots.py`, so run them one after another. The owner's probe ca
 6. **Refuse or evict when a web tab needs room another model holds?** Refuse; the idle timer frees it within 30 minutes of last use.
 
 **Stale notes found:** the substrate note's "no idle unload" is wrong for this host. Its wired cap of 98304 is also out of date: the host reports 120000.
+
+## As built
+
+Where the code differs from the text above, the code is right.
+
+- A terminal turn waits up to 130 s (idle 120 s plus 10), not 60. Calls outside a turn (`/init`, exit notes) do not wait.
+- The wait evicts a model that only this session used without waiting 120 s.
+- `release_model` requires "this session loaded it" at exit only. First use and a swap require 120 s idle; `/unload` and a load that needs room also accept a model this session used last.
+- A session that joins a loaded model never unloads it at exit.
+- An engine that does not report memory is silent, not "not reported by this engine".
+- `/unload` in a web tab is refused without the idle time left.
+- `/idle` does not show the time left. It shows per-model `ttl_seconds` from `/admin/api/models`; the global-settings answer has none.
+- The POST body is flat (`idle_timeout_seconds`); the GET answer nests it under `idle_timeout`.
+- The doctor shows the idle value as its own `idle unload` row, read with one GET and the Bearer key.
+- The site key `webui: {idle_unload_minutes: N}` is read and shown by `luxe site`; the web UI does not use it yet, so none of section 2's service-start failure paths exist yet.
+- The startup notice and the doctor read the active backend; nothing shows `NOT CONFIRMED` in a tab yet.

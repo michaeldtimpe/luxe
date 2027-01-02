@@ -95,6 +95,9 @@ def site_group(ctx):
         if v else "none")
     n = len(site.guidance)
     row("guidance", f"{n} line{'' if n == 1 else 's'}" if n else "none")
+    minutes = site.webui.idle_unload_minutes if site.webui else None
+    row("web UI", "idle unload not set" if minutes is None else
+        "idle unload off" if minutes == "off" else f"idle unload {minutes} min")
 
 
 @site_group.command("profile")
