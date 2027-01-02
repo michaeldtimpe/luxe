@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -35,6 +36,7 @@ from luxe.gitclone import resolve_repo
 
 if TYPE_CHECKING:
     from luxe.chat.events import EventWriter
+    from luxe.chat.headless import CancelSignals
 
 
 def _served_by_textual() -> bool:
@@ -154,7 +156,8 @@ def _shared_chat_options(f):
                           "is asked anything. `-p -` reads it from stdin. Only "
                           "the answer goes to stdout, all else to stderr. Exit "
                           "codes: 0 answered, 1 failed, 2 usage or setup, 3 "
-                          "repo busy, 4 spend cap, 5 reader gone."),
+                          "repo busy, 4 spend cap, 5 reader gone, 130 "
+                          "interrupted (SIGINT), 143 terminated (SIGTERM)."),
         click.option("--output", "output_mode", default=None,
                      type=click.Choice(["text", "json", "stream-json"]),
                      help="What -p writes to stdout: `text` (default) = the "
@@ -190,7 +193,7 @@ def _shared_chat_options(f):
                      help="Start with the shell unrestricted (equivalent to "
                           "/bash). Needs write tools on. Each call still asks "
                           "first, so with -p it is refused unless you add "
-                          "--approve off."),
+                          "--approve off, or --mcp-approve all with --mcp."),
         click.option("--web", "start_web", is_flag=True, default=False,
                      help="Start with web tools ON (equivalent to /web): "
                           "web_fetch, plus web_search / web_answer when "
@@ -283,9 +286,11 @@ class _StartupExit(SystemExit):
 
 
 class _OneShot(NamedTuple):
-    """`-p`: the prompt, and the writer that owns the real stdout."""
+    """`-p`: the prompt, the writer that owns the real stdout, and the SIGINT
+    and SIGTERM handling."""
     prompt: str
     writer: EventWriter
+    signals: CancelSignals
 
 
 #: The startup flag that does what a slash command does, for the `-p` refusal.
@@ -359,20 +364,30 @@ def _run_one_shot(prompt: str, output: str, options: dict) -> int:
     even when startup fails. (The writer ignores anything after the first
     `session.result`, so the runner's own one always stands.)"""
     from luxe.chat.events import EventWriter
-    from luxe.chat.headless import EXIT_FAILED
+    from luxe.chat.headless import EXIT_FAILED, EXIT_INTERRUPTED, CancelSignals
 
     if _served_by_textual():
         raise click.UsageError("-p has no screen to show in a browser")
     writer = EventWriter(_claim_stdout(), output)
+    signals = CancelSignals(writer)
 
     def _failed(code: int, kind: str, message: str, hint: str | None = None) -> None:
+        signals.hold()
         writer.emit("session.result", session_id=None, resumable=False,
                     exit_code=code, status="failed",
                     error={"kind": kind, "message": message, "hint": hint})
 
     try:
-        return _run_session(one_shot=_OneShot(_one_shot_prompt(prompt), writer),
-                            **options)
+        signals.install()
+        return _run_session(
+            one_shot=_OneShot(_one_shot_prompt(prompt), writer, signals), **options)
+    except KeyboardInterrupt:       # a signal before there was a session
+        signals.hold()
+        code = signals.exit_code or EXIT_INTERRUPTED
+        click.echo("· interrupted", err=True)
+        writer.emit("session.result", session_id=None, resumable=False,
+                    exit_code=code, status="interrupted")
+        return code
     except click.ClickException as e:
         _failed(e.exit_code, "usage", e.format_message())
         raise
@@ -487,43 +502,48 @@ def _run_session(
 
     attached = _AttachedProject(repo_path)
     languages: frozenset[str] = frozenset()
-    if project.is_project:
-        languages, _stats = _index_project(repo_path)
-        attached.lock()
-    else:
-        # No project here: skip indexing entirely (it cost 210s from `$HOME` for
-        # coverage the model can't rely on). Read tools still work against cwd;
-        # `/index` or `/project <path>` turns code search on later. No repo
-        # lock either (see `_AttachedProject.lock`).
-        console.print(
-            f"[dim]· no project at {escape(_tilde(repo_path))} — chat mode"
-            + ("" if mcp_only else
-               " (read tools on; `/project <path>` or `/index` to add code "
-               "search)") + "[/]")
-
-    mcp_mgr = (_start_mcp(mcp_servers, mcp_config_path, read_only=mcp_read_only)
-               if mcp_servers else None)
-    if mcp_approve is not None:
-        from luxe.chat.cmd_toggles import mcp_mode_line
-        console.print(mcp_mode_line(mcp_approve))
-    run_app = _pick_front_end() if one_shot is None else None
-    flags = StartupFlags(
-        keep_loaded=keep_loaded, resume_session_id=resume_session_id,
-        project_kind=project.kind, theme_name=theme_name, dev_mode=dev_mode,
-        start_web=start_web, start_write=start_write or write,
-        start_bash=bash, verbose=startup_verbose,
-        show_reasoning=startup_show_reasoning, no_terse=startup_no_terse,
-        debug=startup_debug, compact=startup_compact, ctx_tier=ctx_tier,
-        frontier=frontier, approve=approve, mcp_only=mcp_only,
-        mcp_approve=mcp_approve or "off",
-        mcp_unattached=_unattached_mcp(mcp_servers, mcp_config_path),
-        mcp_config_flag=_mcp_config_flag(mcp_config_path))
+    mcp_mgr = None
+    signals = one_shot.signals if one_shot is not None else None
     try:
+        if project.is_project:
+            languages, _stats = _index_project(repo_path)
+            with signals.held() if signals is not None else nullcontext():
+                attached.lock()
+        else:
+            # No project here: skip indexing entirely (it cost 210s from `$HOME` for
+            # coverage the model can't rely on). Read tools still work against cwd;
+            # `/index` or `/project <path>` turns code search on later. No repo
+            # lock either (see `_AttachedProject.lock`).
+            console.print(
+                f"[dim]· no project at {escape(_tilde(repo_path))} — chat mode"
+                + ("" if mcp_only else
+                   " (read tools on; `/project <path>` or `/index` to add code "
+                   "search)") + "[/]")
+
+        if mcp_servers:
+            mcp_mgr = _start_mcp(mcp_servers, mcp_config_path,
+                                 read_only=mcp_read_only, signals=signals)
+        if mcp_approve is not None:
+            from luxe.chat.cmd_toggles import mcp_mode_line
+            console.print(mcp_mode_line(mcp_approve))
+        run_app = _pick_front_end() if one_shot is None else None
+        flags = StartupFlags(
+            keep_loaded=keep_loaded, resume_session_id=resume_session_id,
+            project_kind=project.kind, theme_name=theme_name, dev_mode=dev_mode,
+            start_web=start_web, start_write=start_write or write,
+            start_bash=bash, verbose=startup_verbose,
+            show_reasoning=startup_show_reasoning, no_terse=startup_no_terse,
+            debug=startup_debug, compact=startup_compact, ctx_tier=ctx_tier,
+            frontier=frontier, approve=approve, mcp_only=mcp_only,
+            mcp_approve=mcp_approve or "off",
+            mcp_unattached=_unattached_mcp(mcp_servers, mcp_config_path),
+            mcp_config_flag=_mcp_config_flag(mcp_config_path))
         if one_shot is not None:
             from luxe.chat.headless import run_headless
             return run_headless(
                 cfg, repo_path, languages, flags=flags, prompt=one_shot.prompt,
-                writer=one_shot.writer, echo=lambda text: click.echo(text, err=True))
+                writer=one_shot.writer, echo=lambda text: click.echo(text, err=True),
+                signals=signals)
         if run_app is not None:
             run_app(cfg, repo_path, languages, flags=flags,
                     on_project=attached.attach)
@@ -531,6 +551,8 @@ def _run_session(
             run_chat_repl(cfg, repo_path, languages, console=console,
                           flags=flags, on_project=attached.attach)
     finally:
+        if signals is not None:
+            signals.hold()
         _teardown(mcp_mgr, attached)
     return 0
 
@@ -786,15 +808,15 @@ def _check_always_ask(server, ungated: list[str]) -> None:
 
 
 def _start_mcp(names: tuple[str, ...], config_path: str | None, *,
-               read_only: bool):
+               read_only: bool, signals: CancelSignals | None = None):
     """`--mcp <name>` (chat-only): connect the named servers from the MCP
     config and publish their tool surface via chat.mcptools; prepare_turn
     injects it through the extra-tool seam. Returns the started manager (the
     caller closes it). An unknown name exits 2 with the configured list; a
     server that fails to connect is reported and skipped — an unreachable
     relay must not stop a chat session from starting (this is the fallback
-    tool). `read_only` drops the `gate_tools`-matching tools entirely."""
-    from luxe.chat import mcptools
+    tool). `read_only` drops the `gate_tools`-matching tools entirely. Given
+    `signals` (`-p`), an interrupt closes the servers started so far."""
     # Late, and from `cli` on purpose: see the module docstring.
     from luxe.cli import _default_mcp_config_hint
     from luxe.mcp.client import (
@@ -818,17 +840,33 @@ def _start_mcp(names: tuple[str, ...], config_path: str | None, *,
     )
     for s in selected.servers:
         _check_always_ask(s, s.ungated_always_ask())
-    mgr = MCPClientManager(selected).start()
-    mgr.on_approval_demand = mcptools.demand_approval
-    defs, fns = mgr.discover_tools()
-    try:      # again with the real tool names, for wildcard entries
-        for s in selected.servers:
-            prefix = f"mcp__{s.name}__"
-            _check_always_ask(s, s.ungated_always_ask(
-                d.name[len(prefix):] for d in defs if d.name.startswith(prefix)))
+    mgr = MCPClientManager(selected)
+    try:
+        return _publish_mcp(mgr, selected, read_only=read_only)
     except SystemExit:
         mgr.close()
         raise
+    except KeyboardInterrupt:
+        if signals is not None:
+            signals.hold()
+            # A server still connecting does not hear the shutdown request, and
+            # whoever sent the signal may not wait the usual 10 s for it.
+            mgr._CLOSE_DRAIN_S = 1.0
+            mgr.close()
+        raise
+
+
+def _publish_mcp(mgr, selected, *, read_only: bool):
+    """Connect `mgr`, check and publish its tools; the connected manager."""
+    from luxe.chat import mcptools
+
+    mgr = mgr.start()
+    mgr.on_approval_demand = mcptools.demand_approval
+    defs, fns = mgr.discover_tools()
+    for s in selected.servers:      # again with the real tool names, for wildcards
+        prefix = f"mcp__{s.name}__"
+        _check_always_ask(s, s.ungated_always_ask(
+            d.name[len(prefix):] for d in defs if d.name.startswith(prefix)))
     always_defs = [d for d in defs if not mgr.is_write_gated(d.name)]
     gated_defs = [d for d in defs if mgr.is_write_gated(d.name)]
     if read_only and gated_defs:

@@ -17,6 +17,8 @@ Rules that are easy to break here:
 - A tool's result body never enters an event, nor does a resumed transcript.
 - `tool.completed.args` masks the value of every credential-named argument;
   `approval.requested.body` does not, because an approver needs the whole request.
+- A signal handler emits nothing (the writer's lock is not reentrant): it sets
+  flags, or raises `ChatCancelled` where `CancelSignals` says that is safe.
 
 The caller owns the writer (creates and closes it) and everything launch.py
 sets up around a session: config, project, index, lock, MCP, guard, ephemeral.
@@ -26,6 +28,7 @@ from __future__ import annotations
 
 import io
 import logging
+import signal
 import time
 import uuid
 from collections.abc import Callable
@@ -37,6 +40,7 @@ from rich.text import Text
 
 from luxe import ephemeral
 from luxe.backend import BackendError
+from luxe.cancel import CancelToken, ChatCancelled
 from luxe.chat import approval, mcptools
 from luxe.chat.controller import (
     ChatController,
@@ -72,6 +76,129 @@ NOTICE_WIDTH = 120          # columns for a table or panel; text is not wrapped
 ERROR_CAP = 300             # chars of a tool's error in `tool.completed`
 REASONING_EVERY_S = 1.0
 MASKED = "[masked]"
+
+CANCEL_GRACE_S = 5.0        # from the first signal to ending a silent turn
+_DEFER_S = 0.05             # look again, while raising would do damage
+_WRITER_WAIT_S = 1.0        # longest wait for the event writer
+_RETRY_S = 1.0              # raise again, if the first one was swallowed
+
+
+class CancelSignals:
+    """SIGINT and SIGTERM for a `-p` run. Nothing is installed until `install`,
+    so an uninstalled one is inert. The handlers run on the main thread, where
+    the turn runs too, and a raise from one also ends a blocked read.
+
+    What a signal does depends on the phase the run is in:
+
+    - STARTUP: raises at once; there is no turn to save.
+    - TURN: the first sets the cancel token, which lands at the next token or
+      tool boundary. A second, or `grace_s` of silence, raises.
+    - SETTLING (the model is done, the transcript is being written): only the
+      grace raises. By then the transcript is saved, and what still runs is the
+      recovery of a failed turn, which can take minutes.
+    - HELD: never raises. Writing the outcome, taking the lock, teardown.
+    - UNLOAD: raises at once, and after an interrupted turn `grace_s` raises
+      too: the server that went silent may not answer the unload either."""
+
+    STARTUP, TURN, SETTLING, HELD, UNLOAD = range(5)
+
+    def __init__(self, writer: EventWriter | None = None,
+                 grace_s: float | None = None) -> None:
+        self.exit_code: int | None = None       # the first signal's
+        self.grace_s = CANCEL_GRACE_S if grace_s is None else grace_s
+        self._writer = writer
+        self._token: CancelToken | None = None
+        self._phase = self.STARTUP
+        self._due = False           # raise as soon as that is safe
+        self._raised = False        # in this phase
+        self._in_bash = False
+        self._writer_since: float | None = None
+
+    def install(self) -> None:
+        """Never undone: the process is one-shot."""
+        signal.signal(signal.SIGALRM, self._on_alarm)
+        signal.signal(signal.SIGINT, self._on_signal)
+        signal.signal(signal.SIGTERM, self._on_signal)
+
+    # -- normal control flow -------------------------------------------------
+    def begin_turn(self, token: CancelToken) -> None:
+        self._token = token
+        self.enter(self.TURN)
+
+    def enter(self, phase: int) -> None:
+        """Change phase. Raises when a signal is waiting for the new one."""
+        self._phase, self._raised, self._in_bash = phase, False, False
+        if self.exit_code is None:
+            return
+        self._arm(0)
+        if phase in (self.SETTLING, self.UNLOAD):
+            self._due = False       # that signal has done its work
+        if phase == self.STARTUP or (phase == self.TURN and self._due):
+            self._due = True
+            self._raise_if_safe()
+        elif phase != self.HELD:
+            self._arm(self.grace_s)
+
+    def hold(self) -> None:
+        self.enter(self.HELD)
+
+    @contextmanager
+    def held(self):
+        """Startup work that must not be cut in half. Raises afterwards."""
+        self.hold()
+        yield
+        self.enter(self.STARTUP)
+
+    def bash(self, running: bool) -> None:
+        """Around a bash call. Its runner polls the token and kills the process
+        group; a raise inside it would skip that and orphan the command."""
+        self._in_bash = running
+
+    # -- handlers ------------------------------------------------------------
+    def _arm(self, seconds: float) -> None:
+        signal.setitimer(signal.ITIMER_REAL, seconds)
+
+    def _on_signal(self, signum: int, _frame: Any) -> None:
+        first = self.exit_code is None
+        if first:
+            self.exit_code = (EXIT_TERMINATED if signum == signal.SIGTERM
+                              else EXIT_INTERRUPTED)
+        if self._token is not None:
+            self._token.requested = True
+        if self._phase == self.SETTLING:
+            if first:
+                self._arm(self.grace_s)
+            return
+        if first and self._phase == self.TURN:
+            self._arm(self.grace_s)
+            return
+        self._due = self._due or not first or self._phase != self.HELD
+        if not self._raised:
+            self._raise_if_safe()
+
+    def _on_alarm(self, _signum: int, _frame: Any) -> None:
+        self._due = True
+        self._raise_if_safe()
+
+    def _raise_if_safe(self) -> None:
+        if not self._due or self._phase == self.HELD:
+            return
+        if self._in_bash:
+            self._arm(_DEFER_S)
+            return
+        # A raise between the writer's write and its bookkeeping would repeat
+        # part of a line. Waiting for a slow reader is where it can be cut.
+        if self._writer is not None and self._writer._lock.locked():
+            now = time.monotonic()
+            self._writer_since = self._writer_since or now
+            if now - self._writer_since < _WRITER_WAIT_S:
+                self._arm(_DEFER_S)
+                return
+        self._writer_since = None
+        # Python drops an exception raised inside a `__del__`, hence the retry.
+        self._raised = True
+        self._arm(_RETRY_S)
+        raise ChatCancelled()
 
 
 def plain_text(renderable: Any) -> str:
@@ -134,8 +261,10 @@ class HeadlessSink:
     closing = False
 
     def __init__(self, writer: EventWriter, *,
-                 echo: Callable[[str], None] | None = None) -> None:
+                 echo: Callable[[str], None] | None = None,
+                 signals: CancelSignals | None = None) -> None:
         self.writer = writer
+        self.signals = signals or CancelSignals()
         self.last: dict | None = None
         self.ctl: ChatController | None = None
         self._echo_fn = echo
@@ -212,6 +341,8 @@ class HeadlessSink:
     def turn_prepared(self, prep: TurnPrep) -> None:
         # No `cancel.reset()` here (the line REPL has one): it would lose a
         # cancel that arrived during setup.
+        # Held until `running`: only there does a raise save the partial turn.
+        self.signals.hold()
         self._prep = prep
         if self.ctl is not None and self.ctl.status is not None:
             self.ctl.status.ctx_ceiling = prep.ctx_ceiling
@@ -221,12 +352,17 @@ class HeadlessSink:
 
     @contextmanager
     def running(self, prep: TurnPrep, started_at: float):
-        yield TurnHooks(on_tool=self._on_tool, on_token=self._on_token,
-                        on_progress=self._on_progress, on_notice=self._on_notice,
-                        on_reasoning=self._on_reasoning)
+        try:
+            self.signals.enter(CancelSignals.TURN)
+            yield TurnHooks(on_tool=self._on_tool, on_token=self._on_token,
+                            on_progress=self._on_progress, on_notice=self._on_notice,
+                            on_reasoning=self._on_reasoning)
+        finally:
+            self.signals.enter(CancelSignals.SETTLING)
 
     def _on_progress(self, pressure: float) -> None:
         """Called once per step, before its model call."""
+        self.signals.bash(False)
         self._step += 1
         self._emit("step.started", turn=self._turn, step=self._step,
                    ctx_pressure=round(pressure, 4))
@@ -257,10 +393,12 @@ class HeadlessSink:
 
     def on_tool_start(self, command: str) -> None:
         """Only bash announces its start."""
+        self.signals.bash(True)
         self._emit("tool.started", turn=self._turn, call=self._call(),
                    name="bash", command=command)
 
     def _on_tool(self, tc: Any) -> None:
+        self.signals.bash(False)
         call, self._open_call = self._call(), None
         self._emit("tool.completed", turn=self._turn, call=call, name=tc.name,
                    args=_mask_credentials(tc.arguments), ok=not tc.error,
@@ -325,6 +463,7 @@ class HeadlessSink:
         """Emit `turn.completed`, once per turn."""
         if self.last is not None:
             return
+        self.signals.hold()
         prep = self._prep
         result = outcome.result if outcome is not None else None
         payload: dict[str, Any] = {
@@ -459,7 +598,9 @@ def _run_turn(sink: HeadlessSink, prompt: str) -> tuple[dict, int]:
     # by now is a cancel, or a dead reader, from startup.
     if ctl.cancel.requested:
         return {"status": "interrupted"}, EXIT_INTERRUPTED
+    sink.signals.begin_turn(ctl.cancel)
     ctl.contain("turn", ctl.run_turn, prompt, sink, sink=sink)
+    sink.signals.hold()
     if sink.last is None:
         sink.failed("crash", "the turn ended without an outcome", None)
     return sink.last, _EXIT_FOR[sink.last["status"]]
@@ -467,14 +608,18 @@ def _run_turn(sink: HeadlessSink, prompt: str) -> tuple[dict, int]:
 
 def run_headless(cfg, repo: str, languages: frozenset, *, flags: StartupFlags,
                  prompt: str, writer: EventWriter,
-                 echo: Callable[[str], None] | None = None) -> int:
+                 echo: Callable[[str], None] | None = None,
+                 signals: CancelSignals | None = None) -> int:
     """Run one turn and write its events; returns the process exit code.
+    `signals`, when given, is installed already and still in its startup phase.
 
     Does not close `writer`. `session.result` goes out BEFORE the model is
     unloaded, which can take seconds the reader need not wait for."""
-    sink = HeadlessSink(writer, echo=echo)
+    signals = signals or CancelSignals(writer)
+    sink = HeadlessSink(writer, echo=echo, signals=signals)
 
     def _not_started(kind: str, message: str) -> dict:
+        signals.hold()
         sink.notice("session", f"✗ {message}")
         return {"status": "failed",
                 "error": {"kind": kind, "message": message, "hint": None}}
@@ -486,6 +631,7 @@ def run_headless(cfg, repo: str, languages: frozenset, *, flags: StartupFlags,
         except _BadResume as e:
             last, code = _not_started("bad_resume", str(e)), EXIT_USAGE
         except KeyboardInterrupt:       # ChatCancelled is one
+            signals.hold()
             last = sink.last or {"status": "interrupted"}
             code = _EXIT_FOR[last["status"]]
         except Exception as e:
@@ -493,6 +639,8 @@ def run_headless(cfg, repo: str, languages: frozenset, *, flags: StartupFlags,
             kind = "backend_error" if isinstance(e, BackendError) else "crash"
             last = _not_started(kind, f"{type(e).__name__}: {e}")
             code = EXIT_FAILED
+        if last["status"] == "interrupted" and signals.exit_code is not None:
+            code = signals.exit_code
         sink.release_held()
         session_id = sink.ctl.session.session_id if sink.ctl is not None else ""
         sink._emit("session.result", session_id=session_id or None,
@@ -504,4 +652,10 @@ def run_headless(cfg, repo: str, languages: frozenset, *, flags: StartupFlags,
     finally:
         if sink.ctl is not None:
             # No session notes: they cost a model call and write memory.md.
-            sink.ctl.shutdown(None, quiet=True, notes=False)
+            try:
+                signals.enter(CancelSignals.UNLOAD)
+                sink.ctl.shutdown(None, quiet=True, notes=False)
+            except KeyboardInterrupt:
+                logger.debug("headless: a signal ended the wait for the unload")
+            finally:
+                signals.hold()
