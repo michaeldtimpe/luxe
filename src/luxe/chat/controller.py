@@ -332,17 +332,18 @@ def model_origin_notice(slots, status=None) -> str:
             f"[{colour}]{org.glyph} {org.describe()}[/]")
 
 
-def banner_markup(session_id: str) -> str:
+def banner_markup(session_id: str, *, guest: bool = False) -> str:
     """The startup banner, one format for both front-ends: app name (no mode —
     that's in the status bar) · version + clean/dirty state · session · /help.
-    C3: the build (git short-SHA[+dirty]) makes a run traceable to a commit."""
+    C3: the build (git short-SHA[+dirty]) makes a run traceable to a commit.
+    A guest is not shown the session id."""
     from luxe.buildinfo import version_parts
 
     sha, dirty = version_parts()
     state = "[yellow](dirty)[/]" if dirty else "[dim green](clean)[/]"
     return (rainbow_banner("luxe")
             + f"  [dim]· version {sha}[/] {state} "
-            + f"[dim]· session {session_id} · /help[/]")
+            + f"[dim]· {'' if guest else f'session {session_id} · '}/help[/]")
 
 
 def agents_md_notice_markup(session: ChatSession) -> str:
@@ -458,6 +459,7 @@ class StartupFlags:
     in_browser: bool = False           # served by `luxe webui`: no voice there
     guest: bool = False                # --guest (chat/posture.py)
     guest_ref: str = ""                # --guest-ref, for the session's meta.json
+    web_owner: bool = False            # --web-owner (chat/posture.py)
 
 
 def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
@@ -469,6 +471,8 @@ def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
         flags = replace(flags, dev_mode=False, start_web=False, start_write=False,
                         start_bash=False, mcp_only=False, mcp_approve="off",
                         mcp_unattached=(), mcp_config_flag="")
+    elif flags.web_owner:
+        session.web_owner = True    # from here on it decides the switches below
     session.mcp_only = flags.mcp_only
     session.mcp_unattached = list(flags.mcp_unattached)
     session.mcp_config_flag = flags.mcp_config_flag
@@ -623,6 +627,7 @@ class ChatController:
             backend_name=slots.backend_name,
             base_url=slots.backend.base_url,
             guest=session.guest, guest_ref=self.guest_ref,
+            web_owner=session.web_owner,
         )
         session.session_id = meta.session_id
         self.dbglog = debuglog.install(session_store.session_dir(meta.session_id))
@@ -799,6 +804,10 @@ class ChatController:
             self.log.debug("chat %s ended after quit", what, exc_info=True)
             return
         exc_line = note_turn_crash(self.session, what)
+        if self.session.guest:      # the exception text names paths and endpoints
+            sink.print(Text(f"✗ {posture.GUEST_CRASH}", style="red"))
+            self._report_failed(sink, "crash", posture.GUEST_CRASH, None)
+            return
         sink.print(Text(f"✗ {what} failed: {exc_line}", style="red"))
         sink.print(sink.crash_hint)
         if (kept := attachments_kept_note(self.session)):
@@ -1051,6 +1060,8 @@ class ChatController:
         if not noted:
             return None
         reason, hint = noted
+        if self.session.guest:
+            return AbortReport(reason=reason, hint=None, ctx_line="", kept="")
         return AbortReport(reason=reason, hint=hint,
                            ctx_line=aborted_ctx_line(outcome.result, outcome.num_ctx),
                            kept=attachments_kept_note(self.session))

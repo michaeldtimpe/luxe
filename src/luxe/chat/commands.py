@@ -177,18 +177,23 @@ def _degrease(line: str) -> str:
     return s
 
 
-def is_command(line: str) -> bool:
+def is_command(line: str, *, guest: bool = False) -> bool:
     """A leading `/` is a command UNLESS the first token is not a known
     command AND looks like a filesystem path (a second `/`, or it exists on
     disk) — pasting `/Users/me/Downloads` used to error as an unknown
     command with no way to send it (2026-07-31). A path-free unknown token
-    (`/writ`) still routes to dispatch so typos get the error, not the model."""
+    (`/writ`) still routes to dispatch so typos get the error, not the model.
+
+    For a `guest` the disk is never looked at, because the answer would tell
+    them whether a path exists: one word is always a command."""
     s = _degrease(line)
     if not s.startswith("/"):
         return False
     head = s.split()[0].lower()
     if head in _handlers():
         return True
+    if guest:
+        return len(s.split()) == 1 or "/" not in head[1:]
     import os
     if "/" in head[1:] or os.path.exists(os.path.expanduser(s.split()[0])):
         return False
@@ -220,6 +225,9 @@ def dispatch(line: str, ctx: CommandContext) -> CommandResult:
     fn = _handlers().get(cmd)
     if guest and fn is not None and not posture.command_allowed(cmd):
         ctx.console.print(f"[yellow]· {escape(posture.refusal(cmd))}[/]")
+        return CommandResult(handled=True)
+    if ctx.session.web_owner and (refused := posture.web_owner_refusal(cmd, args)):
+        ctx.console.print(f"[yellow]· {escape(refused)}[/]")
         return CommandResult(handled=True)
     if fn is None:
         # Under pressure a typo costs a round trip through /help. Name the
@@ -369,6 +377,10 @@ def _help(args, ctx: CommandContext) -> CommandResult:
             if not posture.command_allowed(name):
                 continue
             desc = posture.GUEST_HELP.get(name, desc)
+        elif ctx.session.web_owner:
+            if posture.web_owner_refusal(name.split()[0], []):
+                continue
+            cmd_args, desc = posture.WEB_OWNER_HELP.get(name, (cmd_args, desc))
         sig = f"[cyan]{name}[/]"
         if cmd_args:
             # escape literal []-placeholders so Rich doesn't eat them as markup

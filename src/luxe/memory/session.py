@@ -52,11 +52,18 @@ class SessionMeta:
     # reference the server passed. Absent from every other session's file.
     guest: bool = False
     guest_ref: str = ""
+    # `luxe chat --web-owner`: the operator in a browser; `guest_ref` names the
+    # device the same way.
+    web_owner: bool = False
 
     def to_dict(self) -> dict:
         d = asdict(self)
         if not self.guest:
-            del d["guest"], d["guest_ref"]
+            del d["guest"]
+        if not self.web_owner:
+            del d["web_owner"]
+        if not (self.guest or self.web_owner):
+            del d["guest_ref"]
         return d
 
     @classmethod
@@ -89,6 +96,7 @@ def new_session(
     base_url: str = "",
     guest: bool = False,
     guest_ref: str = "",
+    web_owner: bool = False,
 ) -> SessionMeta:
     meta = SessionMeta(
         repo_path=repo_path,
@@ -100,6 +108,7 @@ def new_session(
         base_url=base_url,
         guest=guest,
         guest_ref=guest_ref,
+        web_owner=web_owner,
     )
     # Ephemeral sessions still get an id — it keys the in-memory session and
     # every log line — but nothing lands on disk.

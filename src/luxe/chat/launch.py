@@ -293,8 +293,14 @@ def _shared_chat_options(f):
                           "machine's notes or settings in the prompt. Nothing "
                           "typed in the session changes that. Recorded like any "
                           "session, and says so. `luxe chat` only."),
+        click.option("--web-owner", "web_owner", is_flag=True, default=False,
+                     help="Your own chat, served to your browser: an ordinary "
+                          "session in which write tools, the shell and gated "
+                          "MCP tools cannot be turned on, and commands that act "
+                          "on this machine are refused. Nothing typed in the "
+                          "session changes that. `luxe chat` only."),
         click.option("--guest-ref", "guest_ref", default=None, metavar="ID",
-                     help="With --guest: an opaque id stored with the recorded "
+                     help="With --guest or --web-owner: an opaque id stored with the recorded "
                           "session (at most 64 of A-Z a-z 0-9 _ -). Not a "
                           "secret: never pass a token."),
         click.option("--ephemeral", "ephemeral", is_flag=True, default=False,
@@ -344,7 +350,7 @@ def _run_interactive(*, print_prompt: str | None = None,
                      output_mode: str | None = None, **options) -> None:
     """Body of `luxe chat` / `luxe code`: a session for a person, or with `-p`
     one turn for a script (exits with its code)."""
-    _check_guest(options, print_prompt)
+    _check_posture(options, print_prompt)
     if print_prompt is not None:
         sys.exit(_run_one_shot(print_prompt, output_mode or "text", options))
     if output_mode is not None:
@@ -361,15 +367,45 @@ _NOT_GUEST = {
 }
 
 
-def _check_guest(options: dict, print_prompt: str | None) -> None:
-    """`--guest` against flags that contradict it, and `--guest-ref` (exit 2)."""
+#: The same for `--web-owner`.
+_NOT_WEB_OWNER = {
+    "start_write": "luxe code", "guest": "--guest", "write": "--write",
+    "bash": "--bash", "dev_mode": "--dev",
+}
+
+
+def _check_posture(options: dict, print_prompt: str | None) -> None:
+    """`--guest` and `--web-owner` against flags that contradict them, and
+    `--guest-ref` (exit 2)."""
     from luxe.chat import posture
 
+    if options.get("web_owner"):
+        _check_web_owner(options, print_prompt)
+    elif options.get("guest"):
+        _check_guest(options, print_prompt)
+    elif options.get("guest_ref") is not None:
+        raise click.UsageError("--guest-ref needs --guest or --web-owner")
     ref = options.get("guest_ref")
-    if not options.get("guest"):
-        if ref is not None:
-            raise click.UsageError("--guest-ref needs --guest")
-        return
+    if ref is not None and not posture.valid_ref(ref):
+        raise click.UsageError(
+            "--guest-ref takes 1 to 64 characters of A-Z a-z 0-9 _ -")
+
+
+def _check_web_owner(options: dict, print_prompt: str | None) -> None:
+    clash = [flag for name, flag in _NOT_WEB_OWNER.items() if options.get(name)]
+    if print_prompt is not None:
+        clash.append("-p")
+    if options.get("mcp_approve") == "all":
+        clash.append("--mcp-approve all")
+    if clash:
+        raise click.UsageError(
+            f"--web-owner cannot be combined with {', '.join(clash)}")
+    if options.get("mcp_servers") and not options.get("mcp_read_only"):
+        raise click.UsageError("--web-owner takes --mcp only with --mcp-read-only: "
+                               "gated MCP tools change other systems")
+
+
+def _check_guest(options: dict, print_prompt: str | None) -> None:
     clash = [flag for name, flag in _NOT_GUEST.items()
              if options.get(name) not in (None, False, ())]
     ctx = click.get_current_context(silent=True)
@@ -380,9 +416,6 @@ def _check_guest(options: dict, print_prompt: str | None) -> None:
         clash.append("-p")
     if clash:
         raise click.UsageError(f"--guest cannot be combined with {', '.join(clash)}")
-    if ref is not None and not posture.valid_ref(ref):
-        raise click.UsageError(
-            "--guest-ref takes 1 to 64 characters of A-Z a-z 0-9 _ -")
 
 
 def _claim_stdout() -> int:
@@ -527,6 +560,7 @@ def _run_session(
     budget_usd: float | None = None,
     one_shot: _OneShot | None = None,
     guest: bool = False, guest_ref: str | None = None,
+    web_owner: bool = False,
 ) -> int:
     """Startup, the session and teardown, whichever front end draws it. The
     process exit code: 0, or a one-shot's own."""
@@ -609,7 +643,7 @@ def _run_session(
 
         if mcp_servers:
             mcp_mgr = _start_mcp(mcp_servers, mcp_config_path,
-                                 read_only=mcp_read_only, signals=signals)
+                                 read_only=mcp_read_only or web_owner, signals=signals)
         if mcp_approve is not None:
             from luxe.chat.cmd_toggles import mcp_mode_line
             console.print(mcp_mode_line(mcp_approve))
@@ -628,7 +662,7 @@ def _run_session(
             mcp_config_flag=_mcp_config_flag(mcp_config_path),
             voice=voice, voice_budget_usd=voice_budget_usd, budget_usd=budget_usd,
             in_browser=_served_by_textual(),
-            guest=guest, guest_ref=guest_ref or "")
+            guest=guest, guest_ref=guest_ref or "", web_owner=web_owner)
         on_project = attached.attach if not guest else None
         if one_shot is not None:
             from luxe.chat.headless import run_headless

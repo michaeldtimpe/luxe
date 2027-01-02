@@ -437,7 +437,7 @@ class ChatApp(App):
         if self.session.guest:
             log.write(recorded_notice_markup())     # before anything else
         # Shared banner format with the line REPL (controller.banner_markup).
-        log.write(banner_markup(self.session.session_id))
+        log.write(banner_markup(self.session.session_id, guest=self.session.guest))
         if (agents_notice := agents_md_notice_markup(self.session)):
             log.write(agents_notice)
         if self.session.mcp_only:
@@ -610,7 +610,7 @@ class ChatApp(App):
     def _dispatch_line(self, display: str, message: str | None = None) -> None:
         message = display if message is None else message
         self.write(Text(f"❯ {display}", style="bold"))
-        if cmd.is_command(message):
+        if cmd.is_command(message, guest=self.session.guest):
             self._run_command(message)
         else:
             self._run_turn(message)

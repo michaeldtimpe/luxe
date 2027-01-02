@@ -398,7 +398,9 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     elif research or (pinned is None and not plan_mode
                       and not session.goal_active):
         role_cfg = role_cfg.model_copy(update={
-            "system_prompt_id": prompts_mod.chat_persona_id(model),
+            "system_prompt_id": (prompts_mod.web_owner_persona_id(model)
+                                 if session.web_owner
+                                 else prompts_mod.chat_persona_id(model)),
             "task_prompt_id": "chat_conversational",
             "task_overlay_id": "",
         })
@@ -534,6 +536,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # need `/mcp ask|all`, NOT /write, and never run in a `/plan` draft. Withheld
     # entirely for a model whose template can't call tools.
     mcp_surface = mcptools.active() if not session.guest else None
+    if session.web_owner:
+        mcp_surface = posture.drop_gated_mcp(mcp_surface)
     mutating_tools = (mcp_surface.mutating_names if mcp_surface is not None
                       else frozenset())
     mcp_on = session.mcp_mode != "off"
@@ -573,6 +577,9 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # only GUEST_TOOLS are offered, and any other name is an unknown tool.
     if session.guest:
         extra_tool_defs, extra_tool_fns = posture.filter_tools(
+            extra_tool_defs, extra_tool_fns)
+    elif session.web_owner:     # the stubs go too: they name a switch it lacks
+        extra_tool_defs, extra_tool_fns = posture.filter_web_owner_tools(
             extra_tool_defs, extra_tool_fns)
     # Outermost: a guarded call is refused without asking anybody.
     extra_tool_fns = guard.wrap(extra_tool_fns)
@@ -869,12 +876,12 @@ def note_aborted_turn(session, slots, result) -> tuple[str, str | None] | None:
     # (…)" is not one. Keyed on the reason text the way `agents/outcomes.py`
     # classifies the same field.
     if not is_backend_abort(result):
-        return reason, None
+        return (posture.GUEST_ABORT if session.guest else reason), None
     # The loop CONTAINS backend exceptions (`loop.py`, `except Exception` around
     # `backend.chat`), so the front-ends' `except BackendError` branches never
     # see a failure raised mid-turn — the self-repair and manifest auto-degrade
     # they call were unreachable from a real turn. Run the same sequence here.
-    return _for_reader(session, reason, recover_backend_failure(slots, reason))
+    return _recover_for_reader(session, slots, reason)
 
 
 def is_backend_abort(result) -> bool:
@@ -898,13 +905,23 @@ def recover_backend_failure(slots, reason: str) -> str | None:
             or slots.unreachable_hint())
 
 
-def _for_reader(session, text: str, hint: str | None) -> tuple[str, str | None]:
-    """A backend failure as this session's reader may see it. The text names the
-    endpoint and the hint names commands, so a guest gets neither; the callers
-    have already put the text in the transcript and debug.log."""
+def _recover_for_reader(session, slots, text: str) -> tuple[str, str | None]:
+    """Run the recovery this session may run; the failure as its reader may see
+    it. A guest starts none: a restart hits everybody on the server, and the
+    fallback is another model in the operator's memory. Nor is a guest shown the
+    text, which names the endpoint; the callers have already put it in the
+    transcript and debug.log."""
+    from luxe.repair import looks_stale
     if session.guest:
-        return "the model server could not finish this turn; try again later", None
-    return text, hint
+        return posture.GUEST_SERVER_FAILURE, None
+    if session.web_owner:       # may change model, never restart the server
+        hint = slots.note_turn_failure() or slots.unreachable_hint()
+        if looks_stale(text):
+            hint = " · ".join(filter(None, (
+                "the model server needs a restart: run `luxe repair` on the host",
+                hint)))
+        return text, hint
+    return text, recover_backend_failure(slots, text)
 
 
 def note_backend_error(session, slots, exc) -> tuple[str, str | None]:
@@ -918,7 +935,7 @@ def note_backend_error(session, slots, exc) -> tuple[str, str | None]:
     session_store.append_turn(session.session_id, "error",
                               text=text, model=slots.backend.model)
     restore_attachments(session)
-    return _for_reader(session, text, recover_backend_failure(slots, text))
+    return _recover_for_reader(session, slots, text)
 
 
 def note_turn_crash(session, what: str = "turn") -> str:

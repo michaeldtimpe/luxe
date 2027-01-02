@@ -198,6 +198,21 @@ def guest_persona_id(model_id: str) -> str:
     return f"{_GUEST_PERSONA_PREFIX}{(model_id or '').strip()}"
 
 
+#: `luxe chat --web-owner`: the conversational persona, minus its promise that
+#: the user can turn write mode on. Rendered on demand, as above.
+_WEB_OWNER_PERSONA_PREFIX = "chat_web_owner@"
+
+_WEB_OWNER_SYSTEM_BODY = _CHAT_SYSTEM_BODY.partition("- You can do real work here")[0] + """\
+- You can read files here, but not change them or run commands. For a change,
+  show the edit as text; /plan drafts a larger one.
+"""
+
+
+def web_owner_persona_id(model_id: str) -> str:
+    """System prompt id for a conversational turn of a `--web-owner` session."""
+    return f"{_WEB_OWNER_PERSONA_PREFIX}{(model_id or '').strip()}"
+
+
 # Skeleton-first directive for SoT variant — appended to baseline system.
 _SOT_APPENDIX = """\
 
@@ -639,6 +654,10 @@ GUIDE_WEB_OFF = (
     "downloads, and the user turns them on with /web. Downloading a video or "
     "file needs /web and /write."
 )
+GUIDE_WEB_OFF_NO_WRITE = (      # a session that cannot turn write tools on
+    "Web tools are off: luxe has web search, page reading and a browser page, "
+    "and the user turns them on with /web."
+)
 GUIDE_BASH_ALLOWLIST = (
     "The shell is limited to an allowlist of programs. To run any other "
     "program, the user types /bash."
@@ -658,6 +677,7 @@ GUIDE_CLOSING = (
 
 
 def session_guide(*, web_off: bool, bash_allowlisted: bool,
+                  can_write: bool = True,
                   mcp_servers: list[tuple[str, str]] = (),
                   mcp_config: str = "", notes: list[str] = ()) -> str:
     """The guide text, "" when nothing applies. `mcp_servers` is (name,
@@ -665,7 +685,7 @@ def session_guide(*, web_off: bool, bash_allowlisted: bool,
     `--mcp-config` path, "" for the default file."""
     parts: list[str] = []
     if web_off:
-        parts.append(GUIDE_WEB_OFF)
+        parts.append(GUIDE_WEB_OFF if can_write else GUIDE_WEB_OFF_NO_WRITE)
     if bash_allowlisted:
         parts.append(GUIDE_BASH_ALLOWLIST)
     if mcp_servers:
@@ -966,6 +986,16 @@ GUEST_CHAT_HINT = (
     "MCP access, and nothing typed here can turn any of it on, so do not tell "
     "the user to switch something on or to run a command. The chat is recorded "
     "on the host and its operator can read it."
+)
+
+#: In place of READ_ONLY_CHAT_HINT in a `--web-owner` session.
+WEB_OWNER_CHAT_HINT = (
+    "This session is served to the user's browser and is read-only: creating, "
+    "editing and deleting files, running commands and downloading are off, and "
+    "nothing typed here can turn them on, so do not tell the user to switch "
+    "them on. luxe itself can do all of it in a session started in a terminal "
+    "on the host. If the request needs a change, do the read-only analysis, "
+    "show the exact edit or command as text, and say that it was not applied."
 )
 
 MCP_ONLY_PLAN_HINT = (
@@ -1500,6 +1530,13 @@ def get(prompt_id: str) -> PromptVariant:
             system=_mcp_only_system_for(prompt_id[len(_GUEST_PERSONA_PREFIX):],
                                         _GUEST_SYSTEM_BODY),
             task_prefix=_MCP_ONLY_TASK_PREFIX,
+        )
+    if prompt_id.startswith(_WEB_OWNER_PERSONA_PREFIX):
+        mid = prompt_id[len(_WEB_OWNER_PERSONA_PREFIX):]
+        return PromptVariant(
+            system=(_chat_identity_for(mid) if mid else _CHAT_IDENTITY_LUXE)
+            + _WEB_OWNER_SYSTEM_BODY,
+            task_prefix=_CHAT_TASK_PREFIX,
         )
     if prompt_id not in PROMPT_REGISTRY:
         raise KeyError(
