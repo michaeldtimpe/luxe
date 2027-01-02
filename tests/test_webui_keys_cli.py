@@ -169,7 +169,9 @@ def test_list_and_revoke():
     put(KEY_B, "phone", "device", role="owner")
     with pytest.raises(CounterRefused):
         Store().bump_counter(KEY_B, 1)
-    lines = luxe("keys", "list").output.splitlines()
+    res = luxe("keys", "list")
+    assert res.stderr.startswith("Note: login with a key is off unless the server was started with --login key")
+    lines = res.stdout.splitlines()
     assert lines[0].split() == ["ID", "LABEL", "KIND", "ROLE", "SITE", "ENROLLED"]
     assert lines[1].split()[:5] == ["QUFBQUFBQUFB...", "blue", "hardware", "guest", "example.com"]
     assert lines[2].split()[:4] == [KEY_B, "phone", "device", "owner"] and "WARNING" in lines[2]
@@ -190,7 +192,7 @@ def test_a_damaged_store_is_one_line(home):
     put()
     (home / ".luxe" / "webui" / "credentials.json").write_text("{}")
     res = luxe("keys", "list")
-    assert res.exit_code == 1 and len(res.output.splitlines()) == 1
+    assert res.exit_code == 1 and len(res.output.splitlines()) == 2     # the note about `--login`, and this
 
 
 def test_logout_all_ends_the_sessions_of_a_running_server(world):  # noqa: F811

@@ -28,6 +28,7 @@ from luxe.cli.chat import chat_cmd, code_cmd
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8766  # 8000 is oMLX, 8765 is `luxe serve --transport sse`
 DEFAULT_GATED_PORT = 8767
+GATED_CHILD = "luxe.webui.child"
 
 # Development only: the gated port would serve the full posture (/write, /bash,
 # the host's files) to everybody who can log in. It does nothing once `luxe
@@ -59,10 +60,11 @@ def _check_public_url(_ctx, _param, value: str | None) -> str | None:
     return value.rstrip("/")
 
 
-def _session_command(sub: str, repo: str | None, extra: tuple[str, ...]) -> str:
+def _session_command(sub: str, repo: str | None, extra: tuple[str, ...],
+                     module: str = "luxe.cli") -> str:
     """The shell line textual-serve runs for each tab: THIS interpreter's luxe,
     never a `luxe` from PATH. `-P` keeps the cwd off sys.path."""
-    argv = [sys.executable, "-P", "-m", "luxe.cli", sub]
+    argv = [sys.executable, "-P", "-m", module, sub]
     if repo is not None:
         argv += ["--repo", repo]
     return shlex.join([*argv, *extra])
@@ -81,13 +83,17 @@ def _gated_session_command(record, role: str, extra: tuple[str, ...] = ()) -> st
 
     `record` is the session's `SessionRecord`. Its `session_id` is the opaque
     reference the child gets; the cookie token is not in the record and must
-    never be on a command line, which every local user can read."""
+    never be on a command line, which every local user can read.
+
+    `luxe.webui.child` is `luxe.cli` plus a word to the server when the
+    person quits, which ends a login made with the host's code."""
     if role == "owner":
         if not _has_web_owner_flag():
             raise NotImplementedError("owner-device sessions are not built yet")
-        return _session_command("chat", None, ("--web-owner", "--guest-ref", record.session_id, *extra))
+        return _session_command("chat", None, ("--web-owner", "--guest-ref", record.session_id, *extra),
+                                GATED_CHILD)
     guest = ("--guest", "--guest-ref", record.session_id) if _has_guest_flag() else ()
-    return _session_command("chat", None, (*guest, *extra))
+    return _session_command("chat", None, (*guest, *extra), GATED_CHILD)
 
 
 def _check_gated_command(extra: tuple[str, ...]) -> None:
@@ -149,7 +155,7 @@ def _guard_origin(server, port: int, public_url: str | None) -> None:
     server.handle_websocket = handle_websocket
 
 
-ADMIN = ("keys", "logout-all", "check")
+ADMIN = ("grant", "requests", "keys", "logout-all", "check")
 
 
 def _run_admin(ctx: click.Context, words: tuple[str, ...]) -> None:
@@ -174,6 +180,9 @@ def _run_admin(ctx: click.Context, words: tuple[str, ...]) -> None:
 @click.option("--gated-port", type=click.IntRange(1, 65535), default=None,
               help="Loopback port for the reverse proxy; only with --public-url."
                    f"  [default: {DEFAULT_GATED_PORT}]")
+@click.option("--login", type=click.Choice(["grant", "key", "both"]), default=None,
+              help="How the gated port lets a browser in: a code from `luxe webui grant` "
+                   "on this host, an enrolled key, or either.  [default: grant]")
 @click.option("--no-local", is_flag=True,
               help="Serve the gated port alone.")
 @click.option("--code", "use_code", is_flag=True,
@@ -182,7 +191,7 @@ def _run_admin(ctx: click.Context, words: tuple[str, ...]) -> None:
 @click.argument("extra", nargs=-1, type=click.UNPROCESSED)
 @click.pass_context
 def webui_cmd(ctx: click.Context, port: int, public_url: str | None, gated_port: int | None,
-              no_local: bool, use_code: bool, repo: str | None,
+              login: str | None, no_local: bool, use_code: bool, repo: str | None,
               extra: tuple[str, ...]):
     """Use `luxe chat` / `luxe code` from a browser (trial). Loopback only.
 
@@ -190,6 +199,8 @@ def webui_cmd(ctx: click.Context, port: int, public_url: str | None, gated_port:
 
     \b
     The gated port's login:
+      luxe webui grant [TAG]             let in the browser that shows TAG
+      luxe webui requests                who is waiting to be let in
       luxe webui keys add --label NAME   enroll a key (also: list, revoke)
       luxe webui logout-all              end every login
       luxe webui check PUBLIC_URL        does the proxy reach the right port?"""
@@ -201,8 +212,9 @@ def webui_cmd(ctx: click.Context, port: int, public_url: str | None, gated_port:
         click.echo(f"textual-serve is not installed. Run: {_SYNC}", err=True)
         sys.exit(2)
 
-    if public_url is None and (no_local or gated_port is not None):
-        raise click.UsageError("--gated-port and --no-local need --public-url")
+    if public_url is None and (no_local or gated_port is not None or login is not None):
+        raise click.UsageError("--gated-port, --login and --no-local need --public-url")
+    login = login or "grant"
     if no_local and (use_code or repo is not None):
         raise click.UsageError("--code and --repo are for the local port, which "
                                "--no-local leaves out")
@@ -233,13 +245,14 @@ def webui_cmd(ctx: click.Context, port: int, public_url: str | None, gated_port:
     if public_url:
         store = Store()
         try:
-            enrolled = store.load().values()
+            enrolled = store.load().values() if login != "grant" else ()
+            store.requests()
         except StoreError as e:
             click.echo(f"cannot serve: {e}", err=True)
             sys.exit(1)
         gated = {"command_for": lambda record, role: _gated_session_command(record, role, extra),
                  "gated_port": gated_port, "site": parse_public_url(public_url),
-                 "store": store}
+                 "store": store, "login": login}
         site = gated["site"]
         usable = sum(c.rp_id == site.rp_id for c in enrolled)
     ui = serve.WebUI(local_command=None if no_local else _session_command(sub, repo, extra),
@@ -259,12 +272,15 @@ def webui_cmd(ctx: click.Context, port: int, public_url: str | None, gated_port:
     if public_url:
         say(f"public URL: {public_url}, with a login. The reverse proxy must "
             f"forward it to http://{HOST}:{gated_port}")
+        if login != "key":
+            say(f"To let a browser in: open {public_url}/login there, press \"Request access\", and run "
+                "here in another terminal: luxe webui grant TAG")
         if usable < len(enrolled):
             say(f"{len(enrolled) - usable} enrolled keys are for another host name and do not "
                 f"work for {site.rp_id}.")
-        if not usable:
-            say("Nobody can log in yet: no key is enrolled for this name. Run in another "
-                "terminal: luxe webui keys add --label NAME")
+        if login != "grant" and not usable:
+            say(("Nobody can log in yet: no" if login == "key" else "No") + " key is enrolled for this "
+                "name. Run in another terminal: luxe webui keys add --label NAME")
         if not _has_guest_flag():
             say(f"DEVELOPMENT ONLY ({WITHOUT_GUEST}=1): the gated port serves the "
                 "FULL posture, /write and /bash included.")

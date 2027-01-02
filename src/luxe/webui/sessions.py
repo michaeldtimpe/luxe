@@ -23,7 +23,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-KINDS = ("hardware", "device")
+KINDS = ("hardware", "device", "grant")     # "grant": a code from the host's terminal, no key
 ROLES = ("guest", "owner")
 LIFETIME_SECONDS = 12 * 3600.0
 IDLE_SECONDS = 2 * 3600.0
@@ -163,7 +163,7 @@ class Sessions:
             expires_monotonic=mono + self._lifetime,
             last_open_wall=wall,
             last_open_monotonic=mono,
-            role=role if role in ROLES and kind == "device" else "guest",
+            role=role if role in ROLES and kind != "hardware" else "guest",
         )
         with self._lock:
             live = [r for r in self._records.values() if not self._expired(r, now)]

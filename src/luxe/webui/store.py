@@ -1,4 +1,4 @@
-"""What the webui login keeps on disk: credentials, the enrollment window, the audit log.
+"""What the webui login keeps on disk: access requests, credentials, the enrollment window, the audit log.
 
 Everything lives in `<luxe home>/webui/` (folder 0700, files 0600):
 
@@ -6,6 +6,8 @@ Everything lives in `<luxe home>/webui/` (folder 0700, files 0600):
                       A reader of this file cannot log in with it; a writer could enroll himself, so what
                       matters is that nobody else can write it.
     window.json       the open enrollment window, if there is one. A salted hash of the code, never the code.
+    requests.json     who asked for access with the login page's button, and what the host granted. Hashes of the
+                      page's handle and of the code, never either one.
     audit.jsonl       append-only, one record per line. The public interface has no free-text field, so chat
                       text, cookies, codes and challenges have no way in.
     logout.json       changes when `luxe webui logout-all` runs; a running server sees that and ends every session.
@@ -13,7 +15,8 @@ Everything lives in `<luxe home>/webui/` (folder 0700, files 0600):
 
 These are service state, not records of a chat, so `luxe.ephemeral` does not apply to them.
 
-Two processes share the folder: the server (counters, enrollment) and the CLI (windows, revocation). Every
+Two processes share the folder: the server (requests, counters, enrollment) and the CLI (grants, windows,
+revocation). Every
 read-change-write holds one exclusive flock from the read to the last fsync. Calls block on the disk and on
 that lock, so an async caller runs them in a thread.
 
@@ -47,25 +50,35 @@ ROLES = ("guest", "owner")
 WINDOW_TTL_S = 600
 MAX_TTL_S = 3600
 MAX_WRONG_CODES = 5
+REQUEST_TTL_S = 600
+MAX_REQUESTS = 8
+MAX_REQUESTS_PER_ADDRESS = 2
+GRANT_KIND = "grant"            # of a session and in the audit log; never of a credential
+GRANT_ID = "grant:"             # + the tag: the credential id of such a session. No real id has a ":".
 
 CREDENTIALS, WINDOW, AUDIT, LOCK = "credentials.json", "window.json", "audit.jsonl", "lock"
-LOGOUT = "logout.json"
+LOGOUT, REQUESTS = "logout.json", "requests.json"
 
 # Everything an audit record can hold. `reason` is always a word from a fixed set.
-AUDIT_KEYS = ("time", "event", "credential_id", "label", "kind", "role", "forwarded_for", "reason")
+AUDIT_KEYS = ("time", "event", "credential_id", "label", "kind", "role", "forwarded_for", "browser",
+              "reason")
 AUDIT_EVENTS = ("login", "refusal", "enrollment", "revocation", "window_opened", "window_closed",
-                "window_failed", "counter_warning", "logout_all")
+                "window_failed", "counter_warning", "logout_all", "access_request", "access_granted",
+                "access_withdrawn", "access_failed", "access_closed")
 # Events a caller reports; the store writes the others itself, next to the change they describe.
 CALLER_EVENTS = ("login", "refusal")
 REFUSAL_REASONS = ("unknown-credential", "bad-signature", "bad-challenge", "wrong-origin", "wrong-kind",
-                   "no-user-verification", "unsupported-key", "counter", "window", "rate-limited", "store", "other")
+                   "no-user-verification", "unsupported-key", "counter", "window", "rate-limited", "store", "other",
+                   "no-request", "not-granted", "wrong-code", "requests-full")
 
 # 12 characters of 5 bits. No I, L, O or U, so a code survives being read aloud and retyped.
 _CODE_CHARS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _CODE_LEN = 12
+_TAG_CHARS = _CODE_CHARS[2:]    # and no 0 or 1, because a tag is compared by eye
+_TAG_LEN = 5
 
 _MAX_FILE = 1 << 20
-_TEMP = re.compile(r"\.(?:credentials|window|logout)\.json\.[0-9a-f]{16}\.tmp")
+_TEMP = re.compile(r"\.(?:credentials|window|logout|requests)\.json\.[0-9a-f]{16}\.tmp")
 _RP_ID = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?")
 _TIME = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -102,6 +115,14 @@ class WindowRefused(StoreError):
         self.reason, self.attempts_left = reason, attempts_left
 
 
+class RequestRefused(StoreError):
+    """No access. `reason`: no-request, not-granted, wrong-code; or requests-full, rate-limited for a new one."""
+
+    def __init__(self, reason: str):
+        super().__init__(f"access request refused: {reason}")
+        self.reason = reason
+
+
 @dataclass(frozen=True)
 class Credential:
     id: str                 # base64url without padding
@@ -133,6 +154,34 @@ class OpenedWindow:
     code: str = field(repr=False)
     window: Window
     replaced: bool          # an earlier window was still on disk and is now void
+
+
+@dataclass(frozen=True)
+class AccessRequest:
+    """One press of "Request access", as the server and the CLI may see it: no handle, no code, no hash.
+
+    `address` and `browser` are what the proxy and the browser said. They are for a person to read.
+    """
+    id: str
+    tag: str
+    address: str | None
+    browser: str
+    asked_at: float         # wall clock, as `expires_at`
+    expires_at: float
+    grant_id: str | None = None     # the three are set once the host has granted it
+    role: str | None = None
+    label: str | None = None
+
+    @property
+    def credential_id(self) -> str:
+        return GRANT_ID + self.tag
+
+
+@dataclass(frozen=True)
+class GrantedAccess:
+    code: str = field(repr=False)
+    request: AccessRequest
+    replaced: bool          # the request had a code already, which is now void
 
 
 class AuditLog(NamedTuple):
@@ -310,10 +359,54 @@ def _address(v: str | None) -> str | None:
         return "not-an-address"
 
 
+def address_group(address: str | None) -> str | None:
+    """What the limits count by. One IPv6 customer has at least a /64."""
+    if address is None or ":" not in address:
+        return address
+    return str(ipaddress.ip_network(f"{address}/64", strict=False))
+
+
+def _new_code() -> str:
+    plain = "".join(secrets.choice(_CODE_CHARS) for _ in range(_CODE_LEN))
+    return "-".join(plain[i:i + 4] for i in range(0, _CODE_LEN, 4))
+
+
+def _hash_handle(handle: str) -> str:
+    """No salt: a handle is 32 random bytes, not something a person types."""
+    return hashlib.sha256(handle.encode("utf-8", "replace")).hexdigest()
+
+
 def _hash_code(code: str, salt: str) -> str:
     """Of the code as typed: case, spaces and hyphens do not matter, nor O for 0 and I or L for 1."""
     plain = re.sub(r"[\s-]", "", code[:200]).upper().translate(str.maketrans("OIL", "011"))
     return hashlib.sha256(f"{salt}:{plain}".encode("utf-8", "replace")).hexdigest()
+
+
+def _is_request(row: object) -> bool:
+    hexes = lambda n: lambda v: isinstance(v, str) and re.fullmatch(rf"[0-9a-f]{{{n}}}", v) is not None  # noqa: E731
+    number = lambda v: type(v) in (int, float)      # noqa: E731
+    grant: dict[str, Callable[[Any], bool]] = {
+        "id": hexes(16), "role": lambda v: v in ROLES, "label": lambda v: v is None or _is_label(v),
+        "salt": hexes(32), "code_sha256": hexes(64)}
+    shape: dict[str, Callable[[Any], bool]] = {
+        "id": hexes(16), "handle_sha256": hexes(64),
+        "tag": lambda v: isinstance(v, str) and len(v) == _TAG_LEN and set(v) <= set(_TAG_CHARS),
+        "address": lambda v: v is None or (isinstance(v, str) and _address(v) == v),
+        "browser": lambda v: _is_label(v) and len(v) <= 40,
+        "opened_at": number, "opened_mono": number, "expires_at": number, "expires_mono": number,
+        "wrong_codes": lambda v: type(v) is int and 0 <= v < MAX_WRONG_CODES,
+        "grant": lambda v: v is None or fits(v, grant)}
+
+    def fits(v: object, shape: dict[str, Callable[[Any], bool]]) -> bool:
+        return isinstance(v, dict) and set(v) == set(shape) and all(ok(v[k]) for k, ok in shape.items())
+
+    return fits(row, shape)
+
+
+def _public_request(row: dict[str, Any]) -> AccessRequest:
+    grant = row["grant"] or {}
+    return AccessRequest(row["id"], row["tag"], row["address"], row["browser"], row["opened_at"],
+                         row["expires_at"], grant.get("id"), grant.get("role"), grant.get("label"))
 
 
 class Store:
@@ -493,9 +586,7 @@ class Store:
             raise ValueError("a recovery window enrolls a hardware key")
         if not _is_role(role, kind):
             raise ValueError("only a device passkey can have the owner role")
-        plain = "".join(secrets.choice(_CODE_CHARS) for _ in range(_CODE_LEN))
-        code = "-".join(plain[i:i + 4] for i in range(0, _CODE_LEN, 4))
-        salt = secrets.token_hex(16)
+        code, salt = _new_code(), secrets.token_hex(16)
         with self._locked():
             try:
                 old = self._read_window()
@@ -621,14 +712,17 @@ class Store:
         row = self._read_window()
         if row is None:
             return None
-        # Written as "still inside", so that a NaN in the file counts as expired.
-        if self._wall() < row["expires_at"] and row["opened_mono"] <= self._mono() < row["expires_mono"]:
+        if self._in_time(row):
             return row
         self._remove_window()
         self._append("window_closed", window=row, reason="expired")
         if expired_raises:
             raise WindowRefused("expired")
         return None
+
+    def _in_time(self, row: dict[str, Any]) -> bool:
+        # Written as "still inside", so that a NaN in the file counts as expired.
+        return self._wall() < row["expires_at"] and row["opened_mono"] <= self._mono() < row["expires_mono"]
 
     def _remove_window(self) -> None:
         with contextlib.suppress(FileNotFoundError):
@@ -639,6 +733,172 @@ class Store:
     def _public(row: dict[str, Any]) -> Window:
         return Window(row["id"], row["kind"], row["label"], row["recover"], row["expires_at"],
                       MAX_WRONG_CODES - row["wrong_codes"], row["role"])
+
+    # ------------------------------------------------------------ access requests
+
+    def add_request(self, *, address: str | None, browser: str) -> tuple[str, AccessRequest]:
+        """A browser asks for access. Returns the handle, which only that page may learn, and the request.
+
+        RequestRefused when the table is full. Nobody's request is dropped for another's: a flood stops new
+        ones for some minutes, but never the one the owner is about to grant.
+        """
+        handle, address = secrets.token_urlsafe(32), _address(address)
+        with self._locked():
+            rows = self._live_requests()
+            group = address_group(address)
+            if group is not None and sum(address_group(r["address"]) == group for r in rows) \
+                    >= MAX_REQUESTS_PER_ADDRESS:
+                raise RequestRefused("rate-limited")
+            if len(rows) >= MAX_REQUESTS:
+                raise RequestRefused("requests-full")
+            tag = None
+            while tag is None or any(r["tag"] == tag for r in rows):
+                tag = "".join(secrets.choice(_TAG_CHARS) for _ in range(_TAG_LEN))
+            wall, mono = self._wall(), self._mono()
+            row = {"id": secrets.token_hex(8), "handle_sha256": _hash_handle(handle), "tag": tag,
+                   "address": address, "browser": browser, "opened_at": wall, "opened_mono": mono,
+                   "expires_at": wall + REQUEST_TTL_S, "expires_mono": mono + REQUEST_TTL_S,
+                   "wrong_codes": 0, "grant": None}
+            if not _is_request(row):
+                raise ValueError("bad browser name")
+            self._save_requests([*rows, row])
+            try:
+                self._append("access_request", request=row, forwarded_for=address, browser=browser)
+            except AuditFailed:
+                self._save_requests(rows)       # nobody will learn this handle
+                raise
+        return handle, _public_request(row)
+
+    def requests(self) -> list[AccessRequest]:
+        """Those that can still be used, oldest first. Changes nothing. No lock, as for `load`."""
+        return [_public_request(r) for r in self._read_requests() if self._in_time(r)]
+
+    def request_state(self, handle: str) -> str:
+        """For the page that holds the handle: "pending", "granted" or "gone"."""
+        row = self._find(self._read_requests(), handle)
+        if row is None or not self._in_time(row):
+            return "gone"
+        return "granted" if row["grant"] else "pending"
+
+    def grant_request(self, request_id: str, *, role: str = "guest", label: str | None = None) -> GrantedAccess:
+        """Make the one-time code for a request that is there; RequestRefused("no-request") when it is not.
+
+        For the command line on the host alone: role and label come from here and from nowhere else. The code
+        lives as long as the request. An earlier code for it is void, but its wrong tries still count.
+        """
+        if role not in ROLES or not (label is None or _is_label(label)):
+            raise ValueError("bad role or label")
+        code, salt = _new_code(), secrets.token_hex(16)
+        with self._locked():
+            rows = self._live_requests()
+            row = next((r for r in rows if r["id"] == request_id), None)
+            if row is None:
+                raise RequestRefused("no-request")
+            replaced = row["grant"] is not None
+            row["grant"] = {"id": secrets.token_hex(8), "role": role, "label": label, "salt": salt,
+                            "code_sha256": _hash_code(code, salt)}
+            self._save_requests(rows)
+            try:
+                self._append("access_granted", request=row)
+            except AuditFailed:
+                row["grant"] = None             # nobody will learn this code
+                self._save_requests(rows)
+                raise
+        return GrantedAccess(code, _public_request(row), replaced)
+
+    def withdraw_grant(self, grant_id: str) -> bool:
+        """Void one code (Ctrl-C). The request stays and can be granted again. False when it was over already."""
+        with self._locked():
+            rows = self._live_requests()
+            row = next((r for r in rows if r["grant"] and r["grant"]["id"] == grant_id), None)
+            if row is None:
+                return False
+            self._save_requests([{**r, "grant": None} if r is row else r for r in rows])
+            self._append("access_withdrawn", request=row)
+            return True
+
+    def deny_request(self, request_id: str) -> bool:
+        """Remove a request, and its code if it has one. False when it is not there any more."""
+        with self._locked():
+            rows = self._live_requests()
+            row = next((r for r in rows if r["id"] == request_id), None)
+            if row is None:
+                return False
+            self._close_request(rows, row, "denied")
+            return True
+
+    def use_code(self, handle: str, code: str, *, forwarded_for: str | None = None) -> AccessRequest:
+        """Spend a request with the code the host made FOR IT. Succeeds once; else RequestRefused.
+
+        The code is compared with that of the request the handle names and no other, so the code of another
+        request is a wrong try here. As in `consume_window`, all of it is on disk before it is answered.
+        """
+        with self._locked():
+            rows = self._live_requests()
+            row = self._find(rows, handle)
+            if row is None:
+                raise RequestRefused("no-request")
+            grant = row["grant"]
+            if grant is None:
+                raise RequestRefused("not-granted")     # nothing to guess at yet, so not a try
+            if hmac.compare_digest(_hash_code(code, grant["salt"]), grant["code_sha256"]):
+                self._close_request(rows, row, "used", forwarded_for)
+                return _public_request(row)
+            row["wrong_codes"] += 1
+            if row["wrong_codes"] < MAX_WRONG_CODES:
+                self._save_requests(rows)
+                self._append("access_failed", request=row, reason="wrong-code", forwarded_for=forwarded_for)
+            else:
+                self._close_request(rows, row, "too-many-wrong-codes", forwarded_for)
+            raise RequestRefused("wrong-code")
+
+    def request_outcome(self, tag: str) -> str | None:
+        """What became of a request that is gone: "login", or the reason it was closed for.
+
+        Under the lock, like `why_closed`, and after the expired ones got their records.
+        """
+        with self._locked():
+            self._live_requests()
+            records = self.read_audit().records
+        last = next((r for r in reversed(records) if r.get("credential_id") == GRANT_ID + tag
+                     and r.get("event") in ("login", "access_closed")), {})
+        return "login" if last.get("event") == "login" else last.get("reason")
+
+    @staticmethod
+    def _find(rows: list[dict[str, Any]], handle: str) -> dict[str, Any] | None:
+        digest = _hash_handle(handle)
+        return next((r for r in rows if hmac.compare_digest(r["handle_sha256"], digest)), None)
+
+    def _read_requests(self) -> list[dict[str, Any]]:
+        if not self._check_folder():
+            return []
+        name = self.folder / REQUESTS
+        obj = _read_json(name)
+        if obj is None:
+            return []
+        if not isinstance(obj, dict) or set(obj) != {"v", "requests"} or type(obj["v"]) is not int \
+                or obj["v"] != 1 or not isinstance(obj["requests"], list) or not all(map(_is_request, obj["requests"])):
+            raise StoreUntrusted(f"{name} does not have the expected shape")
+        return obj["requests"]
+
+    def _save_requests(self, rows: list[dict[str, Any]]) -> None:
+        _save_json(self.folder / REQUESTS, {"v": 1, "requests": rows})
+
+    def _live_requests(self) -> list[dict[str, Any]]:
+        """Those in time. Call with the lock held: expired ones are removed on sight."""
+        rows = self._read_requests()
+        live = [r for r in rows if self._in_time(r)]
+        if len(live) < len(rows):
+            self._save_requests(live)
+            for row in rows:
+                if row not in live:
+                    self._append("access_closed", request=row, reason="expired")
+        return live
+
+    def _close_request(self, rows: list[dict[str, Any]], row: dict[str, Any], reason: str,
+                       forwarded_for: str | None = None) -> None:
+        self._save_requests([r for r in rows if r is not row])
+        self._append("access_closed", request=row, reason=reason, forwarded_for=forwarded_for)
 
     # ------------------------------------------------------------ logout-all
 
@@ -667,11 +927,12 @@ class Store:
     # ------------------------------------------------------------ audit
 
     def audit(self, event: str, *, credential_id: str | None = None, reason: str | None = None,
-              forwarded_for: str | None = None) -> None:
+              forwarded_for: str | None = None, access: AccessRequest | None = None) -> None:
         """Record a login or a refusal; the store records everything else itself.
 
         There is no free-text field. The label comes from the credential file, an id that is not enrolled is
         left out (a stranger chose it), and a forwarded address that is not an address is not repeated.
+        `access` is the granted request behind a login without a key.
         Nothing here limits the rate: a flood of refusals is the caller's to thin out.
         """
         if event not in CALLER_EVENTS:
@@ -683,14 +944,20 @@ class Store:
             if credential_id is not None:
                 with contextlib.suppress(StoreUntrusted):   # "the store is damaged" must still be loggable
                     cred = self.load().get(credential_id)
-            self._append(event, cred=cred, reason=reason, forwarded_for=forwarded_for)
+            self._append(event, cred=cred, reason=reason, forwarded_for=forwarded_for,
+                         request=access and {"tag": access.tag, "grant": {"label": access.label, "role": access.role}})
 
     def _append(self, event: str, *, cred: Credential | None = None, window: dict[str, Any] | None = None,
-                reason: str | None = None, forwarded_for: str | None = None, saved: str | None = None) -> None:
+                request: dict[str, Any] | None = None, reason: str | None = None, forwarded_for: str | None = None,
+                browser: str | None = None, saved: str | None = None) -> None:
         """One line, then fsync. After a torn line (a crash in the middle) start on a fresh one."""
         about = (cred.label, cred.kind, cred.role) if cred else \
             (window["label"], window["kind"], window["role"]) if window else (None, None, None)
-        values = (_iso(self._wall()), event, cred.id if cred else None, *about, _address(forwarded_for), reason)
+        name_of = cred.id if cred else None
+        if request:
+            grant = request["grant"] or {}
+            name_of, about = GRANT_ID + request["tag"], (grant.get("label"), GRANT_KIND, grant.get("role"))
+        values = (_iso(self._wall()), event, name_of, *about, _address(forwarded_for), browser, reason)
         record = {k: v for k, v in zip(AUDIT_KEYS, values, strict=True) if v is not None}
         data = (json.dumps(record) + "\n").encode()
         name = self.folder / AUDIT

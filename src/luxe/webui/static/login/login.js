@@ -1,13 +1,14 @@
 'use strict';
-// The login page. Server data only ever becomes text. Each WebAuthn call hangs on its own button, because a browser
-// may refuse one that does not come from a click.
+// The login page: what every method needs, and the login with a key. The code from the host's terminal is in grant.js,
+// which loads after this file. Server data only ever becomes text. Each WebAuthn call hangs on
+// its own button, because a browser may refuse one that does not come from a click.
 const $ = (id) => document.getElementById(id);
 let busy = false;
 let enrolling = null;  // {kind, label, grant, touch, create}: what the steps have brought so far
 
 // ---------- server
-async function call(url, body) {
-  const options = body && { method: 'POST', body: JSON.stringify(body),
+async function call(url, body, headers) {
+  const options = !body ? { headers } : { method: 'POST', body: JSON.stringify(body),
     headers: { 'Content-Type': 'application/json', 'X-Luxe-Webui': '1' } };
   let answer, data;
   try { answer = await fetch(url, options); } catch (e) { throw new Error('The server did not answer.'); }
@@ -80,29 +81,33 @@ async function readyToCreate() {
   showStep('create-step');
   say('One step is left. The whole enrollment has two minutes.');
 }
-$('code-step').addEventListener('submit', (event) => {
-  event.preventDefault();
-  act(async () => {
-    const { kind, label } = enrolling;
-    const answer = await send('/auth/enroll/start', { code: $('code').value, kind, label });
-    $('code').value = '';
-    enrolling = { kind, label, grant: answer.grant, touch: answer.authorize };
-    if (!answer.authorize) return readyToCreate();
-    showStep('touch-step');
-    say('The code is right. Now touch a security key that is already enrolled.');
+function listen() {
+  $('code-step').addEventListener('submit', (event) => {
+    event.preventDefault();
+    act(async () => {
+      const { kind, label } = enrolling;
+      const answer = await send('/auth/enroll/start', { code: $('code').value, kind, label });
+      $('code').value = '';
+      enrolling = { kind, label, grant: answer.grant, touch: answer.authorize };
+      if (!answer.authorize) return readyToCreate();
+      showStep('touch-step');
+      say('The code is right. Now touch a security key that is already enrolled.');
+    });
   });
-});
-$('touch-step').addEventListener('click', () => act(async () => {
-  const touched = await touch(enrolling.touch);
-  await send('/auth/enroll/authorize', { grant: enrolling.grant, ...touched });
-  await readyToCreate();
-}));
-$('create-step').addEventListener('click', () => act(async () => {
-  const made = await create(enrolling.create);
-  const done = await send('/auth/enroll/finish', { grant: enrolling.grant, ...made });
-  await start();
-  say('"' + done.label + '" is enrolled. You can log in with it now.');
-}));
+  $('touch-step').addEventListener('click', () => act(async () => {
+    const touched = await touch(enrolling.touch);
+    await send('/auth/enroll/authorize', { grant: enrolling.grant, ...touched });
+    await readyToCreate();
+  }));
+  $('create-step').addEventListener('click', () => act(async () => {
+    const made = await create(enrolling.create);
+    const done = await send('/auth/enroll/finish', { grant: enrolling.grant, ...made });
+    await start();
+    say('"' + done.label + '" is enrolled. You can log in with it now.');
+  }));
+  $('with-key').addEventListener('click', () => login('key'));
+  $('with-device').addEventListener('click', () => login('device'));
+}
 
 // ---------- what to show
 async function start() {
@@ -120,11 +125,15 @@ async function start() {
       + ', to be called "' + open.label + '".';
     showStep('code-step');
   }
-  if (!able) say('This browser cannot use security keys.', true);
+  const others = !!state.methods;  // only there when the key is not the one way in
+  if (others && !(able && (enrolled.key || enrolled.device))) say('Request access, then confirm it on the host.');
+  else if (others) say('Request access, or log in with:');
+  else if (!able) say('This browser cannot use security keys.', true);
   else if (enrolled.key || enrolled.device) say('Log in with:');
   else if (open) say('No key is enrolled yet.');
   else say('No key is enrolled. Run this on the host, then reload this page: luxe webui keys add --label NAME');
 }
-$('with-key').addEventListener('click', () => login('key'));
-$('with-device').addEventListener('click', () => login('device'));
-start().catch((e) => say(e.message, true));
+if ($('login')) {  // not on the page when login with a key is off
+  listen();
+  start().catch((e) => say(e.message, true));
+}

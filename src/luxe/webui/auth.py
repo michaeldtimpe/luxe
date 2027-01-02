@@ -3,6 +3,12 @@
 `gate.py` has already applied the Host, Origin, header and size rules to what arrives here. These routes
 answer without a session, so each one assumes a stranger.
 
+**Access requests** are the default login (`--login grant`): the page asks, somebody with a terminal on the host
+makes a code for that one request, and the page sends the code back. All of it is in the store, because the
+terminal is another process. The role comes from the terminal; nothing here reads one from a browser. The rest of
+this file is WebAuthn, whose routes exist only with `--login key` or `both`. A "grant" below (`Grant`, `grants`)
+is the older word for a step of an enrollment; an access request can never become one.
+
 **A challenge** works once, for two minutes, for one action ("login", "enroll-authorize", "enroll-create")
 and for what it was made for (the login button, or the grant). It is named by a random `cid`, and is spent
 before anything in the answer is looked at.
@@ -41,13 +47,17 @@ from aiohttp import web
 from luxe.webui import gate
 from luxe.webui.sessions import SessionLimitError
 from luxe.webui.store import (
+    GRANT_KIND,
+    AccessRequest,
     CounterRefused,
     Credential,
     CredentialGone,
     DuplicateCredential,
+    RequestRefused,
     Store,
     StoreError,
     WindowRefused,
+    address_group as _bucket,
 )
 from luxe.webui.webauthn import MAX_CBOR, MAX_CLIENT_DATA, Bad, b64u_dec, b64u_enc, verify_assertion, verify_registration
 
@@ -65,6 +75,8 @@ MAX_FAILURES_PER_ADDRESS = 20
 MAX_ADDRESSES = 4096
 MAX_AUDITED_PER_MINUTE = 120
 
+METHODS = {"grant": ("grant",), "key": ("key",), "both": ("grant", "key")}     # what `--login` turns on
+
 BUTTONS = {"key": "hardware", "device": "device"}   # what the page's two buttons mean
 
 LOGIN_REFUSED = "Login refused. Try again, or use another key."
@@ -74,6 +86,10 @@ TOO_MANY_TRIES = "Too many tries from this address. Wait five minutes."
 TOO_MANY_LOGINS = "Too many open logins. Log out elsewhere, or run on the host: luxe webui logout-all"
 NO_KEY_TO_TOUCH = ("This needs the touch of an enrolled security key, and none is enrolled for this site. "
                    "On the host: luxe webui keys add, or with --recover if the only key is lost")
+ACCESS_REFUSED = "Access refused. Check the code, or request access again."
+REQUESTS_FULL = ("Too many requests are waiting. Try again in ten minutes, or remove some on the host: "
+                 "luxe webui requests, luxe webui grant --deny TAG")
+REQUESTS_FROM_ADDRESS = "Two requests from this address are already waiting. Use one of them, or wait ten minutes."
 SERVER_FAILED = "The server could not do this. Its terminal says why."
 
 Clock = Callable[[], float]
@@ -123,11 +139,20 @@ def forwarded_address(request: web.Request) -> str | None:
     return str(address)
 
 
-def _bucket(who: str | None) -> str | None:
-    """What the limits count by. One IPv6 customer has at least a /64."""
-    if who is None or ":" not in who:
-        return who
-    return str(ipaddress.ip_network(f"{who}/64", strict=False))
+# First match wins: most browsers also claim to be Chrome or Safari.
+_BROWSERS = (("Edg", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser", "Samsung Internet"), ("Firefox/", "Firefox"),
+             ("FxiOS", "Firefox"), ("CriOS", "Chrome"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+_SYSTEMS = (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
+            ("CrOS", "ChromeOS"), ("Macintosh", "Mac"), ("Linux", "Linux"))
+
+
+def browser_family(request: web.Request) -> str:
+    """Like "Safari on iPhone", to recognize one's own request by. Only words from the two lists above: this
+    ends up in the host's terminal, and the header is whatever a stranger wrote."""
+    agent = request.headers.get("User-Agent", "")
+    browser = next((name for mark, name in _BROWSERS if mark in agent), "unknown browser")
+    system = next((name for mark, name in _SYSTEMS if mark in agent), None)
+    return f"{browser} on {system}" if system else browser
 
 
 def _exactly(body: Body, *keys: str) -> Body:
@@ -140,8 +165,9 @@ def _exactly(body: Body, *keys: str) -> Body:
 class Auth:
     """The state of the ceremonies, in memory. Everything but the calls to the store is on the event loop."""
 
-    def __init__(self, server: GatedServer, store: Store):
+    def __init__(self, server: GatedServer, store: Store, login: str = "grant"):
         self.server, self.store, self.site = server, store, server.site
+        self.methods = METHODS[login]
         self.clocks: tuple[Clock, Clock] = (time.time, time.monotonic)
         self.challenges: dict[str, Challenge] = {}
         self.grants: dict[str, Grant] = {}
@@ -152,8 +178,16 @@ class Auth:
         def post(where: str, step, refusal: str) -> web.RouteDef:
             return web.post(f"/auth/{where}", self._guarded(where, step, refusal))
 
-        return [
-            web.get("/auth/state", self.state),
+        routes = [web.get("/auth/state", self.state)]
+        if "grant" in self.methods:
+            routes += [
+                web.post("/auth/request", self._guarded("request", self.request_access, ACCESS_REFUSED,
+                                                        browser_family)),
+                post("grant", self.use_grant, ACCESS_REFUSED),
+            ]
+        # A method that is off has no routes, so there is nothing to forget a check in.
+        return routes if "key" not in self.methods else [
+            *routes,
             post("login/options", self.login_options, LOGIN_REFUSED),
             post("login", self.login, LOGIN_REFUSED),
             post("enroll/start", self.enroll_start, ENROLL_REFUSED),
@@ -164,14 +198,16 @@ class Auth:
 
     # --- refusals and limits ---
 
-    def _guarded(self, name: str, step: Callable[[Body, str | None], Awaitable[web.Response]], refusal: str):
-        """Every POST goes through here: the address limit before, one way to refuse after."""
+    def _guarded(self, name: str, step: Callable[..., Awaitable[web.Response]], refusal: str,
+                 *more: Callable[[web.Request], Any]):
+        """Every POST goes through here: the address limit before, one way to refuse after. `step` gets the
+        body, the address, and what each of `more` takes from the request."""
         async def handle(request: web.Request) -> web.Response:
             who = forwarded_address(request)
             if self._blocked(who):
                 return web.json_response({"error": TOO_MANY_TRIES}, status=429)
             try:
-                return await step(request[gate.BODY], who)
+                return await step(request[gate.BODY], who, *(take(request) for take in more))
             except Refused as e:
                 refused = e
             except StoreError as e:
@@ -298,18 +334,63 @@ class Auth:
 
     async def state(self, request: web.Request) -> web.Response:
         session = request[gate.SESSION]
+        answer: dict[str, Any] = {"session": session and {"kind": session.kind, "role": session.role}}
         try:
+            if "grant" in self.methods:
+                # A header, because proxies log the query of a URL.
+                handle = request.headers.get("X-Luxe-Request")
+                answer["methods"] = list(self.methods)
+                answer["request"] = handle and await asyncio.to_thread(self.store.request_state, handle)
+            if "key" not in self.methods:
+                return web.json_response(answer)
             kinds = {c.kind for c in (await self._enrolled()).values()}
             window = await asyncio.to_thread(self.store.peek_window)
         except StoreError as e:
             log.error("the login page cannot read the store: %s", e)
             return web.json_response({"error": SERVER_FAILED}, status=503)
         return web.json_response({
-            "session": session and {"kind": session.kind, "role": session.role},
+            **answer,
             "enrolled": {button: kind in kinds for button, kind in BUTTONS.items()},
             "window": window and {"kind": window.kind, "label": window.label}})
 
-    # --- login ---
+    # --- access by a code from the host's terminal ---
+
+    async def request_access(self, body: Body, who: str | None, browser: str) -> web.Response:
+        _exactly(body)
+        try:
+            handle, asked = await asyncio.to_thread(self.store.add_request, address=who, browser=browser)
+        except RequestRefused as e:
+            raise Refused(e.reason, REQUESTS_FULL if e.reason == "requests-full" else REQUESTS_FROM_ADDRESS,
+                          status=429) from None
+        return web.json_response({"request": handle, "tag": asked.tag})
+
+    async def use_grant(self, body: Body, who: str | None) -> web.Response:
+        _exactly(body, "request", "code")
+        try:
+            granted = await asyncio.to_thread(self.store.use_code, body["request"], body["code"], forwarded_for=who)
+        except RequestRefused as e:
+            raise Refused(e.reason) from None
+        return await self._log_in(granted.credential_id, GRANT_KIND, granted.role or "guest", who, access=granted)
+
+    async def _log_in(self, credential_id: str, kind: str, role: str, who: str | None,
+                      access: AccessRequest | None = None) -> web.Response:
+        """The session and its audit record. Everything has been verified and saved."""
+        # A logout-all from before this login must not end it at the next check.
+        await self.server.check()
+        response = web.json_response({"ok": True})
+        try:
+            token = self.server.log_in(response, credential_id=credential_id, kind=kind, role=role)
+        except SessionLimitError:
+            raise Refused("rate-limited", TOO_MANY_LOGINS, status=429, credential_id=credential_id) from None
+        try:
+            await asyncio.to_thread(self.store.audit, "login", credential_id=credential_id, forwarded_for=who,
+                                    access=access)
+        except BaseException:       # no login without its record
+            self.server.end_session(token)
+            raise
+        return response
+
+    # --- login with a key ---
 
     async def login_options(self, body: Body, who: str | None) -> web.Response:
         button = _exactly(body, "with")["with"]
@@ -322,19 +403,7 @@ class Auth:
         _exactly(body, "with", "cid", "id", "authenticatorData", "clientDataJSON", "signature")
         challenge = self._spend(body["cid"], "login", body["with"])
         cred = await asyncio.to_thread(self._verify_touch, body, challenge, BUTTONS[body["with"]], who)
-        # A logout-all from before this login must not end it at the next check.
-        await self.server.check()
-        response = web.json_response({"ok": True})
-        try:
-            token = self.server.log_in(response, credential_id=cred.id, kind=cred.kind, role=cred.role)
-        except SessionLimitError:
-            raise Refused("rate-limited", TOO_MANY_LOGINS, status=429, credential_id=cred.id) from None
-        try:
-            await asyncio.to_thread(self.store.audit, "login", credential_id=cred.id, forwarded_for=who)
-        except BaseException:       # no login without its record
-            self.server.end_session(token)
-            raise
-        return response
+        return await self._log_in(cred.id, cred.kind, cred.role, who)
 
     # --- enrollment ---
 

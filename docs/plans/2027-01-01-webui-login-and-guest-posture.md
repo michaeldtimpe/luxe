@@ -1,5 +1,7 @@
 # Design: security-key login and guest posture for `luxe webui`
 
+Note of 2027-01-01: the default login is now a code made in the host's terminal (`luxe webui grant`), for a request made in the browser. The WebAuthn login described here remains, behind `--login key|both`. The rules as built are in `src/luxe/webui/webui.sdd`.
+
 Status: design of 2027-01-01; slices 3 to 8 (verifier, credential store, sessions, gate, login and enrollment, `keys` commands) are built on `feat/webui-login`, and `src/luxe/webui/webui.sdd` has the rules as built. Added since: credential roles (`owner` for a device enrolled with `--owner`, otherwise `guest`). Step-up is not built. Decided by the owner: the login lives in `luxe webui`; a hardware security key first, device passkeys by a controlled enrollment; one touch lasts 12 hours; a browser on the host itself stays open; web sessions are fixed read-only, step-up later. Section 11 lists the open decisions with recommendations.
 
 Paths are relative to the repo root. `TS/` is `.venv/lib/python3.11/site-packages/textual_serve/`. `REF/` is a private reference implementation of the same ceremony by the owner, not in this repo; its line numbers are kept for the port.

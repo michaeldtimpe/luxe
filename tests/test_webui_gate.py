@@ -125,7 +125,7 @@ def rig(tmp_path, no_secrets_in_logs, monkeypatch):
         sessions = Sessions(wall=clock, monotonic=clock)
         kw.setdefault("command_for", lambda record, role: command(role, record.session_id))
         ui = serve.WebUI(local_command=command("local"), port=0, gated_port=0, site=SITE,
-                         sessions=sessions, **{"check_seconds": 0.05, **kw})
+                         sessions=sessions, **{"check_seconds": 0.05, "login": "key", **kw})
         ui.bind()
         for server in (ui.local, ui.gated):
             server.stop_seconds = stop_seconds
@@ -580,7 +580,7 @@ def test_guest_command_carries_the_session_id_and_never_the_token(rig, guest_fla
             token = r.login()
             await r.ws(token)
             session_id = r.sessions.lookup(token).session_id
-            assert real == [[sys.executable, "-P", "-m", "luxe.cli", "chat", "--guest",
+            assert real == [[sys.executable, "-P", "-m", "luxe.webui.child", "chat", "--guest",
                              "--guest-ref", session_id, "--keep-loaded"]]
             (child,) = r.children()
             assert child["argv"][3:] == real[0][4:]

@@ -215,10 +215,11 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   browser sessions never unload. Rules in chat.sdd.
 - **`luxe webui` (trial)** — that TUI in a browser via textual-serve. Two
   listeners, `127.0.0.1` only (no host option): the local port has no login and
-  can `/write` and `/bash`; the gated port (`--public-url`) needs a WebAuthn
-  login, denies by default, and runs `--guest` or `--web-owner` sessions. Keys:
-  `luxe webui keys add|list|revoke`, `logout-all`, `check`; state in
-  `~/.luxe/webui/`. The child's stdout is a pipe, so `launch.py` detects it by
+  can `/write` and `/bash`; the gated port (`--public-url`) needs a login,
+  denies by default, and runs `--guest` or `--web-owner` sessions. Login: a code
+  from `luxe webui grant [TAG]` on the host (default; `/quit` ends it), or a
+  WebAuthn key (`--login key|both`, `luxe webui keys ...`). Also `requests`,
+  `logout-all`, `check`; state in `~/.luxe/webui/`. The child's stdout is a pipe, so `launch.py` detects it by
   `TEXTUAL_DRIVER`. Walk `src/luxe/webui/webui.sdd` before editing it.
 - **Headless `-p` (2027-01-01)** — `chat/headless.py` (third `TurnSink`, exit
   codes), `chat/events.py` (`luxe.turn-stream` 1.0), `chat/launch.py` (stdout

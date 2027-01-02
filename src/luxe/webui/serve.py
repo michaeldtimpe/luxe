@@ -30,9 +30,10 @@ from textual_serve.app_service import AppService
 from textual_serve.server import Server, to_int
 
 from luxe.webui import gate
-from luxe.webui.auth import Auth
+from luxe.webui.auth import METHODS, Auth
+from luxe.webui.child import USER_QUIT
 from luxe.webui.sessions import SessionRecord, Sessions
-from luxe.webui.store import Store, StoreError
+from luxe.webui.store import GRANT_ID, GRANT_KIND, Store, StoreError
 
 log = logging.getLogger("luxe.webui")
 
@@ -100,6 +101,7 @@ class ChildService(AppService):
     stop_seconds = GATED_STOP_SECONDS
     downloads = True
     ready = False
+    user_quit = False       # the person left the chat, as opposed to every other way a child ends
     _stopping: asyncio.Task[None] | None = None
 
     async def _open_app_process(self, width: int = 80, height: int = 24):
@@ -140,6 +142,10 @@ class ChildService(AppService):
             await self.remote_close()
 
     async def _packet(self, kind: bytes, payload: bytes) -> None:
+        # Before the next rule: whoever quits and closes the tab at once has quit too.
+        if kind == b"M" and payload == USER_QUIT:
+            self.user_quit = True
+            return
         # Once stopping, read and drop: a child blocked on a full pipe could not quit.
         if self._stopping is not None:
             return
@@ -298,6 +304,9 @@ class _Listener(Server):
     def _give_slot(self, sock: _Socket) -> None:
         """Called once its child is gone, for every `_take_slot` that returned None."""
 
+    def _user_quit(self, sock: _Socket) -> None:
+        """Called when a child ends because the person at the page quit the chat. Can come twice."""
+
     async def _run_socket(self, sock: _Socket) -> web.WebSocketResponse:
         self.sockets.add(sock)
         try:
@@ -329,6 +338,8 @@ class _Listener(Server):
     async def _relay(self, sock: _Socket) -> None:
         async def child_ended() -> None:
             # Not awaited: ending stops the child, and this runs inside the child's own relay task.
+            if service.user_quit:
+                self._user_quit(sock)
             if service.ready:
                 sock.end(NORMAL, "the session ended")
             else:
@@ -410,7 +421,8 @@ class GatedServer(_Listener):
 
     def __init__(self, command_for: CommandFor, port: int, *, site: gate.PublicSite,
                  sessions: Sessions, store: Store | None, role_for: RoleFor = role_of,
-                 check_seconds: float = CHECK_SECONDS):
+                 check_seconds: float = CHECK_SECONDS, login: str = "grant",
+                 end_login_on_quit: bool = True):
         super().__init__("", port)  # no fixed command: each session gets its own
         self.command_for, self.role_for = command_for, role_for
         self._bad_role_logged = False
@@ -420,7 +432,8 @@ class GatedServer(_Listener):
         self._store_failed = False
         self._logout_mark: str | None = None
         self._checking = asyncio.Lock()
-        self.auth = None if store is None else Auth(self, store)
+        self.methods, self.end_login_on_quit = METHODS[login], end_login_on_quit
+        self.auth = None if store is None else Auth(self, store, login)
         self._watcher: asyncio.Task[None] | None = None
 
     def _websocket_url(self, request: web.Request) -> str:
@@ -458,7 +471,8 @@ class GatedServer(_Listener):
         return app
 
     async def handle_login(self, request: web.Request) -> web.Response:
-        return aiohttp_jinja2.render_template("login.html", request, {"title": self.title})
+        return aiohttp_jinja2.render_template("login.html", request, {
+            "title": self.title, "methods": self.methods})
 
     async def handle_logout(self, request: web.Request) -> web.Response:
         self.end_session(request[gate.TOKEN])
@@ -496,7 +510,8 @@ class GatedServer(_Listener):
 
     async def check(self) -> None:
         """Close what has expired, every session whose credential is no longer in the store (the command
-        line may have revoked it in another process), and all of them after a `logout-all`."""
+        line may have revoked it in another process), and all of them after a `logout-all`. A login by
+        the host's code has no credential in the store to lose."""
         self._close_sockets(self.sessions.expire_due())
         if self.store is None:
             return
@@ -505,7 +520,7 @@ class GatedServer(_Listener):
 
     async def _check_store(self, store: Store) -> None:
         # Taken before the read: a credential enrolled during it must not look revoked.
-        seen = set(self._seen)
+        seen = {c for c in self._seen if not c.startswith(GRANT_ID)}
         try:
             mark = await asyncio.to_thread(store.logout_mark)
             known = await asyncio.to_thread(store.load) if seen else {}
@@ -582,6 +597,11 @@ class GatedServer(_Listener):
     def _give_slot(self, sock: _Socket) -> None:
         self.sessions.child_ended(sock.token)
 
+    def _user_quit(self, sock: _Socket) -> None:
+        assert sock.record is not None
+        if self.end_login_on_quit and sock.record.kind == GRANT_KIND:
+            self.end_session(sock.token)
+
 
 # --- both together ---
 
@@ -597,12 +617,16 @@ class WebUI:
                  command_for: CommandFor | None = None, gated_port: int = 0,
                  site: gate.PublicSite | None = None, sessions: Sessions | None = None,
                  store: Store | None = None, role_for: RoleFor = role_of,
-                 check_seconds: float = CHECK_SECONDS):
+                 check_seconds: float = CHECK_SECONDS, login: str = "grant",
+                 end_login_on_quit: bool = True):
+        if login not in METHODS:
+            raise ValueError(f"login must be one of {tuple(METHODS)}")
         if command_for is not None and site is None:
             raise ValueError("the gated port needs the public site")
         self._local_command, self._command_for, self._role_for = local_command, command_for, role_for
         self._ports = {"local": port, "gated": gated_port}
         self._site, self._store, self._check_seconds = site, store, check_seconds
+        self._login, self._end_login_on_quit = login, end_login_on_quit
         self.sessions = sessions if sessions is not None else Sessions()
         self._bound: dict[str, socket.socket] = {}
         self.local: LocalServer | None = None
@@ -633,7 +657,8 @@ class WebUI:
             self.gated = GatedServer(self._command_for, ports["gated"], site=self._site,
                                      sessions=self.sessions, store=self._store,
                                      role_for=self._role_for,
-                                     check_seconds=self._check_seconds)
+                                     check_seconds=self._check_seconds, login=self._login,
+                                     end_login_on_quit=self._end_login_on_quit)
 
     def _unbind(self) -> None:
         for sock in self._bound.values():

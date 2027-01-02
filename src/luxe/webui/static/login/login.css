@@ -1,3 +1,13 @@
+:root {
+  --bg: #0c181f;
+  --panel: #12232d;
+  --text: rgba(255, 255, 255, 0.95);
+  --bad: #ffb4a9;
+  --line: #4b6b7c;
+  --button: #1f4a60;
+  --focus: #8fd3f4;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -12,8 +22,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0c181f;
-  color: rgba(255, 255, 255, 0.95);
+  background: var(--bg);
+  color: var(--text);
   font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace;
 }
 
@@ -21,7 +31,7 @@ main {
   width: 100%;
   max-width: 32em;
   padding: 24px;
-  background: #12232d;
+  background: var(--panel);
 }
 
 h1,
@@ -40,7 +50,21 @@ p {
 }
 
 .bad {
-  color: #ffb4a9;
+  color: var(--bad);
+}
+
+.tag {
+  font-size: 1.5em;
+  letter-spacing: 0.15em;
+}
+
+.command {
+  display: block;
+  padding: 8px 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  user-select: all;
 }
 
 label {
@@ -57,14 +81,18 @@ button {
   padding: 8px 12px;
   font: inherit; /* 16px or more, or a phone zooms into the field */
   color: inherit;
-  border: 1px solid #4b6b7c;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: #0c181f;
+  background: var(--bg);
 }
 
 button {
-  background: #1f4a60;
+  background: var(--button);
   cursor: pointer;
+}
+
+button.quiet {
+  background: none;
 }
 
 button:disabled {
@@ -73,6 +101,6 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid #8fd3f4;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }

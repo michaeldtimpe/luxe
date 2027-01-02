@@ -293,7 +293,7 @@ session can be used from a phone or another laptop. It has two ports, both on
 | Port | For | Login | What a page gets |
 |---|---|---|---|
 | 8766 (`--port`) | a browser on this host | **none** | the full session, `/write` and `/bash` included |
-| 8767 (`--gated-port`), only with `--public-url` | your reverse proxy | security key or device passkey | a guest or owner-device session, see below |
+| 8767 (`--gated-port`), only with `--public-url` | your reverse proxy | a code from this host's terminal (or a key, with `--login`) | a guest or owner session, see below |
 
 **Warning: the local port, 8766, has no login. Never point a proxy at it.**
 `--code` serves `luxe code` there, `--repo DIR` says where, and arguments after
@@ -309,10 +309,45 @@ luxe webui --public-url https://chat.example.com:8443
 luxe webui check https://chat.example.com:8443    # does the proxy reach the right port?
 ```
 
-luxe never runs the proxy. Keys belong to the host name in `--public-url`: after
-a change of name, enroll them again.
+luxe never runs the proxy.
 
-**Enroll the first key.** In a second terminal on the host, while the server runs:
+**Let a browser in.** The server must be running.
+
+1. Open `<public URL>/login` in the browser and press "Request access". The page
+   shows a tag, such as `K7MPX`.
+2. In a terminal on the host, run `luxe webui grant K7MPX`. It shows the request
+   and prints a one-time code.
+3. Type the code into the page. The command says when the login has happened.
+
+```bash
+luxe webui requests                # who is waiting
+luxe webui grant                   # the only request that is waiting
+luxe webui grant K7MPX --owner     # an owner session, for your own browser
+luxe webui grant --deny K7MPX      # remove a request
+luxe webui logout-all              # end every login, within seconds
+```
+
+Grant only a request whose tag you see in your own browser. A request and its code
+last 10 minutes, the code works once and only for that request, and Ctrl-C in
+`grant` cancels it. Five wrong codes end the request.
+
+| Role | Who gets it | Session |
+|---|---|---|
+| guest | everybody, unless you say otherwise | fixed read-only chat |
+| owner | `grant --owner`, or a device enrolled with `--device --owner` | your own session without `/write`, `/bash` and what else changes the host |
+
+A login ends after 12 hours, after 2 hours with no open page, when the browser is
+closed, or when you leave the chat (`/quit`, ctrl+d, ctrl+q). Closing a tab or
+losing the connection does not end it. Some browsers keep the cookie when they
+restore their windows; then the 2 hours apply. Logins live in memory: a restart of
+the server ends them all. An audit log of requests, logins and refusals is in
+`~/.luxe/webui/`.
+
+**Keys instead of codes.** `luxe webui --login key` lets browsers in by a security
+key or a device passkey and turns the codes off; `--login both` allows either. The
+default is `--login grant`, where no key can log in. Keys belong to the host name in
+`--public-url`: after a change of name, enroll them again. To enroll the first one,
+in a second terminal on the host, while the server runs:
 
 ```bash
 luxe webui keys add --label blue-key
@@ -330,28 +365,26 @@ luxe webui keys add --device --owner --label laptop
 luxe webui keys add --recover --label new     # every key lost: the code alone is enough
 luxe webui keys list
 luxe webui keys revoke <id>                   # the start of the id is enough
-luxe webui logout-all                         # end every login, within seconds
 ```
 
 Enroll two security keys, so that one can be lost.
 
-| Role | Who gets it | Session |
-|---|---|---|
-| guest | every security key, and a device enrolled without `--owner` | fixed read-only chat |
-| owner | a device enrolled with `--device --owner` | your own session without `/write`, `/bash` and what else changes the host |
-
 A security key is always a guest, because it can be plugged into any machine.
-
-A login lasts 12 hours, and ends after 2 hours with no open page. Logins live in
-memory: a restart of the server ends them all. Keys, and an audit log of logins,
-refusals and enrollments, are in `~/.luxe/webui/`.
+`/quit` does not end a login with a key.
 
 What this does not protect against:
 
+- Whoever can run a command on the host as you can let anyone in, add a key, or use
+  the local port.
+- The tag is compared by eye. If you grant a stranger's request and give him the
+  code, he is in.
+- A code typed into a fake page on another address opens nothing there, because it
+  works only with the request your own page made, and the login cookie belongs to
+  your host name. But a fake page could pass on a request of its own, so check the
+  address before you ask.
 - A security key has no screen. It cannot show what a touch is for; the page you
   are on says so, and your browser checks the host name.
 - A stolen login cookie works until its session ends. `logout-all` ends it.
-- Whoever has your account on the host can add a key, or use the local port.
 - The guest session is a limit inside luxe, not an operating system sandbox.
 - Only ES256 keys work, which every current FIDO2 key supports.
 

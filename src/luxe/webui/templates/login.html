@@ -6,12 +6,36 @@
     <title>{{ title }}: log in</title>
     <link rel="stylesheet" href="/login/static/login.css" />
     <script src="/login/static/login.js" defer></script>
+    {%- if "grant" in methods %}
+    <script src="/login/static/grant.js" defer></script>
+    {%- endif %}
   </head>
   <body>
     <main>
       <h1>{{ title }}</h1>
       <p id="message" role="status">Loading.</p>
 
+      {%- if "grant" in methods %}
+      <section id="access">
+        <div id="ask-step" hidden>
+          <button type="button" id="request-access" class="primary">Request access</button>
+        </div>
+        <div id="grant-step" hidden>
+          <p>Your request is <strong id="tag" class="tag"></strong></p>
+          <p>Run this in a terminal on the host, and check that it shows the same tag:</p>
+          <p><code id="command" class="command"></code></p>
+          <p id="request-state" class="note" role="status"></p>
+          <form id="access-form">
+            <label for="access-code">Code from the host's terminal</label>
+            <input id="access-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required />
+            <button type="submit" class="primary">Log in</button>
+          </form>
+          <button type="button" id="start-over" class="quiet">Start over</button>
+        </div>
+      </section>
+      {%- endif %}
+
+      {%- if "key" in methods %}
       <section id="login" hidden>
         <button type="button" id="with-key">Security key</button>
         <button type="button" id="with-device" hidden>This device</button>
@@ -28,6 +52,7 @@
         <button type="button" id="touch-step" hidden>2. Touch a key that is already enrolled</button>
         <button type="button" id="create-step" hidden></button>
       </section>
+      {%- endif %}
 
       <noscript><p>This page needs JavaScript.</p></noscript>
     </main>

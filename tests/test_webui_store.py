@@ -532,7 +532,7 @@ def test_audit_records_are_whole_lines_with_fixed_keys(s, folder):
                                              "revocation"]
     assert all(set(r) <= set(AUDIT_KEYS) for r in records)
     assert AUDIT_KEYS == ("time", "event", "credential_id", "label", "kind", "role", "forwarded_for",
-                          "reason")
+                          "browser", "reason")
     assert records[1] == {"time": "2027-01-15T08:00:00Z", "event": "login", "credential_id": KEY_A,
                           "label": "häuschen", "kind": "hardware", "role": "guest",
                           "forwarded_for": "2001:db8::1"}

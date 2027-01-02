@@ -1,8 +1,9 @@
 # webui
 
 The server behind `luxe webui` (command: `luxe/cli/webui.py`): the chat TUI in a
-browser through textual-serve, with a WebAuthn login for browsers that are not on
-the host. Design and threat model:
+browser through textual-serve, with a login for browsers that are not on the host:
+a code somebody makes in the host's terminal (default), or a WebAuthn key
+(`--login key`, or `both`). Design and threat model:
 `docs/plans/2027-01-01-webui-login-and-guest-posture.md`. This file has the rules
 as built.
 
@@ -10,11 +11,12 @@ as built.
 |---|---|
 | `serve.py` | the two listeners, the child processes, the periodic `check()` |
 | `gate.py` | the public URL, the default-deny middleware, the cookie, response headers |
-| `auth.py` | login and enrollment routes; challenges, grants and failure counts, in memory |
+| `child.py` | the luxe process behind a gated page; tells the server when the person quit |
+| `auth.py` | access, login and enrollment routes; challenges, grants and failure counts, in memory |
 | `webauthn.py` | the verifier: standard library only, ES256 only, attestation "none" only |
 | `sessions.py` | the login sessions, in memory |
-| `store.py` | `~/.luxe/webui/`: credentials, enrollment window, logout mark, audit log |
-| `commands.py` | `keys add|list|revoke`, `logout-all`, `check` |
+| `store.py` | `~/.luxe/webui/`: credentials, access requests, enrollment window, logout mark, audit log |
+| `commands.py` | `grant`, `requests`, `keys add|list|revoke`, `logout-all`, `check` |
 
 **Two listeners, and which one is the security.** Both bind 127.0.0.1, with no
 option for another host. The local port has no login and serves a full session; it
@@ -24,6 +26,41 @@ A new route is therefore closed until somebody opens it. Do not turn that around
 
 **POST needs the header `X-Luxe-Webui` and the site's own Origin.** A websocket on
 the gated port needs the Origin too, and a missing one is refused.
+
+**Access by a code from the host (`--login grant`, the default).** The page asks
+(`/auth/request`) and shows a tag; `luxe webui grant TAG` on the host makes a code
+for that one request; the page sends the code (`/auth/grant`). No key is needed:
+being able to run a command on the host is the proof. Requests live ten minutes in
+`requests.json`.
+
+Must:
+- keep only hashes on disk, of the handle and of the code (salted);
+- make a code only for a request that somebody made and that is still there, and
+  compare a code only with that of the request the handle names;
+- take role and label from the terminal. A body with any other key is refused;
+- spend a request with its code, before the answer. A wrong code is counted on disk
+  before the answer, the fifth ends the request, and a new code does not reset it;
+- bound requests: two for each forwarded address, eight in all. A full table
+  refuses new ones and drops nobody's, so a flood cannot keep the owner out;
+- register the routes of the methods that are on, and no others.
+
+Must not:
+- approve ahead of time, or let the page say which request a code is for;
+- let an access request or its login stand for any step of a key's enrollment;
+- print a handle in the terminal, or write a code or a handle anywhere. The page
+  sends its handle in a body or the header `X-Luxe-Request`, never in a URL;
+- use the address or the browser name for a decision about access. They are for the
+  person at the terminal. The browser name is made of our own words (`auth.py`),
+  because it is printed in that terminal;
+- lock anybody out beyond the wait for one address.
+
+**Leaving the chat ends a login by code** (`end_login_on_quit`), and nothing else
+about a child does: not a closed tab, a lost connection, a crash, a signal, or the
+server stopping it. Textual's own "exit" packet and the exit code are the same for
+all of these. So `child.py` wraps `ChatApp.action_quit_app`, which is where `/quit`,
+ctrl+d and ctrl+q meet, and reports the quit. Do not add another caller to that
+method for something a person did not do. If the hook is missing, a quit ends no
+login. Every page of that login closes, also in other tabs.
 
 **A challenge is single use and bound** to one action ("login", "enroll-authorize",
 "enroll-create"), to the button or the grant it was made for, and to two minutes.
@@ -38,8 +75,8 @@ is checked again at every later step (`Auth._check_authorized`), because the pag
 decides which request it sends. The code is spent when it is accepted; what follows
 hangs on a grant, a random id that lives two minutes and dies with a failed step.
 
-**Roles.** `owner` exists only for a device passkey enrolled with `--device
---owner`; that gives `chat --web-owner`. Everything else is `guest`, which gives
+**Roles.** `owner` exists only for a login by a code made with `grant --owner`, and
+for a device passkey enrolled with `--device --owner`; that gives `chat --web-owner`. Everything else is `guest`, which gives
 `chat --guest`. A hardware key is always a guest, since it can be plugged into any
 machine. An unknown role is a guest in a session and damage in the store file. A
 credential without a `role` field comes from before roles and is read as `guest`.
@@ -61,7 +98,8 @@ line. The child gets `session_id`, an opaque id that is not the cookie.
 written, the login is refused.
 
 **The command line reaches a running server through the files only.** `check()`
-runs every few seconds: sessions of a revoked key end, and a changed
+runs every few seconds: sessions of a revoked key end (a login by code has the id `grant:<tag>`, which is no
+key, and is left out of that), and a changed
 `logout.json` (a new random mark at each `logout-all`) ends all of them. The
 server learns the current mark at its start, so an old one ends nothing. A store
 that cannot be read fails closed.
@@ -79,4 +117,5 @@ tests after every update of it, also within the series.
 
 Tests: `tests/test_webui*.py` and `tests/test_webauthn_verifier.py`.
 `tests/softkey.py` is a software key that signs real assertions. Not covered by
-any test: a real browser and a real key.
+any test: a real browser and a real key. `test_webui_grant.py` runs the real chat
+app under textual's web driver, so a changed quit in the TUI shows up there.

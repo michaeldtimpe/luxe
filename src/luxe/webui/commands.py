@@ -1,4 +1,4 @@
-"""`luxe webui keys ...`, `luxe webui logout-all` and `luxe webui check`.
+"""`luxe webui grant`, `requests`, `keys ...`, `logout-all` and `check`.
 
 `luxe webui` is a plain command whose trailing arguments go to the chat, so these are not subcommands that click
 finds: `luxe.cli.webui` hands over here when the first word is one of them. They talk to a running server only
@@ -13,14 +13,24 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from typing import NoReturn
 
 import click
 
-from luxe.webui.store import WINDOW_TTL_S, Credential, Store, StoreError, Window
+from luxe.webui.store import (
+    WINDOW_TTL_S,
+    AccessRequest,
+    Credential,
+    RequestRefused,
+    Store,
+    StoreError,
+    Window,
+)
 
 POLL_SECONDS = 1.0
 # After the code: the two minutes the server gives the ceremony (`auth.GRANT_SECONDS`), and a little.
 CEREMONY_SECONDS = 130.0
+LOGIN_SECONDS = 10.0    # between a code that was right and the record of its login
 CHECK_TIMEOUT_S = 10.0
 SHORT = 12
 
@@ -38,12 +48,123 @@ class _Group(click.Group):
 
 @click.group(cls=_Group, name="webui")
 def admin() -> None:
-    """Keys and sessions of the gated port."""
+    """Access, keys and sessions of the gated port."""
+
+
+# ---------------------------------------------------------------- requests, grant
+
+def _table(rows: list[tuple[str, ...]]) -> None:
+    widths = [max(map(len, column)) for column in zip(*rows, strict=True)]
+    for row in rows:
+        click.echo("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
+
+
+def _show_requests(waiting: list[AccessRequest]) -> None:
+    rows = [("TAG", "AGE", "ADDRESS", "BROWSER", "")]
+    for r in waiting:
+        age = max(0, int(time.time() - r.asked_at))
+        rows.append((r.tag, f"{age // 60}m{age % 60:02d}s", r.address or "unknown", r.browser,
+                     f"has a code ({r.role})" if r.grant_id else ""))
+    _table(rows)
+
+
+@admin.command(name="requests")
+def requests() -> None:
+    """Who is waiting for access. Changes nothing."""
+    waiting = Store().requests()
+    if not waiting:
+        click.echo(NOBODY)
+        return
+    _show_requests(waiting)
+    click.echo("The address and the browser are what the request claims. Let one in with: luxe webui grant TAG")
+
+
+NOBODY = "No request is waiting. Open <public URL>/login in the browser and press \"Request access\"."
+
+
+@admin.command(name="grant")
+@click.argument("tag", required=False)
+@click.option("--owner", is_flag=True, help="Open an owner session, not a guest's. Only for your own browser.")
+@click.option("--label", default=None, help="A name for this login in the audit log.")
+@click.option("--deny", is_flag=True, help="Remove the request TAG instead.")
+def grant(tag: str | None, owner: bool, label: str | None, deny: bool) -> None:
+    """Let in the browser that shows TAG: print a one-time code for it, and wait until it is used."""
+    if deny and (tag is None or owner or label is not None):
+        raise click.UsageError("--deny takes a TAG and nothing else")
+    store = Store()
+    waiting = store.requests()
+    if tag is not None:
+        chosen = next((r for r in waiting if r.tag == tag.strip().upper()), None)
+        if chosen is None:
+            _refuse(f"no request with the tag {tag.strip().upper()!r} is waiting. See: luxe webui requests")
+    elif not waiting:
+        _refuse(NOBODY)
+    elif len(waiting) > 1:
+        _show_requests(waiting)
+        raise click.UsageError("several requests are waiting: say which TAG")
+    else:
+        chosen = waiting[0]
+    if deny:
+        if not store.deny_request(chosen.id):
+            _refuse("that request is already over")
+        click.echo(f"Removed: {chosen.tag}")
+        return
+    _show_requests([chosen])
+    try:
+        granted = store.grant_request(chosen.id, role="owner" if owner else "guest", label=label)
+    except ValueError:
+        raise click.UsageError("--label: 1 to 64 printable characters, no space at the ends") from None
+    except RequestRefused:
+        _refuse("that request is already over")
+    if granted.replaced:
+        click.echo("This request had a code already. That one no longer works.")
+    click.echo(f"One-time code: {granted.code}")
+    click.echo("Grant only a request whose tag you see in your own browser.")
+    left = max(1, round((granted.request.expires_at - time.time()) / 60))
+    click.echo(f"Type the code there within {left} min. It opens " + (
+        "an OWNER session." if owner else "a guest session.") + " Ctrl-C here cancels.")
+    try:
+        _wait_for_use(store, granted.request)
+    except KeyboardInterrupt:
+        if store.withdraw_grant(granted.request.grant_id):
+            click.echo("\nCancelled: the code no longer works.")
+        else:
+            click.echo("\nThe code was already over: used, replaced, denied or expired. If it was used and "
+                       "should not have been: luxe webui logout-all")
+        sys.exit(130)
+    click.echo(f"Logged in: {chosen.tag} as {'owner' if owner else 'guest'}, for 12 hours at most.")
+
+
+def _wait_for_use(store: Store, granted: AccessRequest) -> None:
+    """Until the code has logged somebody in. `SystemExit(1)` once that can no longer happen."""
+    give_up = None
+    while True:
+        now = next((r for r in store.requests() if r.id == granted.id), None)
+        if now is not None and now.grant_id != granted.grant_id:
+            _refuse("another `luxe webui grant` has taken over this request, so this code no longer works")
+        if now is None:
+            outcome = store.request_outcome(granted.tag)
+            if outcome == "login":
+                return
+            if outcome != "used":
+                _refuse({"expired": "the request has expired", "denied": "the request was denied",
+                         "too-many-wrong-codes": "five wrong codes were typed, so the request is over",
+                         }.get(outcome or "", "the request is gone"))
+            give_up = give_up or time.monotonic() + LOGIN_SECONDS
+            if time.monotonic() >= give_up:
+                _refuse("the code was used, but the login failed; the server's terminal and the page say why")
+        _sleep(POLL_SECONDS)
+
+
+def _refuse(why: str) -> NoReturn:
+    click.echo(f"Not granted: {why}", err=True)
+    sys.exit(1)
 
 
 @admin.group(name="keys")
 def keys() -> None:
     """The keys that can log in: add, list, revoke."""
+    click.echo("Note: login with a key is off unless the server was started with --login key or --login both.", err=True)
 
 
 # ---------------------------------------------------------------- keys add
@@ -147,9 +268,7 @@ def list_keys() -> None:
     rows += [(_short(c.id), c.label, c.kind, c.role, c.rp_id, c.enrolled_at,
               f"WARNING: its counter did not rise at {c.clone_warning_at}; a copy may exist"
               if c.clone_warning_at else "") for c in creds]
-    widths = [max(map(len, column)) for column in zip(*rows, strict=True)]
-    for row in rows:
-        click.echo("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
+    _table(rows)
 
 
 # An id can begin with "-", so what looks like an unknown option here is an id.

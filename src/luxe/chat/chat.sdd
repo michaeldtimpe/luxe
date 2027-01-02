@@ -211,7 +211,8 @@ never touches this module.
   port has no login and its page is a live session with `/write` and `/bash`, so
   it refuses a request that came through a proxy. The gated port exists only
   with `--public-url`, denies every route by default, and runs `chat --guest` or
-  `chat --web-owner`, chosen by the role of the key that logged in. Both refuse a
+  `chat --web-owner`, chosen by the role of the login (a code from `luxe webui grant`,
+  or a key with `--login key|both`). Both refuse a
   websocket whose Origin is not their own URL (any web page could otherwise
   drive the session); the gated one also refuses a missing Origin. The server
   overrides internals of textual-serve, so that package is pinned to `<1.2`.
