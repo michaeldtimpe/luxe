@@ -1,0 +1,89 @@
+/* The terminal page, after textual-serve's template. The font is the copy textual-serve ships. */
+@font-face {
+  font-family: "Roboto Mono";
+  font-weight: 100 700;
+  src: url("/static/fonts/RobotoMono-VariableFont_wght.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Roboto Mono";
+  font-style: italic;
+  font-weight: 100 700;
+  src: url("/static/fonts/RobotoMono-Italic-VariableFont_wght.ttf") format("truetype");
+}
+
+body {
+  background: #0c181f;
+}
+
+.dialog-container {
+  position: absolute;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.shade {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  background: #0c181f url("/static/images/background.png");
+}
+
+.intro {
+  width: 640px;
+  height: 240px;
+  margin: 32px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 16px "Roboto Mono", Menlo, monospace;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.95);
+  background-color: #12232d;
+}
+
+body.-first-byte .intro-dialog,
+.closed-dialog {
+  display: none;
+}
+
+body.-closed .closed-dialog {
+  display: flex;
+}
+
+body .textual-terminal {
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+
+body.-first-byte .textual-terminal {
+  opacity: 1;
+}
+
+button {
+  display: block;
+  margin: 16px;
+  padding: 16px 32px;
+  border: none;
+  font: inherit;
+  color: rgba(255, 255, 255, 0.95);
+  background-color: #5e0ba7;
+}
+
+button:hover {
+  background: #ac5af4;
+  cursor: pointer;
+}
+
+#start {
+  display: none;
+}
+
+#start.-delay {
+  display: flex;
+}

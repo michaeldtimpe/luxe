@@ -56,7 +56,7 @@ extended-bench = [
 # fallback for non-TTY / textual-absent installs (degrades further to input()).
 # Not base deps so benchmark/headless installs stay lean. pillow and pypdf are for
 # chat's image and PDF read tools (src/luxe/media); each tool is withheld without.
-chat = ["prompt_toolkit>=3.0", "textual>=0.74,<2.0", "textual-serve>=1.1", "pillow>=10.0", "pypdf>=6.1"]
+chat = ["prompt_toolkit>=3.0", "textual>=0.74,<2.0", "textual-serve>=1.1,<1.2", "pillow>=10.0", "pypdf>=6.1"]
 # Headless-browser rendering for the chat-only `/web` tools (render=true).
 # NOT a base dep and not in [chat]: the Chromium binary is a further
 # ~150-400 MB `playwright install chromium`, and the fallback kit must stay

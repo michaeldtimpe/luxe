@@ -1,18 +1,22 @@
-"""`luxe webui` — the existing `chat` / `code` TUI in a browser (trial).
+"""`luxe webui`: the existing `chat` / `code` TUI in a browser (trial).
 
 textual-serve runs one luxe child process per browser tab and relays its
 screen over a websocket. No new UI code.
 
-The server ALWAYS binds loopback and there is no option for another host: the
-page is a live session (including `/write` and `/bash`) and textual-serve has
-no login. Wider reach is the user's own reverse proxy (`tailscale serve`);
-luxe never runs it. chat.sdd.
+Both listeners ALWAYS bind loopback and there is no option for another host.
+The local port is a live session (including `/write` and `/bash`) without a
+login, for a browser on this host. The gated port exists with `--public-url`,
+is the one the user's own reverse proxy forwards to, and answers nothing
+without a login. luxe never runs the proxy. chat.sdd; the servers are in
+luxe/webui/serve.py and the request rules in luxe/webui/gate.py.
 """
 
 from __future__ import annotations
 
+import os
 import shlex
 import sys
+from typing import Any
 from urllib.parse import urlsplit
 
 import click
@@ -22,6 +26,12 @@ from luxe.cli.chat import chat_cmd, code_cmd
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8766  # 8000 is oMLX, 8765 is `luxe serve --transport sse`
+DEFAULT_GATED_PORT = 8767
+
+# Development only: the gated port would serve the full posture (/write, /bash,
+# the host's files) to everybody who can log in. It does nothing once `luxe
+# chat` has `--guest`.
+WITHOUT_GUEST = "LUXE_WEBUI_GATED_WITHOUT_GUEST"
 
 _SYNC = "uv sync --extra chat --extra dev --extra analyzers --extra web"
 
@@ -38,12 +48,13 @@ def _check_public_url(_ctx, _param, value: str | None) -> str | None:
     if value is None:
         return None
     try:
-        parts = urlsplit(value)
-        parts.port  # noqa: B018  (raises on a non-numeric port)
+        from luxe.webui.gate import parse_public_url
+    except ImportError:  # no [chat] extra: the command itself says what to install
+        return value
+    try:
+        parse_public_url(value)
     except ValueError as e:
         raise click.BadParameter(str(e)) from e
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise click.BadParameter("expected http(s)://host[:port]")
     return value.rstrip("/")
 
 
@@ -54,6 +65,38 @@ def _session_command(sub: str, repo: str | None, extra: tuple[str, ...]) -> str:
     if repo is not None:
         argv += ["--repo", repo]
     return shlex.join([*argv, *extra])
+
+
+def _has_guest_flag() -> bool:
+    return any("--guest" in p.opts for p in chat_cmd.params)
+
+
+def _gated_session_command(record, role: str, extra: tuple[str, ...] = ()) -> str:
+    """The command line behind one page of the GATED port, chosen by role.
+
+    `record` is the session's `SessionRecord`. Its `session_id` is the opaque
+    reference the child gets; the cookie token is not in the record and must
+    never be on a command line, which every local user can read."""
+    if role == "owner":
+        raise NotImplementedError("owner-device sessions are not built yet")
+    guest = ("--guest", "--guest-ref", record.session_id) if _has_guest_flag() else ()
+    return _session_command("chat", None, (*guest, *extra))
+
+
+def _check_gated_command(extra: tuple[str, ...]) -> None:
+    """The gated port must not ship before the guest posture: refuse to start
+    unless the command it would run really is a guest session."""
+    if not _has_guest_flag():
+        if os.environ.get(WITHOUT_GUEST) == "1":
+            return
+        raise click.UsageError(
+            "--public-url cannot be used yet: `luxe chat` has no --guest flag, so "
+            "everybody who logs in would get a full session, /write and /bash "
+            "included.")
+    ref = "0" * 16
+    ctx = chat_cmd.make_context("chat", ["--guest", "--guest-ref", ref, *extra])
+    if ctx.params.get("guest") is not True or ctx.params.get("guest_ref") != ref:
+        raise click.UsageError("the arguments after `--` undo the guest session")
 
 
 def _guard_origin(server, port: int, public_url: str | None) -> None:
@@ -81,28 +124,46 @@ def _guard_origin(server, port: int, public_url: str | None) -> None:
 
 @main.command(name="webui")
 @click.option("--port", type=click.IntRange(1, 65535), default=DEFAULT_PORT,
-              show_default=True, help="Loopback port to serve on.")
+              show_default=True,
+              help="Loopback port for a browser on this host. No login.")
 @click.option("--public-url", default=None, callback=_check_public_url,
-              help="The URL a reverse proxy serves this page at.")
+              help="The https URL a reverse proxy serves the gated port at.")
+@click.option("--gated-port", type=click.IntRange(1, 65535), default=None,
+              help="Loopback port for the reverse proxy; only with --public-url."
+                   f"  [default: {DEFAULT_GATED_PORT}]")
+@click.option("--no-local", is_flag=True,
+              help="Serve the gated port alone.")
 @click.option("--code", "use_code", is_flag=True,
-              help="Serve `luxe code` instead of `luxe chat`.")
-@click.option("--repo", default=None, help="Passed to the session.")
+              help="Serve `luxe code` instead of `luxe chat` on the local port.")
+@click.option("--repo", default=None, help="Passed to the local port's session.")
 @click.argument("extra", nargs=-1, type=click.UNPROCESSED)
-def webui_cmd(port: int, public_url: str | None, use_code: bool,
-              repo: str | None, extra: tuple[str, ...]):
+def webui_cmd(port: int, public_url: str | None, gated_port: int | None,
+              no_local: bool, use_code: bool, repo: str | None,
+              extra: tuple[str, ...]):
     """Use `luxe chat` / `luxe code` from a browser (trial). Loopback only.
 
     Arguments after `--` go to the session: `luxe webui -- --ephemeral`."""
     try:
-        from textual_serve.server import Server
+        import textual_serve.server  # noqa: F401
     except ImportError:
         click.echo(f"textual-serve is not installed. Run: {_SYNC}", err=True)
         sys.exit(2)
 
+    if public_url is None and (no_local or gated_port is not None):
+        raise click.UsageError("--gated-port and --no-local need --public-url")
+    if no_local and (use_code or repo is not None):
+        raise click.UsageError("--code and --repo are for the local port, which "
+                               "--no-local leaves out")
+    gated_port = gated_port or DEFAULT_GATED_PORT
+    if public_url and not no_local and port == gated_port:
+        raise click.UsageError("--port and --gated-port must differ")
+
     # Fail HERE on what would fail in the child: a child that dies before the
-    # TUI starts leaves the browser on a spinner with no message.
+    # TUI starts leaves the browser with no message.
     sub, command = ("code", code_cmd) if use_code else ("chat", chat_cmd)
     command.make_context(sub, list(extra))
+    if public_url:
+        _check_gated_command(extra)
     if repo is not None or use_code:
         from luxe.chat.launch import _resolve_project
         from luxe.gitclone import resolve_repo
@@ -112,24 +173,39 @@ def webui_cmd(port: int, public_url: str | None, use_code: bool,
             _resolve_project(resolved, require_project=True)
         repo = resolved
 
-    server = Server(_session_command(sub, repo, extra), host=HOST, port=port,
-                    title="luxe", public_url=public_url)
-    _guard_origin(server, port, public_url)
+    from luxe.webui import serve
+    from luxe.webui.gate import parse_public_url
+    from luxe.webui.store import Store, StoreError
+
+    gated: dict[str, Any] = {}
+    if public_url:
+        store = Store()
+        try:
+            store.load()
+        except StoreError as e:
+            click.echo(f"cannot serve: {e}", err=True)
+            sys.exit(1)
+        gated = {"command_for": lambda record, role: _gated_session_command(record, role, extra),
+                 "gated_port": gated_port, "site": parse_public_url(public_url),
+                 "store": store}
+    ui = serve.WebUI(local_command=None if no_local else _session_command(sub, repo, extra),
+                     port=port, **gated)
+    try:
+        ui.bind()
+    except serve.CannotServe as e:
+        click.echo(str(e), err=True)
+        sys.exit(1)
 
     say = lambda text: console.print(text, markup=False, highlight=False,  # noqa: E731
                                      soft_wrap=True)
-    say(f"luxe {sub} in a browser: http://{HOST}:{port}")
+    if not no_local:
+        say(f"luxe {sub} in a browser on this host: http://{HOST}:{port}")
+        say("WARNING: that port has no login. Whoever reaches it gets a live "
+            "session, including the /write and /bash toggles. Do not proxy it.")
     if public_url:
-        say(f"public URL: {public_url}")
-    say("WARNING: this page has no login. Whoever reaches it gets a live "
-        "session, including the /write and /bash toggles.")
-    say("To reach it from your own tailnet and nothing wider (never "
-        "`tailscale funnel`, which is public):")
-    say(f"  tailscale serve --bg --https=8443 http://{HOST}:{port}")
-    say(f"  luxe webui --port {port} --public-url "
-        "https://<machine>.<tailnet>.ts.net:8443   (restart with this)")
-    try:
-        server.serve()
-    except OSError as e:
-        click.echo(f"cannot serve on {HOST}:{port}: {e}", err=True)
-        sys.exit(1)
+        say(f"public URL: {public_url}, with a login. The reverse proxy must "
+            f"forward it to http://{HOST}:{gated_port}")
+        if not _has_guest_flag():
+            say(f"DEVELOPMENT ONLY ({WITHOUT_GUEST}=1): the gated port serves the "
+                "FULL posture, /write and /bash included.")
+    ui.run()
