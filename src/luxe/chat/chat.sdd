@@ -9,7 +9,8 @@ never touches this module.
 - `chat/launch.py` owns the STARTUP path of `luxe chat` / `luxe code`
   (2026-08-04 lift out of the then-single cli.py, behavior unchanged; the CLI
   is the `luxe/cli/` package since 2026-09-26): the shared Click option
-  list, `_run_interactive` (resolve project → bounded index → repo lock → MCP
+  list, `_run_interactive` (`-p` → `_run_one_shot`, else the session) and
+  `_run_session` (resolve project → bounded index → repo lock → MCP
   → front-end selection → teardown; one helper per step since 2026-10 —
   `_resolve_project`, `_index_project` (startup AND `/project` index through
   it), `_AttachedProject` (the lock + the `on_project` hook), `_start_mcp`,
@@ -87,7 +88,8 @@ never touches this module.
   None while `profiles:` exists is LOUD: FAIL in `/doctor` and `luxe ready`
   with a runnable fix (`luxe site profile <name>`; for another host the line
   to add, since the command maps the host it runs on), a failed `manifest` step
-  in `luxe smoke`, and one notice at session start in both front-ends plus a
+  in `luxe smoke`, and one notice at session start in every front end (`-p`
+  included) plus a
   debug.log warning (`controller.profile_notice`)
 - Manifests (the entries of `profiles:`, parsed as HostManifest main/fallback/keep/ctx_max/max_steps/num_ctx/
   reasoning_roundtrip/failed_output) are a DISK declaration as
@@ -192,8 +194,8 @@ never touches this module.
   thermal_guard, or (c) throws a turn-level BackendError while the endpoint
   reports healthy (oMLX lazy-loads, so missing/corrupt weights surface at
   request time — `SlotManager.note_turn_failure`), every default resolution of
-  main reroutes to the manifest fallback, announced via on_status (both
-  front-ends render it), surfaced in `/doctor` as a WARN, and never silently:
+  main reroutes to the manifest fallback, announced via on_status (every
+  front end shows it; `-p` as a `notice` of source `slots`), surfaced in `/doctor` as a WARN, and never silently:
   a session running a different model than asked is the failure mode this
   kills. Manual `/model` overrides bypass the reroute; an endpoint-down
   BackendError does NOT degrade (that's a backend problem, `/backend` is the
@@ -270,7 +272,7 @@ never touches this module.
   `luxe repair [--force]` (exit 0 recovered / 1 not recovered / 2 refused —
   the cooldown is per PROCESS, so a fresh `luxe repair` never hits it),
   `/repair [--force]` in a session, and `SlotManager.try_self_repair`,
-  which both front-ends call on a turn-level BackendError BEFORE
+  which every front end calls on a turn-level BackendError BEFORE
   `note_turn_failure` — a stale process fails main AND fallback with the
   same lazy import, so degrading is the wrong diagnosis (2026-09-11: both
   409s in one smoke). Invariants (tests/test_repair.py): refuses a
@@ -364,7 +366,7 @@ never touches this module.
   exception is contained the same way — in the line REPL that now includes
   `cmd.dispatch`, `/plan` and the `/goal` supervisor, which used to run bare
   inside the loop's try/finally (one exception, or ctrl+c mid-`/pull`, ended
-  the session). The containment is ONE method both front-ends run every
+  the session). The containment is ONE method every front end runs each
   turn and command under (`ChatController.contain`), and the record + recovery
   live in ONE place (`turn.note_backend_error` / `note_turn_crash` /
   `recover_backend_failure`),
@@ -372,8 +374,8 @@ never touches this module.
   full traceback to the logger, session stays up) — a crashed turn is a
   message, never an exit. A turn the agent loop ABORTED instead of raising
   (`AgentResult.aborted`, e.g. a contained backend ConnectError or max steps)
-  gets the SAME treatment in both front-ends — the reason on screen in red
-  plus a kind="error" transcript record (`turn.note_aborted_turn`, via
+  gets the SAME treatment in every front end — the reason on screen in red
+  (`-p`: `turn.completed` `failed`) plus a kind="error" transcript record (`turn.note_aborted_turn`, via
   `ChatController.aborted_report`, which `run_turn` calls on the thread that
   ran the turn and carries on `TurnOutcome.abort` — renderers only draw it;
   the TUI's renderer is the UI thread, and recovery can restart oMLX for
@@ -416,8 +418,9 @@ never touches this module.
   the duration of one turn, and cleared in a `finally`. `agents/loop.py`'s
   `backend.chat` call site and `run_agent`'s signature stay frozen, and a
   benchmark Backend — built without a front-end — never has it set, so the
-  deterministic path never learns the channel exists. Front-ends render a
-  dimmed `thinking Ns` on the live activity line and nothing else.
+  deterministic path never learns the channel exists. The interactive front
+  ends render a dimmed `thinking Ns` on the live activity line and nothing
+  else; `-p` reports a character count (`reasoning.progress`), never text.
 - `/reasoning` (chat-only) is BOTH the effort control and the display toggle:
   `low|medium|high` · `off` (`reasoning:{exclude:true}` — don't return it) ·
   `default` (send nothing) · `show|hide` (the old bare toggle, which is why
@@ -528,7 +531,7 @@ never touches this module.
   line when bash STARTS, and the TUI activity line names the currently
   executing command via `make_bash_fn(on_start=…)` — a hung command
   identifies itself instead of hiding behind counts of finished calls.
-- ONE CONTROLLER, TWO RENDERERS (2026-09). `controller.ChatController` owns
+- ONE CONTROLLER, THREE RENDERERS (2026-09; the third 2027-01-01). `controller.ChatController` owns
   the session, `SlotManager`, status-bar state, cancel token, debug log, command
   context, and the live project view (`repo_path`/`languages` read from the
   session), and everything a session does that is not drawing:
@@ -541,11 +544,11 @@ never touches this module.
   `run_plan(sink)`/`run_goal(sink)` (the /plan and /goal supervisors — their
   bodies live in `chat/supervisor.py` since 2026-10, re-exported by
   `controller` and `repl`), the
-  post-turn decisions both renderers show (`apply_turn_status`, `suggest_ctx`,
+  post-turn decisions the renderers show (`apply_turn_status`, `suggest_ctx`,
   `aborted_report`) and the finished turn's lines themselves
   (`outcome_lines`: answer, `render.footer_lines`, ctx suggestion, verbose
   ledger, abort report — the union of what the two used to print, 2026-10;
-  each sink only prints the list), and `shutdown(console)` — always cancel → session notes →
+  each interactive sink only prints the list), and `shutdown(console)` — always cancel → session notes →
   unload unless keep_loaded → debug log, the log detached even if an earlier
   step raised (`notes=False` skips the notes step: no model call, no write to
   `.luxe/memory.md`). A front-end is a `TurnSink`: `print`, `choose` (the /plan
@@ -556,12 +559,13 @@ never touches this module.
   `on_progress`, `on_notice`, `on_reasoning`) to that one call — None hooks
   are passed through as None, exactly what that front-end always passed.
   `repl.py` (`LineSink` + the read loop) and `tui.py` (`TuiSink` + the Textual
-  app) keep ONLY rendering and input: a decision that both front-ends make
-  belongs in the controller, because two copies of it drifted repeatedly. The
+  app) keep ONLY rendering and input, and `headless.py` (`HeadlessSink`, the
+  `-p` path, below) is the third sink: a decision that more than one front end
+  makes belongs in the controller, because two copies of it drifted repeatedly. The
   UI-agnostic turn core itself is `chat/turn.py`: `prepare_turn`
   (slot/role/tool/ledger setup + the verbatim `run_single` closure) and
   `finalize_turn` (persistence + `TurnOutcome`); `run_single`'s call args are
-  assembled identically for both front-ends so the benchmark path stays
+  assembled identically for every front end so the benchmark path stays
   byte-identical. Other interactive sub-prompts (gitkit clone URL, compare
   vote) go through the `reader`/`prompt_user` seam — `console.input` on the
   line path, a modal on the TUI — handed to ONE set of command hooks
@@ -570,6 +574,78 @@ never touches this module.
   (`repl.prepare_turn` etc. keep working), but code that stubs a lookup must
   patch the module that performs it: `turn.run_single`,
   `controller.prepare_turn`, `controller.start_session_gc`.
+- HEADLESS ONE-SHOT (`-p`, 2027-01-01): `luxe chat -p` / `luxe code -p` runs
+  one turn with nobody at a terminal. `headless.py` owns the sink, the runner
+  and the exit codes; `events.py` owns the `luxe.turn-stream` 1.0 schema,
+  redaction and writer (within major 1 fields are only ADDED; pinned by
+  `tests/test_chat_events.py`, the stream by
+  `tests/golden/headless_stream.jsonl`). Design:
+  `docs/plans/2027-01-01-headless-event-stream.md`.
+  - `-p/--print` and `--output text|json|stream-json` live in
+    `_shared_chat_options`. `--output` without `-p` is a usage error. Piping
+    without `-p` stays the line REPL. `-p` is refused under `luxe webui`.
+  - stdin is read for `-p -` ONLY (an inherited pipe would hang any other
+    run). An empty message exits 2. Slash-command text exits 2 and names the
+    flag that does the same, if there is one; a new startup flag that mirrors
+    a slash command is added to `launch._FLAG_FOR`.
+  - Stdout is claimed (`launch._claim_stdout`) before the first print and
+    NEVER restored: only `EventWriter` writes to the private descriptor, all
+    other output goes to stderr, and child processes do not inherit it.
+  - `text` writes the answer only, `json` the `session.result` object only,
+    `stream-json` every event. `session.result` is last on every path, and in
+    the JSON modes every exit after the claim ends with it; a new startup exit
+    in `launch.py` raises `_StartupExit` so the result can say why.
+  - `--write` is `/write` and `--bash` is `/bash`, with identical tool
+    definitions. `--bash` needs write tools on (`--write`, `--dev` or `luxe
+    code`); `--mcp-only` refuses `--write`. Neither loosens approval.
+  - `turn.completed.status` is `completed` only with a result and no
+    interrupt, crash or abort, decided from `TurnOutcome` and `sink.failed`,
+    never from printed lines.
+  - Exit codes: 0 completed (check `approvals_refused`), 1 failed (backend,
+    abort incl. max steps, crash), 2 usage / config / no project / bad
+    `--resume`, 3 repo locked, 4 spend cap, 5 stream reader gone or stalled,
+    130 SIGINT, 143 SIGTERM. `session.result` goes out BEFORE the model unload
+    and the lock release, so a caller waits for the process to exit before the
+    next run.
+  - Cancel (`headless.CancelSignals`): SIGINT and SIGTERM handlers are
+    installed for `-p` only and never undone; SIGALRM is the grace timer.
+    Handlers never emit. In a turn the first signal sets the cancel token
+    (it lands at the next token or tool boundary); a second, or 5 s, raises
+    `ChatCancelled` in the main thread. The partial turn is saved, then
+    `turn.completed` `interrupted` and `session.result` are written. The cancel
+    token is not reset in `turn_prepared`, which would lose a cancel made
+    during setup.
+  - A signal during startup raises at once and still ends with
+    `session.result` (no `turn.completed`), the repo lock released and MCP
+    servers stopped. While the transcript of a finished model turn is written,
+    only the grace raises, not a second signal.
+  - A raise is deferred while bash runs (its runner kills the process group)
+    and while the event writer is mid-line (up to 1 s, so a stalled reader
+    cannot hold it). Nothing raises while the outcome is written or during MCP
+    and lock teardown.
+  - The first signal decides the exit code. A signal after the turn completed
+    does not change the result. After a signal the grace also bounds the model
+    unload, and a signal during the unload ends it at once: a cut-off unload
+    may leave the model loaded.
+  - No channel, so every call that needs approval is refused, with
+    `approval.requested` and `approval.resolved` (`no_channel`) and a count in
+    `approvals_refused`; `always_ask` tools are always refused. What needs
+    approval is `approval.py`'s decision, unchanged: `--approve off` and
+    `--mcp-approve all` mean what they mean elsewhere (the latter answers
+    every prompt yes, bash included, except `always_ask`). `choose` answers `d`
+    (the default `s` would save a plan).
+  - Never in the stream: tool result bodies, reasoning text, the prompt,
+    resumed history, image bytes. Every string is redacted and token text
+    holds back a tail that could begin a known secret. A tool's error is
+    redacted and capped; `tool.completed.args` masks credential-named values
+    (`luxe.secrets.is_secret_name`) and caps long strings.
+    `approval.requested.body` and `tool.started.command` are redacted but not
+    name-masked. A secret luxe does not know can still appear.
+  - No hook raises an `Exception` (in `on_token` it reads as a dead model
+    server). A reader that closed or stalled marks the writer broken, which
+    sets cancel; a run that got past startup then exits 5.
+  - Session notes are skipped (`shutdown(notes=False)`). The model unloads as
+    in any session unless `--keep-loaded`.
 - `prepare_turn` is also the sole chat call site for `tools/fs.py`'s two
   process-global sizing toggles, both set EVERY turn because `/ctx` moves
   `num_ctx` mid-session and because any other caller in the process may have
@@ -843,7 +919,8 @@ never touches this module.
   the cap, what the model can no longer see, and both escapes. Chat-only — the
   builders' no-`files` path is the unchanged unbounded walk the benchmarks use.
 - SESSION WORKING NOTES (`chat/notes.py`, 2026-08-04): luxe remembers what it
-  did. On session end — the `finally` of BOTH front-ends, BEFORE the model
+  did. On session end — the `finally` of both interactive front ends (`-p`
+  skips it), BEFORE the model
   unload so the backend is still usable (the TUI's quit action therefore
   never unloads itself) — and on demand via `/note`, ONE
   non-agentic `backend.chat` call (never `run_single`; no tools are needed;
@@ -1261,7 +1338,7 @@ never touches this module.
   tail is reachable retroactively (full text always lives in session history;
   no re-run).
 - Status-bar ctx% derives from SERVER-reported `last_prompt_tokens /
-  effective num_ctx` in BOTH front-ends (one rule since 2026-09:
+  effective num_ctx` in EVERY front end (one rule since 2026-09:
   `ChatController.apply_turn_status`; before that repl.py AND tui.py — the tui missed
   the 2026-07-30 fix and read a flat ~7% from the chars/4 estimate, which
   misses tool schemas). The estimate is the fallback only when the server
@@ -1274,8 +1351,8 @@ never touches this module.
   resolved through luxe.secrets: env → ~/.luxe/secrets.env → keychain — the
   VALUE never appears in YAML, same rule as backends). The discovered surface
   is published module-level in `chat/mcptools.py` (like `search.set_index`) and
-  injected by `prepare_turn` through the extra-tool seam, so both front-ends
-  get it without signature churn. Gating: tools matching the server's
+  injected by `prepare_turn` through the extra-tool seam, so every front end
+  gets it without signature churn. Gating: tools matching the server's
   `gate_tools` fnmatch patterns mutate remote state and follow the `/mcp` gate
   (below), not `/write`; `--mcp-read-only` drops them entirely. `only_tools`
   filters discovery. A server that fails to connect is reported loudly
@@ -1539,7 +1616,7 @@ never touches this module.
   | stdout is a TTY AND `textual` installed    | Textual TUI        |
   | otherwise (CI, pipes, textual-absent)      | line REPL (`repl.py`) |
 
-  Both are renderers over the same `ChatController` (see "ONE CONTROLLER, TWO
+  Both are renderers over the same `ChatController` (see "ONE CONTROLLER, THREE
   RENDERERS"). TUI thread rules hold through it: the controller runs the turn
   on the Textual worker; `TuiSink` marshals every transcript write through
   `ChatApp.write`/`call_from_thread`, feeds the live line through plain fields
@@ -1598,7 +1675,7 @@ never touches this module.
   `controller.fetch_execute_notice_markup` renders it. It is printed at the
   moment the combination becomes ACTIVE: `/web` turning on with write on,
   `/write` turning on with web on, `/bash` turning unrestricted with both on
-  (an escalation), and at startup in BOTH front-ends when the posture
+  (an escalation), and at startup in EVERY front end when the posture
   (`--web` with `--dev` / `luxe code`) begins there. Turning a power OFF
   never prints it. A WARNING, never a block — the operator may need both.
   The secrets guards that make the combination survivable live below the
@@ -1625,6 +1702,11 @@ never touches this module.
   `agents/prompts.py`. `extra_context` is runtime conversation framing, not a
   registry prompt
 - Auto-open PRs from a chat turn (the PR cycle stays in `luxe maintain`/`luxe pr`)
+- Pass headless or any display hooks from the benchmark/maintain path, or load
+  `headless.py` / `events.py` there (`tests/test_chat_headless.py` checks both)
+- Emit an event from a signal handler
+- Add a switch that means "approve everything" for a `-p` run
+- Put a tool result body in the event stream without a new reviewed decision
 - Let `configs/chat.yaml` change the behavior of `single_64gb.yaml` / maintain
 - Emit any environment-variable VALUE, Keychain secret, or `env:`-block value
   from `claudecode.py` — names and presence only, and no `security … -w` beyond
