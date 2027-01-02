@@ -24,6 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 KINDS = ("hardware", "device")
+ROLES = ("guest", "owner")
 LIFETIME_SECONDS = 12 * 3600.0
 IDLE_SECONDS = 2 * 3600.0
 MAX_SESSIONS = 32
@@ -56,6 +57,7 @@ class SessionRecord:
     last_open_monotonic: float
     sockets: int = 0
     children: int = 0
+    role: str = "guest"
 
 
 def _digest(token: str | None) -> bytes | None:
@@ -141,10 +143,11 @@ class Sessions:
 
     # --- logins ---
 
-    def issue(self, credential_id: str, kind: str) -> str:
+    def issue(self, credential_id: str, kind: str, role: str = "guest") -> str:
         """Start a session and return its new cookie token (32 random bytes, URL-safe).
 
         Raises `SessionLimitError` at either session limit. Nothing is evicted to make room.
+        An unknown role is a guest, and so is every hardware key: it can be plugged in anywhere.
         """
         if kind not in KINDS:
             raise ValueError(f"session kind must be one of {KINDS}")
@@ -160,6 +163,7 @@ class Sessions:
             expires_monotonic=mono + self._lifetime,
             last_open_wall=wall,
             last_open_monotonic=mono,
+            role=role if role in ROLES and kind == "device" else "guest",
         )
         with self._lock:
             live = [r for r in self._records.values() if not self._expired(r, now)]

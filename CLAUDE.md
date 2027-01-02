@@ -206,10 +206,13 @@ Added 2026-06-01 (additive; benchmark path byte-identical). See `RESUME.md`
 before editing anything here.** This section lists only the invariants a
 session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
 
-- **`luxe webui` (trial)** — that TUI in a browser via textual-serve. Binds
-  `127.0.0.1` only (no host option: the page has no login and can `/write` and
-  `/bash`) and refuses foreign-Origin websockets. The child's stdout is a pipe,
-  so `launch.py` detects it by `TEXTUAL_DRIVER`. Rules in chat.sdd.
+- **`luxe webui` (trial)** — that TUI in a browser via textual-serve. Two
+  listeners, `127.0.0.1` only (no host option): the local port has no login and
+  can `/write` and `/bash`; the gated port (`--public-url`) needs a WebAuthn
+  login, denies by default, and runs `--guest` or `--web-owner` sessions. Keys:
+  `luxe webui keys add|list|revoke`, `logout-all`, `check`; state in
+  `~/.luxe/webui/`. The child's stdout is a pipe, so `launch.py` detects it by
+  `TEXTUAL_DRIVER`. Walk `src/luxe/webui/webui.sdd` before editing it.
 - **Headless `-p` (2027-01-01)** — `chat/headless.py` (third `TurnSink`, exit
   codes), `chat/events.py` (`luxe.turn-stream` 1.0), `chat/launch.py` (stdout
   claim). Stdout is claimed before the first print and never restored.

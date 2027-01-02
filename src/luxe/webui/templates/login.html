@@ -5,11 +5,31 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{{ title }}: log in</title>
     <link rel="stylesheet" href="/login/static/login.css" />
+    <script src="/login/static/login.js" defer></script>
   </head>
   <body>
     <main>
       <h1>{{ title }}</h1>
-      <p>Logging in is not built yet.</p>
+      <p id="message" role="status">Loading.</p>
+
+      <section id="login" hidden>
+        <button type="button" id="with-key">Security key</button>
+        <button type="button" id="with-device" hidden>This device</button>
+      </section>
+
+      <section id="enroll" hidden>
+        <h2>Enroll a key</h2>
+        <p id="what"></p>
+        <form id="code-step">
+          <label for="code">Code from the host's terminal</label>
+          <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required />
+          <button type="submit">1. Check the code</button>
+        </form>
+        <button type="button" id="touch-step" hidden>2. Touch a key that is already enrolled</button>
+        <button type="button" id="create-step" hidden></button>
+      </section>
+
+      <noscript><p>This page needs JavaScript.</p></noscript>
     </main>
   </body>
 </html>

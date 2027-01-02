@@ -531,9 +531,11 @@ def test_audit_records_are_whole_lines_with_fixed_keys(s, folder):
     assert [r["event"] for r in records] == ["enrollment", "login", "refusal", "window_opened", "window_closed",
                                              "revocation"]
     assert all(set(r) <= set(AUDIT_KEYS) for r in records)
-    assert AUDIT_KEYS == ("time", "event", "credential_id", "label", "kind", "forwarded_for", "reason")
+    assert AUDIT_KEYS == ("time", "event", "credential_id", "label", "kind", "role", "forwarded_for",
+                          "reason")
     assert records[1] == {"time": "2027-01-15T08:00:00Z", "event": "login", "credential_id": KEY_A,
-                          "label": "häuschen", "kind": "hardware", "forwarded_for": "2001:db8::1"}
+                          "label": "häuschen", "kind": "hardware", "role": "guest",
+                          "forwarded_for": "2001:db8::1"}
     assert records[2]["forwarded_for"] == "not-an-address" and "credential_id" not in records[2]
     assert_modes(folder)
 
@@ -592,3 +594,51 @@ def test_modes_after_every_operation_under_an_open_umask(s, folder):
             assert_modes(folder)
     finally:
         os.umask(old)
+
+
+# --- roles, recovery windows, logout-all ---
+
+
+def test_a_file_from_before_roles_is_read_as_guest(s, folder):
+    enroll(s)
+    enroll(s, KEY_B, kind="device")
+    f = folder / "credentials.json"
+    old = json.loads(f.read_text())
+    for e in old["credentials"]:
+        del e["role"]
+    f.write_text(json.dumps(old))
+    assert {c.role for c in s.load().values()} == {"guest"}
+    assert "role" not in f.read_text()              # reading writes nothing
+    s.bump_counter(KEY_A, 1)
+    assert [e["role"] for e in json.loads(f.read_text())["credentials"]] == ["guest", "guest"]
+
+
+@pytest.mark.parametrize("kind, role", [("hardware", "owner"), ("device", "admin"), ("device", None), ("device", 1)])
+def test_a_role_that_cannot_be_refuses(s, folder, kind, role):
+    with pytest.raises(ValueError):
+        s.add(credential_id=KEY_A, x=X, y=Y, counter=0, label="k", kind=kind, rp_id="example.com", role=role)
+    with pytest.raises(ValueError):
+        s.open_window(kind, "k", role=role)
+    enroll(s, kind=kind)
+    f = folder / "credentials.json"
+    data = json.loads(f.read_text())
+    data["credentials"][0]["role"] = role
+    f.write_text(json.dumps(data))
+    with pytest.raises(StoreUntrusted):
+        s.load()
+
+
+def test_the_window_carries_the_role(s):
+    opened = s.open_window("device", "phone", role="owner")
+    assert s.peek_window().role == "owner"
+    assert s.consume_window(opened.code, "device", "phone").role == "owner"
+
+
+def test_logout_all_changes_the_mark_every_time(s, folder):
+    assert s.logout_mark() is None and not folder.exists()
+    s.end_all_sessions()
+    first = s.logout_mark()
+    s.end_all_sessions()
+    assert first and s.logout_mark() not in (None, first)
+    assert [r["event"] for r in s.read_audit().records] == ["logout_all"] * 2
+    assert_modes(folder)
