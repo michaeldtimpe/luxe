@@ -224,7 +224,8 @@ class RunFlags:
     # byte-identical (golden snapshots unchanged).
     failed_output: bool = False
 
-    # LUXE_TOOLCALL_QUOTE_GUARD (opt-in, exact "1"; 2026-12-31, unbenched). A
+    # LUXE_TOOLCALL_QUOTE_GUARD (opt-in, exact "1"; 2026-12-31; probed
+    # 2027-01-01 and not promoted, acceptance/quoted_call_probe_2027_01). A
     # tool result that holds literal tool-call markup is a call waiting to be
     # quoted: the server's parser or the text fallback runs the quotation. On:
     # `luxe.quoteguard.neutralise` breaks such markers in every tool result,

@@ -709,9 +709,13 @@ invariants in its `.sdd` you must read before enabling:
   refuses paths outside the repo and git network commands. On by itself with
   SWE-bench image exec (`=0` disables): a run had read the upstream fix from
   the host's `pip/_vendor`. An argument check, not a sandbox. See `tools.sdd`.
-- **Tool-call quote guard** (`LUXE_TOOLCALL_QUOTE_GUARD=1`, 2026-12-31,
-  unbenched): tool-call markup in tool results and `/attach` text is broken
-  before the model sees it, so a quotation is not run. See `agents.sdd`.
+- **Tool-call quote guard** (`LUXE_TOOLCALL_QUOTE_GUARD=1`, 2026-12-31):
+  tool-call markup in tool results and `/attach` text is broken before the
+  model sees it, so a quotation is not run. See `agents.sdd`.
+  Probed 2027-01-01 on tool results and NOT promoted (no-harm arm not run):
+  quoted calls that were run went from 13 to 1 of 16 on the 128 GB host's
+  interactive main and from 11 to 2 of 16 on the champion
+  (`acceptance/quoted_call_probe_2027_01/REPORT.md`).
 - **Strict text fallback** (`LUXE_TEXT_FALLBACK=strict`, 2026-12-31,
   unbenched): a call is recovered from reply text only when the reply is
   nothing but that call; otherwise it is recorded and not run (a nudge is

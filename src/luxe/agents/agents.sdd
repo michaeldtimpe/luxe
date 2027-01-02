@@ -593,7 +593,7 @@ strings; the registry pattern keeps variant cells coupled to runtime.
   the local server sees), and the BFCL adapter's synthetic tools (it
   dispatches outside the loop).
 
-### Tool-call markup in tool results (2026-12-31, opt-in, unbenched)
+### Tool-call markup in tool results (2026-12-31, opt-in)
 
 - `LUXE_TOOLCALL_QUOTE_GUARD=1` (`RunFlags.toolcall_quote_guard`, exact "1").
   Why: a page or file holding a literal `<tool_call>{...}</tool_call>` turns
@@ -613,6 +613,8 @@ strings; the registry pattern keeps variant cells coupled to runtime.
   markers), only when something was altered; never text.
 - Off: byte-identical; the golden snapshots pass UNCHANGED. Pinned by
   `tests/test_quoteguard.py`.
+- Probed 2027-01-01, not promoted (no-harm arm not run):
+  `acceptance/quoted_call_probe_2027_01/REPORT.md`.
 - Does NOT protect against: a model that rebuilds a call from the altered
   text; a structured call the server invents from the user's own message;
   bare call JSON that no marker wraps (ordinary data, never altered, and
