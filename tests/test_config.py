@@ -743,3 +743,38 @@ class TestBuildBackend:
         assert b.base_url == "http://127.0.0.1:9"
         assert b.timeout_s == 2400.0
         assert b.engine_label == "oMLX"
+
+
+def _kv_config(tmp_path, value: str):
+    path = tmp_path / "chat.yaml"
+    path.write_text(
+        "models: {monolith: Champ}\n"
+        "roles: {monolith: {model_key: monolith}}\n"
+        f"profiles: {{big: {{main: A{value}}}}}\n")
+    return load_config(path)
+
+
+def test_kv_bytes_per_token_parses_per_model(tmp_path):
+    big = _kv_config(tmp_path, ", kv_bytes_per_token: {A: 13312}").profiles["big"]
+    assert big.kv_bytes_for("A") == 13312
+    assert big.kv_bytes_for("B") is None
+    assert big.for_code().kv_bytes_for("A") == 13312
+
+
+def test_kv_bytes_per_token_missing_is_not_guessed(tmp_path):
+    big = _kv_config(tmp_path, "").profiles["big"]
+    assert big.kv_bytes_per_token == {}
+    assert big.kv_bytes_for("A") is None
+
+
+def test_kv_bytes_per_token_bad_value_fails_the_load(tmp_path):
+    with pytest.raises(ValueError, match="kv_bytes_per_token"):
+        _kv_config(tmp_path, ", kv_bytes_per_token: {A: lots}")
+
+
+def test_shipped_chat_yaml_kv_figures_are_only_the_documented_ones():
+    cfg = load_config(Path(__file__).parent.parent / "configs" / "chat.yaml")
+    assert cfg.profiles["big"].kv_bytes_per_token == {
+        "Muse-Glimmer-1.5-30B-6bit": 13312}
+    assert cfg.profiles["mid"].kv_bytes_per_token == {
+        "Muse-Glimmer-1.5-30B-4bit": 13312}
