@@ -18,7 +18,7 @@ import re
 import shlex
 from dataclasses import dataclass, field
 
-from luxe import quoteguard
+from luxe import ephemeral, quoteguard
 from luxe.agents.flags import RunFlags
 from luxe.agents.prompts import (
     GIT_WORKFLOW_HINT,
@@ -34,7 +34,10 @@ from luxe.agents.prompts import (
 )
 from luxe.chat import agents_md, mcptools
 from luxe.chat.summarize import SUMMARIZER_VERSION, fold_history, user_budget_for
+from luxe.chat.undostore import MemoryUndoStore, Uncovered, UndoStore
 from luxe.memory import project as project_mem
+from luxe.memory.session import session_dir
+from luxe.tools.fs import get_repo_root
 
 # Context-window sizes for `/ctx` and its slider (chat-only). The window applied
 # each turn is clamped to the model's ceiling (`SlotManager.ctx_ceiling`): 256K
@@ -378,6 +381,22 @@ class TurnCarry:
 
 
 @dataclass
+class TurnUndo:
+    """One turn as `/undo` has to describe it, filled by the capture in
+    chat/turn.py while the turn runs. The store's rows have the files; this
+    also has what no row can show: MCP calls, and which limits applied."""
+    run_id: str                 # the turn's row in the store
+    turn: str                   # its label there
+    root: str = ""
+    kind: str = ""              # git | dir | none; none: write tools only
+    ephemeral: bool = False     # write tools only, in memory
+    bash_runs: int = 0
+    uncovered: list[Uncovered] = field(default_factory=list)
+    mcp_tools: list[str] = field(default_factory=list)  # one name per call that ran
+    notice: str = ""            # what the user was told during the turn
+
+
+@dataclass
 class ChatSession:
     repo_path: str = ""
     session_id: str = ""
@@ -474,6 +493,13 @@ class ChatSession:
     agents_md_enabled: bool = True   # chat.yaml `agents_md:`
     # (root, state, reason) of AGENTS.md problems already shown to the user.
     agents_md_reported: set = field(default_factory=set)
+
+    # -- undo of agent edits (chat/undostore.py) ------------------------------
+    # Here because the session outlives turns and `/project` switches, and is
+    # what both the turn and the slash commands get. Read via `undo_store()`.
+    undo_stores: dict = field(default_factory=dict)
+    undo_turns: dict[str, TurnUndo] = field(default_factory=dict)   # by run_id
+    undo_told: set = field(default_factory=set)  # stores whose bash limit was named
 
     # -- goal auto-runner (B4) ------------------------------------------------
     goal: str = ""               # objective for the autonomous runner
@@ -719,6 +745,38 @@ class ChatSession:
         return (f"MCP server {demand.server} (tool {demand.tool}) demands approval: "
                 f"\"{demand.reason}\" (/mcp is {self.mcp_mode}"
                 + (", was all)" if was == "all" else ")"))
+
+    def undo_store(self) -> UndoStore:
+        """The undo store of the current project. Making one writes nothing:
+        its folder appears with the first captured call. An ephemeral session
+        (or one that was never given an id) keeps it in memory."""
+        root = self.repo_path or str(get_repo_root() or "")
+        if not root:
+            raise RuntimeError("no folder is set")
+        in_memory = ephemeral.is_ephemeral() or not self.session_id
+        # A memory store holds its history itself, so a `kind` that changes
+        # (`/index` in a plain folder) must not start another one.
+        key = (in_memory, root, "" if in_memory else self.project_kind)
+        if key not in self.undo_stores:
+            self.undo_stores[key] = (
+                MemoryUndoStore(root, self.project_kind) if in_memory else
+                UndoStore(session_dir(self.session_id) / "undo", root, self.project_kind))
+        return self.undo_stores[key]
+
+    def forget_undo(self) -> bool:
+        """`/ephemeral` on or off: drop the undo history. True if there was
+        anything to undo or redo, so the caller can say that it is gone.
+        Call it BEFORE the purge deletes the files it looks at."""
+        def _has_history(store: UndoStore) -> bool:
+            try:
+                return bool(store.turns()) or store.plan_redo().ok
+            except Exception:
+                return True     # unreadable: say it is gone rather than not
+        had = any([_has_history(s) for s in self.undo_stores.values()])
+        self.undo_stores.clear()
+        self.undo_turns.clear()
+        self.undo_told.clear()
+        return had
 
     def build_followup_context(self) -> str:
         """The extra blocks a CARRIED turn's message gets. Everything else

@@ -548,6 +548,10 @@ _compact_mode = _toggle(
 _VERBOSE_LEVELS = ("off", "diff", "full")
 
 
+_UNDO_GONE = ("[yellow]·[/] [dim]the undo history is gone: edits made before this "
+              "point can no longer be undone[/]")
+
+
 def _ephemeral(args, ctx: CommandContext) -> CommandResult:
     """Toggle write-nothing mode mid-session (`--ephemeral` at startup).
 
@@ -583,6 +587,7 @@ def _ephemeral(args, ctx: CommandContext) -> CommandResult:
     from luxe.state import ledger as ledger_mod
 
     if not want:
+        undo_lost = ctx.session.forget_undo()
         eph.disable()
         _resume_session_records(ctx)
         ledger_mod.forget_in_memory(ctx.session.session_id)
@@ -590,6 +595,8 @@ def _ephemeral(args, ctx: CommandContext) -> CommandResult:
             "ephemeral: [red]OFF[/] [dim](writes resume from the next turn; "
             "the turns taken while it was on were never recorded and do not "
             "come back)[/]")
+        if undo_lost:
+            ctx.console.print(_UNDO_GONE)
         return CommandResult(handled=True)
 
     # ON: stop the debug log FIRST — the handler holds debug.log open inside
@@ -599,6 +606,9 @@ def _ephemeral(args, ctx: CommandContext) -> CommandResult:
     # The ledger is live state (goal completion, /diff, <working_state>):
     # carry it in memory before the purge deletes the file.
     ledger_mod.hold_in_memory(ctx.session.session_id)
+    # Before the purge, which deletes the history this looks at. The next
+    # captured call opens the in-memory store.
+    undo_lost = ctx.session.forget_undo()
     eph.enable()
     removed = eph.purge_session(ctx.session.session_id,
                                 getattr(ctx.session, "repo_path", "") or "")
@@ -610,6 +620,8 @@ def _ephemeral(args, ctx: CommandContext) -> CommandResult:
                           f"had already written:[/]")
         for p in removed:
             ctx.console.print(f"[dim]    {escape(p)}[/]")
+    if undo_lost:
+        ctx.console.print(_UNDO_GONE)
     repo = getattr(ctx.session, "repo_path", "") or ""
     if repo and (Path(repo) / ".luxe" / "memory.md").is_file():
         ctx.console.print(

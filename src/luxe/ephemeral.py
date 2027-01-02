@@ -3,7 +3,8 @@
 `luxe chat --ephemeral` (and `luxe code --ephemeral`) runs a normal session
 with every one of luxe's OWN persistence sites suppressed: no
 `~/.luxe/sessions/<id>/` directory, no `meta.json`, `transcript.jsonl`,
-`fold.jsonl` or `debug.log`, no `~/.luxe/runs/<run-id>/events.jsonl`, and no
+`fold.jsonl`, `debug.log` or `undo/` (chat/undostore.py keeps the write tools'
+pre-images in memory instead), no `~/.luxe/runs/<run-id>/events.jsonl`, and no
 writes to the repo's `.luxe/memory.md` (notes, `/note`, the `/init` brief) or
 `facts.jsonl`.
 
@@ -65,7 +66,8 @@ def purge_session(session_id: str, repo_path: str = "") -> list[str]:
     the toggle. Leaving it is the opposite of what was asked for, so the
     command removes it — but ONLY this session's own directories:
 
-      ~/.luxe/sessions/<id>/     this session's transcript, fold, meta, ledger
+      ~/.luxe/sessions/<id>/     this session's transcript, fold, meta, ledger,
+                                 undo history
       ~/.luxe/runs/<id>-*/       the per-turn telemetry for those turns
 
     Deliberately NOT touched: `<repo>/.luxe/memory.md`, which mixes

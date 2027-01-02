@@ -19,18 +19,20 @@ import traceback
 from dataclasses import dataclass, field
 from typing import Callable
 
-from luxe import spec_resolver
+from luxe import ephemeral, spec_resolver
 from luxe.agents import prompts as prompts_mod
 from luxe.agents.single import run_single
 from luxe.chat import cost as cost_mod
 from luxe.chat import guard, mcptools, refs, research as research_mod
 from luxe.chat import modelcaps
-from luxe.chat.render import compose_answer, strip_leaked_reasoning
-from luxe.chat.session import ChatTurn, TurnCarry
+from luxe.chat.render import compose_answer, raise_if_cancelled, strip_leaked_reasoning
+from luxe.chat.session import ChatTurn, TurnCarry, TurnUndo
+from luxe.chat.undostore import NONE, WRITE_TOOLS, Uncovered
 from luxe.config import RoleConfig
 from luxe.memory import session as session_store
 from luxe.state import ledger as ledger_mod
 from luxe.tools import fs as fs_mod
+from luxe.tools.base import ToolFn
 
 # Name kept from the module these lines moved out of, so debug.log lines
 # ("… luxe.chat.repl: turn BackendError …") read exactly as before.
@@ -66,6 +68,9 @@ class TurnOutcome:
     # runs the kit's recovery (a possible oMLX restart), which must never run
     # on the TUI's UI thread. Renderers only draw it.
     abort: object | None = None
+    # What `/undo` has to say about this turn. Also in `session.undo_turns`,
+    # which a turn that crashed (no outcome) still reaches.
+    undo: TurnUndo | None = None
 
 
 # Pytest-style summary parsing (C1). Tolerant: each count matched independently,
@@ -147,6 +152,116 @@ class TurnPrep:
     # under, and whether it continued the previous turn's conversation.
     carry_frame: str = ""
     carried: bool = False
+    undo: TurnUndo | None = None
+
+
+class _UndoCapture:
+    """Puts each `write_file`, `edit_file` and `bash` call of one turn in the
+    session's undo store (chat/undostore.py).
+
+    Wraps the tool functions themselves, INSIDE the approver and the guard, so
+    a refused call is never captured. It returns what the tool returned,
+    unchanged, and its own failures never reach the tool call: they are
+    recorded in `facts` and the user is told once per turn."""
+
+    def __init__(self, session, run_id: str, message: str, cancel=None):
+        # A turn that raised was never added to the history, so the next one
+        # gets the same run id; they are still two turns to undo.
+        key, n = run_id, 2
+        while key in session.undo_turns:
+            key, n = f"{run_id}~{n}", n + 1
+        label = " ".join(message[:400].split())
+        if session.goal_active:     # every later round's message is the same
+            label = f"goal round {session.goal_round}: {' '.join(session.goal[:400].split())}"
+        self.session = session
+        self.cancel = cancel
+        self.on_notice: Callable[[str], None] | None = None     # set by the turn's call
+        self.facts = TurnUndo(
+            run_id=key, turn=label[:80],
+            root=session.repo_path or str(fs_mod.get_repo_root() or ""),
+            kind=session.project_kind, ephemeral=ephemeral.is_ephemeral())
+
+    def _register(self) -> None:
+        self.session.undo_turns[self.facts.run_id] = self.facts
+
+    def wrap(self, fns: dict[str, ToolFn]) -> dict[str, ToolFn]:
+        return {name: (self._captured(name, fn)
+                       if name == "bash" or name in WRITE_TOOLS else fn)
+                for name, fn in fns.items()}
+
+    def _captured(self, name: str, fn: ToolFn) -> ToolFn:
+        def _fn(args):
+            self._register()
+            store = step = None
+            failed = True
+            try:
+                try:
+                    store = self.session.undo_store()
+                    # `path=None` would scan the whole tree: never for a write.
+                    path = None if name == "bash" else str(args.get("path") or "")
+                    step = store.open_step(name, run_id=self.facts.run_id,
+                                           turn=self.facts.turn, path=path)
+                except Exception as e:
+                    self._broken(name, e)
+                if name == "bash":
+                    # The scan can take seconds; do not start the command if
+                    # the user pressed esc meanwhile.
+                    if self.cancel is not None:
+                        raise_if_cancelled(self.cancel)
+                    self.facts.bash_runs += 1
+                out = fn(args)
+                failed = bool(out[1])
+                return out
+            finally:
+                if step is not None:
+                    try:
+                        gaps = store.close_step(step).uncovered
+                        # A write the tool itself refused (a path outside the
+                        # project) left nothing behind to warn about.
+                        if gaps and not (failed and name in WRITE_TOOLS):
+                            self._uncovered(name, gaps)
+                    except Exception as e:
+                        self._broken(name, e)
+        return _fn
+
+    def _broken(self, name: str, exc: Exception) -> None:
+        logger.warning("undo capture of %s failed", name, exc_info=True)
+        self._uncovered(name, [Uncovered(None, f"{type(exc).__name__}: {exc}")])
+
+    def _uncovered(self, name: str, gaps: list[Uncovered]) -> None:
+        facts = self.facts
+        facts.uncovered.extend(gaps)
+        if facts.notice:
+            return
+        if name == "bash" and (facts.ephemeral or facts.kind == NONE):
+            # Holds for every command here, so once is enough.
+            where = (facts.ephemeral, facts.root)
+            if where in self.session.undo_told:
+                return
+            self.session.undo_told.add(where)
+            facts.notice = ("undo covers only write_file and edit_file here, not bash: "
+                            + gaps[0].reason)
+        else:
+            what = gaps[0].path or f"a {name} call of this turn"
+            more = f" (and {len(gaps) - 1} more)" if len(gaps) > 1 else ""
+            facts.notice = f"undo does not cover {what}{more}: {gaps[0].reason}"
+        if self.on_notice is not None:
+            try:
+                self.on_notice(facts.notice)
+            except Exception:
+                logger.warning("undo notice could not be shown", exc_info=True)
+
+    def note_mcp(self, fns: dict[str, ToolFn], names) -> dict[str, ToolFn]:
+        """`fns` with the MCP tools in `names` (those that change something)
+        recorded when they run: undo cannot take their effects back."""
+        def _noted(name: str, fn: ToolFn) -> ToolFn:
+            def _fn(args):
+                self._register()
+                self.facts.mcp_tools.append(name)
+                return fn(args)
+            return _fn
+        return {name: _noted(name, fn) if name in names else fn
+                for name, fn in fns.items()}
 
 
 def _carry_for_turn(session, cfg, frame: str, num_ctx: int, *,
@@ -286,6 +401,12 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
             "task_overlay_id": "",
         })
 
+    turn_idx = len(session.turns)
+    # Not `len(session.turns)` alone: `/clear` empties the list, and a run id
+    # reused after it would overwrite the earlier run's events on disk.
+    run_id = f"{session.session_id}-{turn_idx + session.turn_offset}"
+    capture = _UndoCapture(session, run_id, message, cancel)
+
     # Chat bash (chat.sdd), swapped for THIS run only via run_single's extra-tool
     # seam — benchmark/maintain never pass these, so their bash is untouched.
     # update_ledger (B0/B5) is always exposed so the model can maintain its
@@ -343,6 +464,9 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         # (tools.sdd). Same per-turn seam as the bash swap above.
         from luxe.tools.fs import make_prose_aware_write_fns
         extra_tool_fns.update(make_prose_aware_write_fns())
+        # Innermost, so a call the approver or the guard refuses (both wrap
+        # further down) is never captured.
+        extra_tool_fns = capture.wrap(extra_tool_fns)
     else:
         # Read-only: the mutation tools are stripped from the DEFS (the model
         # is not offered them), but a model that calls one anyway used to get
@@ -415,8 +539,10 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         extra_tool_defs.extend(mcp_surface.always_defs)
         if mcp_on and not read_only_turn:
             extra_tool_defs.extend(mcp_surface.gated_defs)
-        extra_tool_fns.update(
-            mcp_surface.fns_for(mcp_on, drafting=read_only_turn))
+        _mcp_fns = mcp_surface.fns_for(mcp_on, drafting=read_only_turn)
+        if mcp_on and not read_only_turn:   # else the gated names are stubs
+            _mcp_fns = capture.note_mcp(_mcp_fns, mutating_tools)
+        extra_tool_fns.update(_mcp_fns)
 
         def _demanded(demand):
             notice = session.require_mcp_approval(demand)   # before the notice
@@ -547,10 +673,6 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
             message, memory=memory, agents=agents_block,
             num_ctx=role_cfg.num_ctx)
 
-    turn_idx = len(session.turns)
-    # Not `len(session.turns)` alone: `/clear` empties the list, and a run id
-    # reused after it would overwrite the earlier run's events on disk.
-    run_id = f"{session.session_id}-{turn_idx + session.turn_offset}"
     session_store.append_turn(session.session_id, "user", text=message, slot=slot)
     if extra_context and carry is None:
         session_store.append_fold(session.session_id, turn_idx, fold_version, extra_context)
@@ -586,6 +708,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
             test_result[0] = tr
 
     def _call(on_event, on_token=None, on_progress=None, on_notice=None):
+        capture.on_notice = on_notice
         return run_single(
             backend, role_cfg, goal=message, task_type=task_type,
             languages=languages, extra_tool_defs=extra_tool_defs,
@@ -606,6 +729,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         cost_start=cost_mod.backend_spend(backend),
         carry_frame=carry_frame,
         carried=carry is not None,
+        undo=capture.facts,
     )
 
 
@@ -707,6 +831,7 @@ def finalize_turn(session, prep: TurnPrep, result, *, interrupted: bool,
         ctx_ceiling=prep.ctx_ceiling,
         started_at=started_at,
         ended_at=ended_at,
+        undo=prep.undo,
     )
 
 
