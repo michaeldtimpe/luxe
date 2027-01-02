@@ -1432,6 +1432,19 @@ AGENTS_MD_HEADER = (
 AGENTS_MD_TRUNCATED = (
     "[AGENTS.md truncated: first {cap} of {total} characters shown]")
 
+# /undo and /redo (chat only): the one-shot note the next turn carries, since
+# the model would otherwise believe its edits still exist (or stay undone).
+UNDO_NOTE = (
+    "<undo_note>\nThe user ran /undo in {root}. {changes} Your earlier edits to "
+    "these files no longer exist. Read a file again before you rely on its "
+    "content.\n</undo_note>")
+REDO_NOTE = (
+    "<undo_note>\nThe user ran /redo in {root}. {changes} The edits that /undo "
+    "took back are in place again. Read a file again before you rely on its "
+    "content.\n</undo_note>")
+UNDO_NOTE_RESTORED = "Restored: {files}."
+UNDO_NOTE_DELETED = "Deleted: {files}."
+
 
 def get(prompt_id: str) -> PromptVariant:
     """Look up a PromptVariant by id. Raises KeyError with a list of

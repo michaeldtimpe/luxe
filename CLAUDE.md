@@ -217,6 +217,12 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   Signals are `headless.CancelSignals`, `-p` only; never emit from a handler.
   Nobody to ask = approval refused. No tool
   result bodies in the stream. Rules in chat.sdd.
+- **Undo (2027-01-01)** — `/undo`, `/redo` (`chat/cmd_undo.py`) over
+  `chat/undostore.py`. Bash changes are captured in a SHADOW git repo in the
+  session folder, never the user's `.git`. Capture is innermost (inside the
+  approver and guard), so a refused call is never captured. Any conflict
+  refuses the WHOLE undo; a cut-short restore is safe to re-run. Never on the
+  benchmark/maintain path. Rules in chat.sdd.
 - **`luxe chat`** — REPL. Each turn = one `run_single` call; conversation +
   project memory inject via the `run_single(extra_context="")` seam
   (default `""` = byte-identical). Read-only tools by default (`/write` toggles).

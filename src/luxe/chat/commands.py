@@ -85,6 +85,8 @@ _HELP_ROWS: list[tuple[str, str, str]] = [
     ("/export", "[path]", "write the conversation to markdown"),
     ("/full", "", "re-show the last answer without the display cap"),
     ("/copy", "", "copy the last answer to the system clipboard"),
+    ("/undo", "[n|list] [--skip] [--force]", "take back the agent's file changes, newest turn first"),
+    ("/redo", "[--skip] [--force]", "put back what the last /undo took"),
     ("/ctx", "[32K…1M]", "context window: a ←/→ slider, or set a size directly"),
     ("/steps", "[n|default]", "max agent steps per turn (config default 30)"),
     ("/maxtokens", "[n|default]", "output-token cap per model call (incl. reasoning)"),
@@ -236,6 +238,7 @@ def _build_handlers() -> dict:
         cmd_project,
         cmd_toggles,
         cmd_transcript,
+        cmd_undo,
     )
 
     return {
@@ -298,6 +301,8 @@ def _build_handlers() -> dict:
         "/resume": _resume,
         "/clear": _clear,
         "/copy": cmd_transcript._copy,
+        "/undo": cmd_undo._undo,
+        "/redo": cmd_undo._redo,
         "/net": cmd_diag._net,
         "/planeproxy": cmd_diag._planeproxy,
         # short alias (listed under /planeproxy in /help)
@@ -406,6 +411,9 @@ def _clear(args, ctx: CommandContext) -> CommandResult:
     s.pinned_slot = None
     s.attachments.clear()
     s.consumed_attachments = []
+    # The history a pending /undo note corrects is gone with the clear.
+    s.undo_notes = []
+    s.consumed_undo_notes = []
     s.plan_text = ""
     s.plan_pending = None
     s.research_pending = None

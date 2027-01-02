@@ -1,6 +1,6 @@
 # Design: undo of agent edits, and worktree sessions in luxe
 
-Status: design of 2027-01-01. The owner accepted all seven decisions of section 7 as recommended on 2027-01-01 and asked for undo first: slices 1 to 4 are being built; the worktree slices (5 to 10) are not started.
+Status: design of 2027-01-01. The owner accepted all seven decisions of section 7 as recommended on 2027-01-01 and asked for undo first: undo (slices 1 to 4) is built; the worktree slices (5 to 10) are not started.
 
 I ran no git experiments because the task is read-only. Git behaviours marked † are from knowledge, and the builder's first test must prove them on the fleet's git (2.98.0 here). Paths are relative to the repo root.
 

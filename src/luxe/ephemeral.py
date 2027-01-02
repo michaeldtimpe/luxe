@@ -109,7 +109,8 @@ STARTUP_NOTICE = (
     "ephemeral session — no transcript, no debug.log, no run events, no "
     "project-memory writes. Cannot be resumed, and nothing survives for "
     "post-hoc diagnosis. Write tools are unaffected (/write still gates them); "
-    "the repo lock is still taken."
+    "the repo lock is still taken. /undo works for write_file and edit_file "
+    "from memory; bash is not covered."
 )
 
 

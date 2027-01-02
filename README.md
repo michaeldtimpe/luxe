@@ -466,6 +466,32 @@ re-reading `plan.md` + every source each round (the dominant token sink at small
 context windows). The model maintains it via the `update_ledger` tool; files
 written/edited are tracked automatically.
 
+**Undo.** In `luxe chat` and `luxe code` you can take back the agent's file
+changes:
+
+| Command | What it does |
+|---|---|
+| `/undo` | Take back the newest turn that changed files (each `/goal` round is its own turn). |
+| `/undo list` | Number those turns, 1 = newest, with files, lines added and removed, and whether bash ran. |
+| `/undo <n>` | Take back turns 1 to n. |
+| `/redo` | Put back the last undo, until the next turn that changes files. |
+
+If a file changed after the agent left it, the undo is refused, the files are
+listed and nothing changes. `--skip` leaves those files alone; `--force`
+overwrites them and saves their content for `/redo`. No `/write` is needed.
+Undo never writes to your `.git`: a commit the agent made stays, and luxe
+prints the `git reset` to run. A resumed session can undo the old session's
+turns while that session's folder exists.
+
+Not covered:
+- bash changes outside the project, to ignored files, or to files over 10 MB
+  (and scans over 200 MB, 50,000 files or 10 s), and nested repos or submodules
+- network effects, MCP tool effects, and processes still running
+- bash at all in a folder that is not a project, or in an ephemeral session
+  (which keeps `write_file`/`edit_file` undo in memory only)
+- staging, folders bash created (they stay behind, empty), permission changes
+  other than the executable bit, extended attributes and hard links
+
 **Interrupting.** Ctrl-C cancels mid-generation (not only at tool boundaries) and
 saves the partial turn. A long-running `bash` command finishes first.
 

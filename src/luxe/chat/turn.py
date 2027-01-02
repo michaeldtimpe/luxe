@@ -801,6 +801,7 @@ def finalize_turn(session, prep: TurnPrep, result, *, interrupted: bool,
         restore_attachments(session)
     else:
         session.consumed_attachments = []
+        session.consumed_undo_notes = []
     session.add_turn(ChatTurn(
         user=message, assistant=assistant_text, slot=prep.slot,
         model=prep.model, run_id=prep.run_id,
@@ -922,6 +923,7 @@ def restore_attachments(session) -> int:
     if consumed and not session.attachments:
         session.attachments = list(consumed)
     session.consumed_attachments = []
+    session.restore_undo_notes()
     return len(session.attachments)
 
 

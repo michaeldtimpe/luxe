@@ -1270,7 +1270,9 @@ never touches this module.
   process-global, because `append_turn`/`append_event` have dozens of call
   sites; `--ephemeral --resume` is a UsageError. The suppressed set — keep it
   complete, an unguarded writer silently breaks the guarantee:
-  `~/.luxe/sessions/<id>/` (meta, transcript, fold, ledger, debug.log),
+  `~/.luxe/sessions/<id>/` (meta, transcript, fold, ledger, debug.log, and
+  `undo/`: an ephemeral session keeps write-tool pre-images in memory and does
+  not cover bash; the startup line says so),
   `~/.luxe/runs/<id>/events.jsonl`, `<repo>/.luxe/memory.md` + `facts.jsonl`,
   `~/.luxe/reports/` + **`<repo>/.luxe/gitkit/`** (`gitkit.store.save_report`
   / `mirror_to_repo`), gitkit deep's `map/` cache (guarded at the
@@ -1297,7 +1299,8 @@ never touches this module.
   instead. Detach the debug-log handler (`CommandContext.session_log`) BEFORE
   the rmtree: it holds `debug.log` open inside that directory. Turning it OFF
   resumes writing from the next call; the turns taken while it was on are a
-  permanent hole in the transcript and the command says so. OFF also REWRITES
+  permanent hole in the transcript and the command says so. Both directions
+  DROP the undo history (`forget_undo`) and say so. OFF also REWRITES
   `meta.json` (`session_store.restore_meta`) and re-attaches the debug log IN
   PLACE on the front-end's handle (`debuglog.reinstall`) — without them the
   transcript written afterwards was an orphan no `/resume` could find.
@@ -1681,8 +1684,28 @@ never touches this module.
   The secrets guards that make the combination survivable live below the
   chat layer (tools.sdd env scrub; agents.sdd redaction + egress refusal).
   Pinned by `tests/test_secrets_chat_warning.py`
+- Undo capture (`chat/turn.py` `_UndoCapture`, `chat/undostore.py`) is
+  innermost, inside the approver and the guard, so a refused call is never
+  captured. It never changes a tool result and never raises into the loop. A
+  turn that only reads, or only uses the write tools, never scans. Each goal
+  round is its own row. The store is reached only through
+  `session.undo_store()`.
+- Undo (`chat/cmd_undo.py`: `/undo [n|list] [--skip] [--force]`, `/redo`):
+  plan, show, apply, with no confirmation; `--force` says what it overwrites
+  before it does. Any conflict refuses the whole operation and changes
+  nothing; a cut-short one is finished by the next run. A restore is luxe's
+  action on a user command, not a model tool (gitapply stays gitkit's sole
+  agent-write path), so it works with `/write` off and in `--mcp-only`.
+  Nothing of luxe's enters the user's `.git` (object modification times of
+  borrowed objects can change). After any file changed: `session.carry` is
+  None and a one-shot note (`prompts.UNDO_NOTE` / `REDO_NOTE`) rides the next
+  turn, re-staged if that turn fails. Every message the user reads is a
+  constant in `cmd_undo.py`. A resumed session's store gets the old undo
+  folder as parent while it exists. Pinned by
+  `tests/test_chat_undo_commands.py`
 
 ## Must not
+- Apply undo capture on the benchmark or maintain path
 - Run a gated MCP tool unless the user chose `/mcp ask|all` or `--mcp-approve
   ask|all`; `/write`, `/bash`, `--dev` and `--approve off` never open that gate
 - Offer a native or diagnostic tool in an `--mcp-only` session: it never does,

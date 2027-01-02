@@ -9,6 +9,7 @@ forward. The fidelity ceiling is the summarizer, which is surfaced to the user.
 
 from __future__ import annotations
 
+import logging
 import time
 
 from rich.console import Console
@@ -16,6 +17,8 @@ from rich.markup import escape
 
 from luxe.chat.session import ChatSession, ChatTurn
 from luxe.memory import session as session_store
+
+logger = logging.getLogger(__name__)
 
 
 def list_resumable(console: Console, *, limit: int = 20) -> None:
@@ -60,6 +63,22 @@ def _pair_turns(records: list[dict]) -> list[ChatTurn]:
     if pending_user is not None:
         turns.append(ChatTurn(user=pending_user, slot=pending_slot))
     return turns
+
+
+def _continue_undo(session_id: str, session: ChatSession) -> None:
+    """`/undo` here can take back the resumed session's turns for as long as
+    its undo folder exists."""
+    folder = session_store.session_dir(session_id) / "undo"
+    if not folder.is_dir():
+        return
+    try:
+        # Memory stores (and other roots) made earlier each need to know too.
+        current = session.undo_store()
+        for store in list(session.undo_stores.values()):
+            store.add_parent(folder)
+        logger.debug("undo history of %s linked to %s", session_id, current.root)
+    except (OSError, RuntimeError):
+        logger.warning("undo history of %s not linked", session_id, exc_info=True)
 
 
 def resume_into(session_id: str, session: ChatSession, console: Console) -> bool:
@@ -107,4 +126,5 @@ def resume_into(session_id: str, session: ChatSession, console: Console) -> bool
                                           resumed_from=session_id)
     session.turns.extend(turns)
     session.resumed_ids.add(session_id)
+    _continue_undo(session_id, session)
     return True

@@ -500,6 +500,14 @@ class ChatSession:
     undo_stores: dict = field(default_factory=dict)
     undo_turns: dict[str, TurnUndo] = field(default_factory=dict)   # by run_id
     undo_told: set = field(default_factory=set)  # stores whose bash limit was named
+    # What `/undo` and `/redo` leave behind (chat/cmd_undo.py). The notes are
+    # one-shot: `build_extra_context` moves them to `consumed_undo_notes`, and
+    # a turn that failed puts them back (`turn.restore_attachments`).
+    undo_notes: list[str] = field(default_factory=list)
+    consumed_undo_notes: list[str] = field(default_factory=list)
+    # Rows `/undo` took back, per root, so `/undo list` can still show them:
+    # the store lists only what is left to undo.
+    undone_rows: dict = field(default_factory=dict)
 
     # -- goal auto-runner (B4) ------------------------------------------------
     goal: str = ""               # objective for the autonomous runner
@@ -577,6 +585,20 @@ class ChatSession:
         self.attachments = []
         return ("<attached_files>\nThe user attached these files for this "
                 f"turn:\n{file_blocks}\n</attached_files>")
+
+    def _consume_undo_notes(self) -> str:
+        """What `/undo` or `/redo` changed since the last turn, or "". ONE-SHOT."""
+        if not self.undo_notes:
+            return ""
+        self.consumed_undo_notes, self.undo_notes = self.undo_notes, []
+        text = "\n".join(self.consumed_undo_notes)
+        if RunFlags.from_env().toolcall_quote_guard:
+            text, _ = quoteguard.neutralise(text)
+        return text
+
+    def restore_undo_notes(self) -> None:
+        self.undo_notes = self.consumed_undo_notes + self.undo_notes
+        self.consumed_undo_notes = []
 
     def session_guide(self) -> str:
         """What is switched off here and how to turn it on, "" when nothing
@@ -683,6 +705,8 @@ class ChatSession:
         attached = self._consume_attachments()
         if attached:
             parts.insert(1 if self.system_constraints else 0, attached)
+        if note := self._consume_undo_notes():
+            parts.append(note)
         if not parts:
             # First turn, no memory, write mode on: nothing to disambiguate.
             return "", fold_version
@@ -776,6 +800,7 @@ class ChatSession:
         self.undo_stores.clear()
         self.undo_turns.clear()
         self.undo_told.clear()
+        self.undone_rows.clear()
         return had
 
     def build_followup_context(self) -> str:
