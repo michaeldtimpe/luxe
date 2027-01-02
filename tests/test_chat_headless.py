@@ -479,6 +479,12 @@ def test_maintain_gives_run_single_no_display_hooks(tmp_path, monkeypatch):
     hooks = {n for n in inspect.signature(single.run_single).parameters
              if n.startswith("on_")}
     assert {"on_token", "on_tool_event", "on_notice", "on_progress"} <= hooks
+    # This module's `_env` moves HOME again, past the ~/.gitconfig conftest
+    # writes, and git on Linux does not invent an identity for the commit.
+    for var in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):
+        monkeypatch.setenv(var, "luxe-test")
+    for var in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
+        monkeypatch.setenv(var, "luxe-test@example.invalid")
     (tmp_path / "maintain").mkdir()
     h = Harness(tmp_path / "maintain", monkeypatch)
     scripted, calls = single.run_single, []
