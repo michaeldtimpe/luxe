@@ -14,7 +14,7 @@ from rich.markup import escape
 
 from luxe import textfmt
 from luxe.chat import cost as cost_mod
-from luxe.chat import modelcaps
+from luxe.chat import modelcaps, posture
 from luxe.chat import origin as origin_mod
 from luxe.chat.commands import CommandContext, CommandResult, _usage
 
@@ -107,6 +107,7 @@ def _native_tools(ctx: CommandContext) -> None:
         configured = [d.name for d in _build_full_tool_surface(
             ctx.session.languages, None)[0]]
     write_on = ctx.session.write_enabled
+    web_owner = ctx.session.web_owner
     active = [t for t in configured if write_on or t not in _MUTATION_TOOL_NAMES]
     gated = [t for t in configured if t not in active]
 
@@ -169,14 +170,15 @@ def _native_tools(ctx: CommandContext) -> None:
             ctx.console.print("  [green]·[/] web_download  [dim](web + write on)[/]")
         else:
             ctx.console.print("  [yellow]·[/] web_download  "
-                              "[dim](gated — also needs /write)[/]")
+                              f"[dim]({'off in a browser session' if web_owner else 'gated — also needs /write'})[/]")
     else:
         ctx.console.print("  [yellow]·[/] web_fetch, web_search, web_answer  "
                           "[dim](off — /web to enable)[/]")
         ctx.console.print("  [yellow]·[/] web_download  "
-                          "[dim](off — needs /web and /write)[/]")
+                          f"[dim](off{' in a browser session' if web_owner else ' — needs /web and /write'})[/]")
     if gated:
-        ctx.console.print(f"[bold]Gated by read-only mode[/] [dim](/write "
+        ctx.console.print("[bold]Off in a browser session[/]" if web_owner else
+                          f"[bold]Gated by read-only mode[/] [dim](/write "
                           f"enables {len(gated)})[/]")
         for t in gated:
             ctx.console.print(f"  [yellow]·[/] {t}")
@@ -211,6 +213,8 @@ def _tools(args, ctx: CommandContext) -> CommandResult:
     # server config marks mutating (`gate_tools`) need /mcp ask|all.
     from luxe.chat import mcptools
     surf = mcptools.active()
+    if ctx.session.web_owner:
+        surf = posture.drop_gated_mcp(surf)
     if surf is not None:
         gate_open = ctx.session.mcp_mode != "off"
         mcp_active = list(surf.always_defs) + (list(surf.gated_defs) if gate_open else [])

@@ -187,12 +187,12 @@ def run_chat_repl(
     # The status line (above the prompt) already shows repo path, slot/model,
     # and write/bash state — so the banner stays minimal to avoid duplicating
     # it. Shared format with the TUI (chat.sdd).
-    console.print(banner_markup(session.session_id))
+    console.print(banner_markup(session.session_id, guest=session.guest))
     if (_agents_notice := agents_md_notice_markup(session)):
         console.print(_agents_notice)
     if session.mcp_only:
         console.print(f"[yellow]· {_escape(mcp_only_summary(session, slots))}[/]")
-    if (_hint := build_hint_markup()):
+    if not session.guest and (_hint := build_hint_markup()):
         console.print(_hint)
     # Where the weights actually live (local disk / network volume / remote
     # host) — stated once at startup so a networked session is never implicit.
@@ -245,7 +245,7 @@ def run_chat_repl(
             line = line.strip()
             if not line:
                 continue
-            if cmd.is_command(line):
+            if cmd.is_command(line, guest=session.guest):
                 res = ctl.dispatch(line, sink)
                 if res is None:
                     continue

@@ -31,6 +31,7 @@ from luxe.agents.prompts import (
     PLANEPROXY_HINT,
     READ_ONLY_CHAT_HINT,
     TERSE_HINT,
+    WEB_OWNER_CHAT_HINT,
     session_guide as render_session_guide,
 )
 from luxe.chat import agents_md, mcptools, posture
@@ -422,6 +423,9 @@ class ChatSession:
     # --guest, fixed for the session: a chat served to somebody other than the
     # operator (chat/posture.py). Declared before the switches below.
     guest: bool = False
+    # --web-owner, fixed for the session: the operator in a browser, for whom
+    # write, shell and gated MCP tools cannot be turned on.
+    web_owner: bool = False
     write_enabled: bool = False
     unrestricted_bash: bool = False  # set by /bash; only effective in write mode
     # set by /web: exposes web_fetch (+ web_search when a provider key
@@ -524,16 +528,18 @@ class ChatSession:
     carry: TurnCarry | None = None
 
     def __setattr__(self, name: str, value: object) -> None:
-        """A guest session has no way to turn a tool on: whoever assigns one of
-        the switches, now or in code not written yet, the value stays the one in
-        `posture.FORCED_SWITCHES`. `guest` itself never goes back to False."""
-        was_guest = self.__dict__.get("guest", False)
-        if was_guest:
-            value = posture.FORCED_SWITCHES.get(name, True if name == "guest" else value)
-        super().__setattr__(name, value)
-        if name == "guest" and value and not was_guest:
-            for switch, forced in posture.FORCED_SWITCHES.items():
-                super().__setattr__(switch, forced)
+        """A `--guest` or `--web-owner` session has no way to turn on a tool its
+        posture forbids: whoever assigns one of the switches, now or in code not
+        written yet, the value stays the one `posture.forced_value` gives.
+        Neither posture ever goes back to False."""
+        def forced(name, value):
+            return posture.forced_value(
+                name, value, guest=self.__dict__.get("guest", False),
+                web_owner=self.__dict__.get("web_owner", False))
+        super().__setattr__(name, forced(name, value))
+        if name in ("guest", "web_owner") and value:
+            for switch in posture.FORCED_SWITCHES:
+                super().__setattr__(switch, forced(switch, getattr(self, switch)))
 
     # -- history --------------------------------------------------------------
 
@@ -624,7 +630,7 @@ class ChatSession:
             return ""
         flag = shlex.quote(self.mcp_config_flag) if self.mcp_config_flag else ""
         return render_session_guide(
-            web_off=not self.web_enabled,
+            web_off=not self.web_enabled, can_write=not self.web_owner,
             bash_allowlisted=self.write_enabled and not self.unrestricted_bash,
             mcp_servers=self.mcp_unattached, mcp_config=flag,
             notes=self.guidance)
@@ -642,7 +648,8 @@ class ChatSession:
         if self.mcp_only:
             pass    # both hints describe native tools this session never has
         elif not self.write_enabled:
-            mode_hints.append(READ_ONLY_CHAT_HINT)
+            mode_hints.append(WEB_OWNER_CHAT_HINT if self.web_owner
+                              else READ_ONLY_CHAT_HINT)
         elif self.project_kind == "git":
             # Write mode in a git repo is the one state where the model can
             # actually run git; carry the user's workflow discipline (one

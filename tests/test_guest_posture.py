@@ -694,3 +694,153 @@ def test_startup_notices_name_neither_the_profile_nor_the_endpoint(guest, monkey
     assert "PLANTED-PROFILE" not in shown and slots.backend.base_url not in shown
     slots.guest = False
     assert "PLANTED-PROFILE" in controller_mod.profile_notice_markup(slots)
+
+
+# --- what a guest must not see or cause --------------------------------------
+
+HOST_DETAIL = "/srv/planted/models http://127.0.0.1:8000/v1"
+STALE = ("No module named 'mlx_vlm.models.qwen3' while loading from "
+         f"/opt/homebrew/Cellar/omlx/0.1/lib {HOST_DETAIL}")
+
+
+def _typed(monkeypatch, *lines):
+    left = iter([*lines, "/quit"])
+    monkeypatch.setattr("luxe.chat.repl._default_reader",
+                        lambda *a, **k: lambda: next(left))
+
+
+def test_line_repl_shows_a_guest_no_build_hint(started, monkeypatch):
+    monkeypatch.setattr("luxe.chat.repl.build_hint_markup", lambda: "PLANTED-HINT")
+    _typed(monkeypatch)
+    assert "PLANTED-HINT" not in _cli("chat", "--guest").output
+    _typed(monkeypatch)
+    assert "PLANTED-HINT" in _cli("chat").output
+
+
+def _host_facts(session) -> list[str]:
+    from luxe.textfmt import tilde
+    return [session.session_id, session.repo_path, tilde(session.repo_path),
+            str(Path.home())]
+
+
+def test_line_repl_shows_a_guest_no_session_id_or_path(started, monkeypatch):
+    from luxe.chat import status as status_mod
+    bars = []
+
+    def reader(console, *, status_markup_fn):
+        def read():
+            bars.append(status_markup_fn())
+            return "/quit"
+        return read
+    monkeypatch.setattr("luxe.chat.repl._default_reader", reader)
+    res = _cli("chat", "--guest")
+    (folder,) = (Path.home() / ".luxe" / "sessions").iterdir()
+    shown = res.output + "".join(bars)
+    assert bars and "version" in res.output
+    for fact in (folder.name, str(Path.home()), "~/.luxe"):
+        assert fact not in shown
+    assert status_mod._path_segment("/x") is not None
+
+
+def test_tui_and_listings_show_a_guest_no_session_id_or_path(guest):
+    from luxe.chat import status as status_mod
+    s = guest.session
+    segments = status_mod.fields(s, guest.ctl.slots, s.repo_path, guest.ctl.status)
+    bar = status_mod.to_rich_text(segments).plain
+    shown = bar + guest.command("/help") + guest.command("/tools")
+    pytest.importorskip("textual")
+    shown += "\n".join(_tui_state(guest)[0])
+    assert "version" in shown
+    assert [f for f in _host_facts(s) if f in shown] == []
+
+
+@pytest.mark.parametrize("line", ["/tmp", "/etc/hosts", "/no-such-folder"])
+def test_a_guest_cannot_probe_for_a_path(guest, monkeypatch, line):
+    with monkeypatch.context() as m:
+        m.setattr(os.path, "exists", lambda p: pytest.fail(f"looked at {p}"))
+        assert cmd.is_command(line, guest=True)
+        assert cmd.is_command("/tmp is what?", guest=True)
+    assert f"Unknown command {line}" in guest.command(line)
+
+
+def test_both_front_ends_ask_as_a_guest(started, guest, monkeypatch):
+    _typed(monkeypatch, "/tmp")
+    _Script.requests = []
+    res = _cli("chat", "--guest")
+    assert "Unknown command /tmp" in res.output and _Script.requests == []
+
+    pytest.importorskip("textual")
+    app, went = _app(guest), []
+    monkeypatch.setattr(app, "write", lambda *a: None)
+    monkeypatch.setattr(app, "_run_command", lambda m: went.append("command"))
+    monkeypatch.setattr(app, "_run_turn", lambda m: went.append("turn"))
+    app._dispatch_line("/tmp")
+    assert went == ["command"]
+
+
+def _watch_recovery(monkeypatch) -> list[str]:
+    ran: list[str] = []
+    monkeypatch.setattr(slots_mod.SlotManager, "try_self_repair",
+                        lambda self, reason="", **k: ran.append("restart"))
+    monkeypatch.setattr(slots_mod.SlotManager, "note_turn_failure",
+                        lambda self: ran.append("degrade") or "switched to fallback")
+    return ran
+
+
+NEEDS_OPERATOR = "the model server needs the operator's attention"
+
+
+def test_a_guests_failed_turn_repairs_and_switches_nothing(guest, monkeypatch):
+    from luxe.repair import looks_stale
+    assert looks_stale(STALE)
+    ran = _watch_recovery(monkeypatch)
+    outcome = guest.say("hi", RuntimeError(STALE))      # contained by the loop
+    assert outcome.abort.reason.startswith(NEEDS_OPERATOR) and not outcome.abort.hint
+    assert "later" in outcome.abort.reason
+    guest.sink.said.clear()
+    guest.ctl.report_backend_error(BackendError(STALE), guest.sink)     # raised
+    assert len(guest.sink.said) == 1 and NEEDS_OPERATOR in guest.sink.said[0]
+    assert ran == []
+    log = (session_dir(guest.session.session_id) / "debug.log").read_text()
+    assert HOST_DETAIL in log
+
+
+def _check_generic(lines):
+    assert len(lines) == 1, lines
+    assert not re.search(r"/srv|https?:|Traceback|Error|\.py", lines[0]), lines
+
+
+def test_a_guest_sees_one_generic_line_for_a_crash(guest, monkeypatch):
+    def broken(*a, **k):
+        raise OSError(f"cannot read {HOST_DETAIL}")
+    monkeypatch.setattr(controller_mod, "prepare_turn", broken)
+    failed = []
+    guest.sink.failed = lambda *a: failed.append(a)
+    guest.say("hi")
+    _check_generic(guest.sink.said)
+    assert failed and HOST_DETAIL not in str(failed)
+    log = (session_dir(guest.session.session_id) / "debug.log").read_text()
+    assert f"cannot read {HOST_DETAIL}" in log and "Traceback" in log
+
+
+def test_a_guest_sees_one_generic_line_for_an_abort(guest):
+    result = SimpleNamespace(aborted=True, last_prompt_tokens=900,
+                             peak_context_pressure=0.9, final_context_pressure=0.9,
+                             abort_reason=f"stuck_loop: repeated read_file({HOST_DETAIL})")
+    rep = guest.ctl.aborted_report(SimpleNamespace(result=result, num_ctx=1000))
+    _check_generic([x for x in (rep.reason, rep.hint, rep.ctx_line, rep.kept) if x])
+    log = (session_dir(guest.session.session_id) / "debug.log").read_text()
+    assert result.abort_reason in log
+
+
+def test_a_guest_never_has_the_private_address_switch(started, monkeypatch):
+    from luxe.web import fetch
+    monkeypatch.setenv("LUXE_WEB_ALLOW_PRIVATE", "1")
+    assert fetch._allow_private() is True
+    seen = []
+    chat = _Script.chat
+    monkeypatch.setattr(_Script, "chat", lambda self, *a, **k: seen.append(
+        fetch._allow_private()) or chat(self, *a, **k))
+    _typed(monkeypatch, "hello")
+    assert _cli("chat", "--guest").exit_code == 0
+    assert seen == [False]

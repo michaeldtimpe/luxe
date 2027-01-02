@@ -577,6 +577,8 @@ def fields(session, slots, repo: str, state: StatusState, *,
     list fixes their ORDER, so it reads as the bar, left to right."""
     if background_git is None:
         background_git = on_git_update is not None
+    if getattr(session, "guest", False):    # where the host keeps things is not theirs
+        repo = ""
     segs = [
         _path_segment(repo),
         _git_or_project_segment(session, repo, background=background_git,

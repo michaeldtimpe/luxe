@@ -33,15 +33,17 @@ if TYPE_CHECKING:
     from luxe.chat.controller import ChatController, TurnSink
 
 
-def _refused_for_guest(session: ChatSession, sink: TurnSink, name: str) -> bool:
-    """True in a `--guest` session, whose commands never start any of these: each
-    one ends in write mode or web tools. Clears the request, or the front-ends'
-    loops would hand it over again."""
-    if not session.guest:
+def _refused_here(session: ChatSession, sink: TurnSink, name: str) -> bool:
+    """True in a session whose posture never starts `name`: any of these for a
+    `--guest`, /goal for `--web-owner` (a goal needs write tools). Clears the
+    request, or the front-ends' loops would hand it over again."""
+    refused = (posture.refusal(name) if session.guest else
+               posture.web_owner_refusal(name, []) if session.web_owner else None)
+    if refused is None:
         return False
     session.plan_pending = session.research_pending = None
     session.goal_active = False
-    sink.print(f"[yellow]· {posture.refusal(name)}[/]")
+    sink.print(f"[yellow]· {refused}[/]")
     return True
 
 
@@ -173,7 +175,7 @@ def run_goal_loop(ctl: ChatController, sink: TurnSink, *,
     that record NO new completed work accrue toward an honest STUCK exit instead.
     """
     session = ctl.session
-    if _refused_for_guest(session, sink, "/goal"):
+    if _refused_here(session, sink, "/goal"):
         return
     slots = ctl.slots
     run_turn = _turn_runner(ctl, sink, run_turn)
@@ -385,7 +387,7 @@ def run_research(ctl: ChatController, sink: TurnSink, *,
     from luxe.agents.prompts import research_task
 
     session = ctl.session
-    if _refused_for_guest(session, sink, "/research"):
+    if _refused_here(session, sink, "/research"):
         return
     question = (session.research_pending or "").strip()
     session.research_pending = None
@@ -410,7 +412,7 @@ def run_plan(ctl: ChatController, sink: TurnSink, *,
     from luxe.agents.prompts import MCP_ONLY_PLAN_HINT, PLAN_HINT
 
     session = ctl.session
-    if _refused_for_guest(session, sink, "/plan"):
+    if _refused_here(session, sink, "/plan"):
         return
     run_turn = _turn_runner(ctl, sink, run_turn)
     objective = (session.plan_pending or "").strip()
@@ -457,8 +459,9 @@ def run_plan(ctl: ChatController, sink: TurnSink, *,
         save_label = "save to alternate path (existing plan.md found)"
     else:
         save_label = "save to plan.md"
-    # Executing runs a /goal, which needs write tools: --mcp-only has none.
-    execute = "" if session.mcp_only else "[cyan]e[/]xecute · [cyan]b[/]oth · "
+    # Executing runs a /goal, which needs write tools: these two have none.
+    no_execute = session.mcp_only or session.web_owner
+    execute = "" if no_execute else "[cyan]e[/]xecute · [cyan]b[/]oth · "
     sink.print(f"\n[bold]Plan ready.[/]  [cyan]s[/]={save_label} · "
                f"{execute}[cyan]d[/]iscard")
     try:
@@ -475,7 +478,7 @@ def run_plan(ctl: ChatController, sink: TurnSink, *,
         else:
             sink.print(f"[green]✓[/] plan written to [cyan]{_escape(str(path))}[/]")
 
-    if choice in ("e", "b"):
+    if choice in ("e", "b") and not session.web_owner:
         if not session.write_enabled:
             session.write_enabled = True
             sink.print("[yellow]· enabling write mode to execute the plan "

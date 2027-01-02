@@ -822,3 +822,22 @@ def test_guest_prompt_offers_nothing_and_names_no_command():
         assert not re.search(r"(?<!\w)/[a-z]{2,}", text)
     assert "nothing typed here can turn any of it on" in P.GUEST_CHAT_HINT
     assert set(PROMPT_REGISTRY) == before       # rendered, never registered
+
+
+def test_web_owner_prompt_says_write_is_off_and_cannot_be_turned_on():
+    import re
+
+    from luxe.agents import prompts as P
+    before = set(PROMPT_REGISTRY)
+    v = get(P.web_owner_persona_id("org/some-model"))
+    plain = get(P.chat_persona_id("org/some-model"))
+    assert v.system.startswith("You are org/some-model")
+    assert v.task_prefix == plain.task_prefix
+    assert v.system.splitlines()[:-2] == plain.system.splitlines()[:-2]
+    guide = P.session_guide(web_off=True, bash_allowlisted=False, can_write=False)
+    assert "/web" in guide
+    for text in (v.system, P.WEB_OWNER_CHAT_HINT, guide):
+        assert not re.search(r"/(write|bash|goal)\b", text)
+    assert "nothing typed here can turn them on" in P.WEB_OWNER_CHAT_HINT
+    assert "not applied" in P.WEB_OWNER_CHAT_HINT
+    assert set(PROMPT_REGISTRY) == before       # rendered, never registered
