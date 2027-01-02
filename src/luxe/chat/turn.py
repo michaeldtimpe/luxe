@@ -130,6 +130,7 @@ class TurnPrep:
     fingerprint: set
     test_result: list
     backend_name: str = ""  # multi-backend provenance stamped on the transcript
+    notices: list = field(default_factory=list)  # lines to show before the turn
     # Completed tool calls observed via note_tool. finalize_turn's fallback for
     # an interrupted turn — the in-flight AgentResult is lost when ChatCancelled
     # unwinds, and the transcript used to claim steps=0/tool_calls=0 even when
@@ -525,11 +526,14 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # Project memory is read ONCE per turn: the frame fingerprints it and a
     # fresh (non-carried) turn's context renders it.
     memory = session.memory_block()
+    agents = session.load_agents_md()
+    agents_block = agents.render()
+    notices = [n for n in (session.agents_md_problem(agents),) if n]
     carry_frame = session.carry_frame(
         model, getattr(slots, "backend_name", ""), role_cfg.system_prompt_id,
         role_cfg.task_prompt_id, role_cfg.task_overlay_id,
         sorted(d.name for d in surface), sorted(d.name for d in extra_tool_defs),
-        memory=memory,
+        memory=memory, agents=agents_block,
     )
     carry = _carry_for_turn(
         session, cfg, carry_frame, role_cfg.num_ctx,
@@ -540,7 +544,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
         extra_context, fold_version = session.build_followup_context(), "carry"
     else:
         extra_context, fold_version = session.build_extra_context(
-            message, memory=memory, num_ctx=role_cfg.num_ctx)
+            message, memory=memory, agents=agents_block,
+            num_ctx=role_cfg.num_ctx)
 
     turn_idx = len(session.turns)
     # Not `len(session.turns)` alone: `/clear` empties the list, and a run id
@@ -592,7 +597,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
 
     return TurnPrep(
         call=_call, note_tool=_note_tool, slot=slot, model=model,
-        dev_bash=dev_bash, role_cfg=role_cfg, run_id=run_id,
+        dev_bash=dev_bash, role_cfg=role_cfg, run_id=run_id, notices=notices,
         ctx_ceiling=ctx_ceiling, changed_files=changed_files,
         fingerprint=fingerprint, test_result=test_result,
         backend_name=getattr(slots, "backend_name", ""),

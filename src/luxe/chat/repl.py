@@ -27,6 +27,7 @@ from luxe.chat.controller import (
     ChatController,
     StartupFlags,
     TurnHooks,
+    agents_md_notice_markup,
     banner_markup,
     build_hint_markup,
     ephemeral_notice_markup,
@@ -187,6 +188,8 @@ def run_chat_repl(
     # and write/bash state — so the banner stays minimal to avoid duplicating
     # it. Shared format with the TUI (chat.sdd).
     console.print(banner_markup(session.session_id))
+    if (_agents_notice := agents_md_notice_markup(session)):
+        console.print(_agents_notice)
     if session.mcp_only:
         console.print(f"[yellow]· {_escape(mcp_only_summary(session, slots))}[/]")
     if (_hint := build_hint_markup()):

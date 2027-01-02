@@ -32,7 +32,7 @@ from luxe.agents.prompts import (
     TERSE_HINT,
     session_guide as render_session_guide,
 )
-from luxe.chat import mcptools
+from luxe.chat import agents_md, mcptools
 from luxe.chat.summarize import SUMMARIZER_VERSION, fold_history, user_budget_for
 from luxe.memory import project as project_mem
 
@@ -471,6 +471,9 @@ class ChatSession:
     mcp_unattached: list = field(default_factory=list)  # (name, description)
     mcp_config_flag: str = ""    # --mcp-config path when not the default
     guidance: list = field(default_factory=list)  # site file `guidance:`
+    agents_md_enabled: bool = True   # chat.yaml `agents_md:`
+    # (root, state, reason) of AGENTS.md problems already shown to the user.
+    agents_md_reported: set = field(default_factory=set)
 
     # -- goal auto-runner (B4) ------------------------------------------------
     goal: str = ""               # objective for the autonomous runner
@@ -503,6 +506,31 @@ class ChatSession:
         if not self.repo_path:
             return ""
         return project_mem.render_block(project_mem.load_memory(self.repo_path))
+
+    def load_agents_md(self) -> agents_md.AgentsMd:
+        """One read of the project's AGENTS.md (chat/agents_md.py)."""
+        if not self.repo_path or self.project_kind == "none":
+            return agents_md.AgentsMd("no project")
+        if not self.agents_md_enabled:
+            return agents_md.AgentsMd("off")
+        return agents_md.load(self.repo_path)
+
+    def agents_md_problem(self, loaded: agents_md.AgentsMd) -> str:
+        """The line for a refused or unreadable AGENTS.md, once per session;
+        "" otherwise."""
+        key = (self.repo_path, loaded.state, loaded.reason)
+        if loaded.state not in ("refused", "unreadable") \
+                or key in self.agents_md_reported:
+            return ""
+        self.agents_md_reported.add(key)
+        return f"AGENTS.md: {loaded.describe()}"
+
+    def agents_md_startup_line(self) -> str:
+        """The startup line, "" when there is no file to speak of."""
+        loaded = self.load_agents_md()
+        if loaded.state in ("absent", "no project"):
+            return ""
+        return self.agents_md_problem(loaded) or f"AGENTS.md: {loaded.describe()}"
 
     def _consume_attachments(self) -> str:
         """The staged `/attach` payload as one `<attached_files>` block, or "".
@@ -538,6 +566,7 @@ class ChatSession:
 
     def build_extra_context(self, current_user_message: str, *, budget_chars: int = 4000,
                             memory: str | None = None,
+                            agents: str | None = None,
                             num_ctx: int = 0) -> tuple[str, str]:
         """Assemble the tagged `extra_context` block + record the fold version.
 
@@ -550,6 +579,8 @@ class ChatSession:
         `memory_block()` when the caller already has it (None = read it).
         """
         memory_block = self.memory_block() if memory is None else memory
+        agents_block = (self.load_agents_md().render() if agents is None
+                        else agents)
 
         history_text, fold_version = self.fold(budget_chars=budget_chars,
                                                num_ctx=num_ctx)
@@ -598,6 +629,8 @@ class ChatSession:
                          + "\n</session_mode>")
         if memory_block:
             parts.append(memory_block)
+        if agents_block:
+            parts.append(agents_block)
         if history_text:
             parts.append(f"<conversation_history>\n{history_text}\n</conversation_history>")
         # Working state sits just below the user's explicit constraints but above
@@ -648,10 +681,12 @@ class ChatSession:
                 "content from the internet and execute it; turn one off "
                 "(/web or /write) unless this session needs both")
 
-    def carry_frame(self, *extra: object, memory: str | None = None) -> str:
+    def carry_frame(self, *extra: object, memory: str | None = None,
+                    agents: str | None = None) -> str:
         """Fingerprint of everything the first message of a carried
         conversation was built from, other than the history and the request
-        itself: mode hints' inputs, project memory, constraints, style, plan.
+        itself: mode hints' inputs, project memory, AGENTS.md, constraints,
+        style, plan.
         `extra` is the turn's own frame (model, persona ids, tool names) from
         prepare_turn. Two turns may share one conversation only when this is
         equal — otherwise the next turn re-folds and starts fresh. `memory`
@@ -660,11 +695,13 @@ class ChatSession:
         import json as _json
 
         memory_block = self.memory_block() if memory is None else memory
+        agents_block = (self.load_agents_md().render() if agents is None
+                        else agents)
         frame = [
             self.repo_path, self.project_kind, self.tools_withheld,
             self.write_enabled, self.unrestricted_bash, self.web_enabled,
             self.mcp_mode, self.planeproxy_present, self.terse, list(self.system_constraints),
-            memory_block, self.goal_active,
+            memory_block, agents_block, self.goal_active,
             self.plan_text if self.goal_active else "",
             self.session_guide(),
             [str(x) for x in extra],

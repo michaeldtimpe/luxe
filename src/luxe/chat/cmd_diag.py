@@ -37,6 +37,7 @@ def _status(args, ctx: CommandContext) -> CommandResult:
         s.project_kind, s.project_kind)
     rows = [
         ("project", f"{s.repo_path or '(none)'}  ({kind_label})"),
+        ("AGENTS.md", s.load_agents_md().describe()),
         ("session", s.session_id or "(unsaved)"),
         ("backend", f"{sm.backend_name} · {getattr(sm.backend, 'base_url', '?')}"),
         ("model", f"{model}  {org.glyph} {org.label}"),

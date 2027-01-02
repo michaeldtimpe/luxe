@@ -41,6 +41,12 @@ prompt registry and from the deterministic benchmark path.
 - `run_single`'s `extra_context` defaults to "" → byte-identical to legacy when
   no memory/conversation is present
 
+- ONE exception to "`.luxe/memory.md` is the only project file injected"
+  (owner decision): `<project root>/AGENTS.md`, read by `chat/agents_md.py`
+  (not this package) for chat/code turns only, as its own `<agents_md>` block
+  after `<project_memory>`. It widens nothing else: the `~/.claude/` and
+  repo-root `CLAUDE.md` prohibitions below stand. Contract in chat.sdd
+
 ## Must not
 - Read or write `~/.claude/` (Claude Code's own memory)
 - Read the repo-root `CLAUDE.md` (Claude Code's project-memory file; names are

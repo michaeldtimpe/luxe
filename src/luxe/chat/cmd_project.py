@@ -142,6 +142,8 @@ def _memory(args, ctx: CommandContext) -> CommandResult:
                                   f"{escape(f.text)} [dim]{escape(f.confidence)}[/]")
         if not mem.curated_md.strip() and not mem.facts:
             ctx.console.print("[dim](no project memory yet)[/]")
+        ctx.console.print(
+            f"[dim]AGENTS.md: {ctx.session.load_agents_md().describe()}[/]")
     elif sub == "add":
         text = " ".join(args[1:]).strip()
         if not text:

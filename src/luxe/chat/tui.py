@@ -38,6 +38,7 @@ from luxe.chat.controller import (
     ChatController,
     StartupFlags,
     TurnHooks,
+    agents_md_notice_markup,
     banner_markup,
     build_hint_markup,
     ephemeral_notice_markup,
@@ -429,6 +430,8 @@ class ChatApp(App):
         log = self._log()
         # Shared banner format with the line REPL (controller.banner_markup).
         log.write(banner_markup(self.session.session_id))
+        if (agents_notice := agents_md_notice_markup(self.session)):
+            log.write(agents_notice)
         if self.session.mcp_only:
             log.write(f"[yellow]· {_escape(mcp_only_summary(self.session, self.slots))}[/]")
         # The alt-screen TUI is invisible to terminal/tmux scrollback — say so
