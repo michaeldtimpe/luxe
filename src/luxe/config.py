@@ -400,6 +400,11 @@ class HostManifest(BaseModel):
     # both are clamped by the ceiling. For a model benched at a larger window
     # than the shared role's (Glimmer 1.5 at 128K, m5_quality_2026_12).
     num_ctx: dict[str, int] = Field(default_factory=dict)
+    # KV-cache cost in BYTES per token, keyed by model id: what a full window
+    # adds on top of the weights in the server memory check
+    # (chat/serverfit.py). Nothing of it is sent to the model. An absent model
+    # is "window not estimated", never a guess.
+    kv_bytes_per_token: dict[str, int] = Field(default_factory=dict)
     # Models whose own reasoning is sent back to them between steps, and
     # models that see a failed command's output (see RoleConfig). Both are
     # part of how a model was benched, so they follow the model.
@@ -410,6 +415,10 @@ class HostManifest(BaseModel):
     # 4-bit dense fallback 30/30). Empty = code sessions use `main` like chat.
     # See `for_code`.
     code_main: str = ""
+
+    def kv_bytes_for(self, model_id: str) -> int | None:
+        """The configured KV bytes per token of `model_id`, or None."""
+        return self.kv_bytes_per_token.get(model_id)
 
     def all_models(self) -> list[str]:
         """main + fallback + code_main + keep, deduped, order-preserving."""
