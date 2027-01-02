@@ -12,6 +12,7 @@ A package since 2026-09-26 (was the single module `cli.py`). Layout:
 - `git.py`   — gitaudit / gitchange / gitapply, and `init`.
 - `maint.py` — maintain, compare, pr, serve, runs, check.
 - `chat.py`  — the `chat` / `code` shells over `luxe.chat.launch`.
+- `webui.py` — `luxe webui`: that TUI served to a browser, loopback only.
 - `__main__.py` — `python -m luxe.cli` (the benchmark harness spawns
   `python -m luxe.cli maintain`).
 
@@ -81,6 +82,7 @@ from luxe.cli.maint import (  # noqa: F401
     serve_cmd,
 )
 from luxe.cli.site import site_group  # noqa: F401
+from luxe.cli.webui import webui_cmd  # noqa: F401
 from luxe.cli.chat import (  # noqa: F401
     _INDEX_MAX_FILES,
     _INDEX_MAX_MB,

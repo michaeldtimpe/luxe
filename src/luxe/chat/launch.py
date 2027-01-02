@@ -32,9 +32,17 @@ from luxe import spec_resolver
 from luxe import textfmt
 from luxe.gitclone import resolve_repo
 
+def _served_by_textual() -> bool:
+    """A `luxe webui` child: textual-serve sets TEXTUAL_DRIVER and reads
+    stdout as its own protocol."""
+    return os.environ.get("TEXTUAL_DRIVER") == "textual.drivers.web_driver:WebDriver"
+
+
 # Own Console instance (cli has its own). Rich resolves `sys.stdout` at write
-# time, so CliRunner capture works the same through either.
-console = Console()
+# time, so CliRunner capture works the same through either. Served to a browser,
+# notices go to stderr: textual-serve fails the session unless its marker is in
+# the first 10 stdout lines, and wrapped notices on a narrow screen exceed that.
+console = Console(stderr=_served_by_textual())
 
 
 # Chat startup index bounds. The root is user-chosen, and `luxe chat --repo ~`
@@ -503,8 +511,11 @@ def _pick_front_end():
     """The full-screen Textual TUI's entry point when stdout is a real
     terminal AND textual is installed; otherwise None = the line REPL (CI /
     pipes / textual-absent). --resume rides either front-end (the TUI
-    replays the transcript on mount). chat.sdd."""
-    if not sys.stdout.isatty():
+    replays the transcript on mount). chat.sdd.
+
+    Under `luxe webui` stdout is a pipe, but the browser is a full-screen
+    terminal too."""
+    if not _served_by_textual() and not sys.stdout.isatty():
         return None
     try:
         from luxe.chat.tui import run_chat_app

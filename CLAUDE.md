@@ -206,6 +206,10 @@ Added 2026-06-01 (additive; benchmark path byte-identical). See `RESUME.md`
 before editing anything here.** This section lists only the invariants a
 session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
 
+- **`luxe webui` (trial)** — that TUI in a browser via textual-serve. Binds
+  `127.0.0.1` only (no host option: the page has no login and can `/write` and
+  `/bash`) and refuses foreign-Origin websockets. The child's stdout is a pipe,
+  so `launch.py` detects it by `TEXTUAL_DRIVER`. Rules in chat.sdd.
 - **`luxe chat`** — REPL. Each turn = one `run_single` call; conversation +
   project memory inject via the `run_single(extra_context="")` seam
   (default `""` = byte-identical). Read-only tools by default (`/write` toggles).

@@ -237,6 +237,31 @@ override with `LUXE_HOME`):
 - The model weights never change — bare vs full is purely harness scaffolding.
 - chat starts read-only; type `/write` in the REPL to enable edits + `bash`.
 
+### Browser access (trial)
+
+`luxe webui` serves the same full-screen TUI to a browser (textual-serve), so a
+session can be used from a phone or another laptop. `--code` serves `luxe code`,
+`--repo DIR` says where, and arguments after `--` go to the session.
+
+**Warning: the page has no login.** Whoever reaches it gets a live session,
+including the `/write` and `/bash` toggles. The server binds `127.0.0.1` only,
+with no option to change that. To reach it from your own tailnet and nothing
+wider, proxy it with Tailscale (never `tailscale funnel`, which is public):
+
+```bash
+tailscale serve --bg --https=8443 http://127.0.0.1:8766
+luxe webui --port 8766 --public-url https://<machine>.<tailnet>.ts.net:8443
+```
+
+luxe never runs tailscale. Everyone your tailnet's access rules let through has
+the session.
+
+- Each tab is its own session. A project can be open in only one at a time (the
+  repo lock): a second tab on it stays on the loading screen, and the reason
+  appears in the server's terminal when that tab is closed.
+- Closing the tab or losing the connection (a sleeping phone) ends that session
+  after about 20 s at most. `--resume <id>` or `/resume` continues a saved one.
+
 ### Chat commands
 
 `/help` lists them all. Beyond the slot/model/context controls (`/model`, `/use`,
