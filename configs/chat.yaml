@@ -32,9 +32,11 @@ backends:
     # Cloud round-trips are minutes at worst, not the ~25min dense prefill a
     # remote Mac can take; the stock 600s read timeout and progress deadlines apply.
     # HARD session spend cap. The session refuses a turn BEFORE dispatching it
-    # once accumulated cost reaches this; `/usage budget <usd>` raises it for
-    # the session only. Remove the key to run uncapped (and unwatched).
-    budget_usd: 15.00
+    # once accumulated cost reaches this; `--budget USD` or
+    # `/budget model <usd>` (also `/usage budget <usd>`) changes it for the
+    # session only. Paid voice has its own budget. Remove the key to run
+    # uncapped (and unwatched).
+    budget_usd: 20.00
     # What makes per-request cost come back: OpenRouter only fills
     # `usage.cost` when the body asks for it. Merged at the TOP LEVEL of the
     # chat body (never `extra_body` — see backend.py 2026-08-11).

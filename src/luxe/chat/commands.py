@@ -56,6 +56,11 @@ class CommandContext:
     # `/ctx` with no size: (active window, ceiling) -> chosen label, "" = keep.
     # The TUI's slider; None (line REPL) = print the sizes instead.
     pick_ctx: Callable[[int, int], str] | None = None
+    # This session's spoken replies (voice/control.VoiceControl).
+    voice: object | None = None
+    # Ask the person one question and return what was typed; None = there is
+    # no terminal to ask on. Plain text, not markup.
+    ask: Callable[[str], str | None] | None = None
 
 
 # (command, args, description) — rendered into an auto-aligned table by _help()
@@ -70,6 +75,7 @@ _HELP_ROWS: list[tuple[str, str, str]] = [
     ("/drafter", "[on|off]", "show or switch the model's drafter (faster writing, more RAM; oMLX)"),
     ("/status", "", "session summary: repo, backend, model origin, usage"),
     ("/usage", "[budget <usd>]", "session spend + cap + account credits (billable backends)"),
+    ("/budget", "[model|voice <usd>]", "both session budgets (metered model, paid voice), or set one"),
     ("/tools", "", "list the tools the model has THIS turn (and what's gated)"),
     ("/theme", "[preview|auto|cool|warm|mono]", "preview or switch the colour palette"),
     ("/retry", "", "re-run your last message (e.g. after /write or /ctx)"),
@@ -103,6 +109,9 @@ _HELP_ROWS: list[tuple[str, str, str]] = [
      "everything without asking, bash included; `forget` drops tools allowed for "
      "the session at a prompt. A server can demand `ask` again, never loosen it. "
      "`--mcp-approve` at startup"),
+    ("/voice", "[on [female|male] [free|paid]|off|stop]",
+     "speak each reply with your own speak program (site file `voice:`); free unless you "
+     "say paid, which asks first. `--voice female|male` at startup"),
     ("/ephemeral", "[on|off]", "write nothing to disk: no transcript/log/notes (purges this session's)"),
     ("/verbose", "[diff|full|off]", "show full tool I/O (diffs, file contents, results)"),
     ("/reasoning", "[low|medium|high|off|default|show|hide]",
@@ -239,6 +248,7 @@ def _build_handlers() -> dict:
         cmd_toggles,
         cmd_transcript,
         cmd_undo,
+        cmd_voice,
     )
 
     return {
@@ -250,6 +260,8 @@ def _build_handlers() -> dict:
         "/drafter": cmd_models._drafter,
         "/status": cmd_diag._status,
         "/usage": cmd_diag._usage_cmd,
+        "/budget": cmd_diag._budget_cmd,
+        "/voice": cmd_voice._voice,
         "/tools": cmd_diag._tools,
         "/theme": cmd_toggles._theme,
         "/retry": _retry,
@@ -361,7 +373,7 @@ _HELP_OPENROUTER = (
     "  [cyan]/model[/] [dim]lists the shortlist ·[/] [cyan]/model find <text>[/]"
     " [dim]searches the live catalog ·[/] [cyan]/model all <id>[/] [dim]pins one[/]\n"
     "  [cyan]/usage[/] [dim]spend vs the hard cap (budget_usd) ·[/]"
-    " [cyan]/usage budget <usd>[/] [dim]raises it for this session[/]\n"
+    " [cyan]/budget model <usd>[/] [dim]sets it for this session[/]\n"
     "  [cyan]/reasoning low|medium|high[/] [dim]— reasoning tokens are billed;"
     " the backend defaults to low[/]\n"
     "  [cyan]/frontier[/] [dim]— long autonomous turns for a strong hosted model[/]"

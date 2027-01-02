@@ -18,6 +18,7 @@ the 2026-09-26 package split those are re-exports of `luxe.cli._common`, so
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 import time
@@ -141,6 +142,12 @@ def _check_ctx(_ctx, _param, value: str | None) -> str | None:
     return value
 
 
+def _check_usd(_ctx, _param, value: float | None) -> float | None:
+    if value is not None and not (math.isfinite(value) and value >= 0):
+        raise click.BadParameter("must be a dollar amount, 0 or more")
+    return value
+
+
 def _shared_chat_options(f):
     """Click options shared by `luxe chat` and `luxe code`. One list, two
     commands: the postures differ (project requirement, write default), the
@@ -226,6 +233,21 @@ def _shared_chat_options(f):
         click.option("--frontier", "frontier", is_flag=True, default=False,
                      help="Start with /frontier on: 500 steps, 16k output "
                           "tokens per call, loop guard off."),
+        click.option("--voice", "voice", default=None,
+                     type=click.Choice(["female", "male"]),
+                     help="Start with /voice on: speak each reply with your own "
+                          "speak program (site file `voice:`). Free voice only; "
+                          "paid is `/voice on paid`, which asks first. Not with -p."),
+        click.option("--voice-budget", "voice_budget_usd", default=None,
+                     type=float, callback=_check_usd, metavar="USD",
+                     help="This session's budget for PAID voice (default: the "
+                          "site file's, else 10.00). Same as /budget voice. "
+                          "Not with -p."),
+        click.option("--budget", "budget_usd", default=None,
+                     type=float, callback=_check_usd, metavar="USD",
+                     help="This session's budget for a metered model backend "
+                          "(default: its `budget_usd`, 20.00 as shipped). Same "
+                          "as /budget model. Voice money is counted apart."),
         click.option("--mcp", "mcp_servers", multiple=True,
                      help="Connect this MCP server from the MCP config at "
                           "startup (repeatable). Chat-only; tools matching the "
@@ -302,7 +324,7 @@ _FLAG_FOR = {
     "/project": "--repo PATH", "/resume": "--resume ID",
     "/ephemeral": "--ephemeral", "/verbose": "--verbose LEVEL",
     "/reasoning": "--show-reasoning", "/terse": "--no-terse",
-    "/debug": "--debug", "/compact": "--compact", "/theme": "--theme NAME",
+    "/budget": "--budget USD", "/debug": "--debug", "/compact": "--compact", "/theme": "--theme NAME",
 }
 
 
@@ -455,6 +477,8 @@ def _run_session(
     refs: tuple[str, ...] = (),
     guard_path: str | None = None,
     write: bool = False, bash: bool = False,
+    voice: str | None = None, voice_budget_usd: float | None = None,
+    budget_usd: float | None = None,
     one_shot: _OneShot | None = None,
 ) -> int:
     """Startup, the session and teardown, whichever front end draws it. The
@@ -463,6 +487,10 @@ def _run_session(
     from luxe.chat.controller import StartupFlags
     from luxe.tools.fs import set_repo_root
 
+    if one_shot is not None and (voice is not None or voice_budget_usd is not None):
+        raise click.UsageError(
+            "-p does not speak: " + ("--voice" if voice is not None else "--voice-budget")
+            + " is for a session with a person in it")
     if bash and not (start_write or write or dev_mode):
         raise click.UsageError("--bash needs write tools on: add --write")
     if mcp_approve is not None and not mcp_servers:
@@ -537,7 +565,9 @@ def _run_session(
             frontier=frontier, approve=approve, mcp_only=mcp_only,
             mcp_approve=mcp_approve or "off",
             mcp_unattached=_unattached_mcp(mcp_servers, mcp_config_path),
-            mcp_config_flag=_mcp_config_flag(mcp_config_path))
+            mcp_config_flag=_mcp_config_flag(mcp_config_path),
+            voice=voice, voice_budget_usd=voice_budget_usd, budget_usd=budget_usd,
+            in_browser=_served_by_textual())
         if one_shot is not None:
             from luxe.chat.headless import run_headless
             return run_headless(

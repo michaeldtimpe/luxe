@@ -1,0 +1,51 @@
+# voice
+
+Spoken replies for `luxe chat`: the operator's own speak program, named in the
+site file's `voice:` section, is given the cleaned text of a finished reply.
+luxe has no speech engine and knows no speech service. Design:
+`docs/plans/2027-01-01-voice.md`. `spoken.py` makes the text, `player.py` runs
+the program, `control.py` holds one session's state and rules.
+
+## Must
+- Take the programs, voices, service name and price from the site file only,
+  never from a repo, a tracked config, the model or an environment variable
+- Run a program from an argv, without a shell, with the scrubbed environment
+  (tools.sdd). The reply goes to stdin, never into the argv or a file
+- Be free by default. Paid needs, in this order: a `paid:` section,
+  `paid_allowed`, a `check_command` that exits 0, and a typed `yes` to a
+  question that names the service, the price, the budget and that the text
+  leaves this machine. `--voice` and `/voice on` never make it paid
+- Keep the confirmation, the character count and the budget in the
+  `VoiceControl` object. A new session and a `/resume` start free
+- Count paid characters when an utterance STARTS, so the estimate can overstate
+  and never understate. An utterance that would pass the voice budget is spoken
+  free instead, said once
+- Budget: `--voice-budget` or `/budget voice`, else the site file's
+  `max_usd_per_session`, else 10.00. It never mixes with the model backend's
+  (chat.sdd)
+- Show each distinct line of the program once and turn voice off after three
+  failures in a row. Such a line can contain the reply: keep only its hash
+- In an ephemeral session, refuse `keeps: content` (also when nothing is said
+  about it), and give `{session}` a random id. `metadata` gets one notice
+- In a served (browser) session, answer with one line and construct no player
+
+## Must not
+- Import `luxe.chat`: this is a leaf package (tests/test_layering.py). The
+  question is asked and the lines are printed by the front ends
+- Log or store reply text, or anything the program printed
+- Put a paid confirmation in `ChatSession`, a transcript or any other file
+- Become a model tool or a line in the prompt. Only a typed slash command or a
+  startup flag changes voice
+- Load on the benchmark/maintain path (tests/test_chat_voice.py)
+
+## Known residuals
+- A program that exits 0 without speaking looks like success unless it prints a
+  line. Two sessions on one machine may cut each other off. A killed luxe cannot
+  stop an utterance that is running
+
+## Owns
+- src/luxe/voice/**
+
+## Forbids
+- The name, address or key of any real speech program or service in this repo.
+  Examples use placeholders ("speaker", "Example Speech")

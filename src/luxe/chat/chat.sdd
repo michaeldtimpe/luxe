@@ -173,8 +173,9 @@ never touches this module.
   billed by a turn that then errored, aborted, or was interrupted still count
   against the cap (2026-09 review: only completed turns used to). (b) SPEND IS BOUNDED: `budget_usd` on the
   entry is a HARD cap — a turn is refused BEFORE dispatch once the session
-  total reaches it, never interrupted mid-turn, and only `/usage budget <usd>`
-  raises it (deliberate, for this session only). No cap configured = no cap and
+  total reaches it, never interrupted mid-turn, and only `--budget`,
+  `/budget model <usd>` or its older form `/usage budget <usd>` changes it
+  (one override, deliberate, for this session only). No cap configured = no cap and
   no cost segment. (c) THE KEY IS FATAL, NOT COSMETIC: `needs_api_key()` is
   True, so `/doctor` FAILS (not warns) when it is missing, naming the env var
   and `~/.luxe/secrets.env` — never a value. And a missing key on a BILLABLE
@@ -1703,6 +1704,21 @@ never touches this module.
   constant in `cmd_undo.py`. A resumed session's store gets the old undo
   folder as parent while it exists. Pinned by
   `tests/test_chat_undo_commands.py`
+- Spoken replies (2027-01-01; rules in voice.sdd). `/voice` (`cmd_voice.py`)
+  asks and prints; `ChatController.voice` is the one `VoiceControl`. A reply is
+  spoken AFTER `render_outcome`, and only from a turn that ended well: not an
+  empty, interrupted, crashed, aborted or refused one, nor when a typed-ahead
+  message is waiting. `/goal` speaks its last round only. Starting a turn, Esc,
+  ctrl+c, typing in the TUI prompt, and quitting (first thing in `shutdown`)
+  stop speech; the line REPL sees no single keys, so any Enter does, and it
+  HOLDS notices until the next prompt. The paid question is refused when there
+  is no terminal. `-p` with `--voice` or `--voice-budget` is a usage error
+- Two session budgets that never mix: the metered model backend's
+  (`session.budget_override_usd`, `cost.py`) and paid voice's (`VoiceControl`).
+  Voice money is never in `session_cost_usd` and has its own status segment.
+  `/budget` shows limit, spent, left and whether each applies right now;
+  a bare `/budget <usd>` names both forms instead of guessing. Without
+  `paid_allowed` (a guest) every budget setter refuses
 
 ## Must not
 - Apply undo capture on the benchmark or maintain path

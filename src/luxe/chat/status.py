@@ -311,6 +311,8 @@ class StatusState:
     # the footer's `session tok:` (zeroed by /clear with the rest).
     session_prompt_tokens: int = 0
     session_completion_tokens: int = 0
+    # This session's `voice.control.VoiceControl` (None = no voice here).
+    voice: object | None = None
 
 
 # Model-provenance markers (chat/origin.ModelOrigin.kind). Only a WIRE CROSSING
@@ -354,6 +356,13 @@ def _cost_segment(session, slots, state: StatusState) -> "Segment | None":
     if cap:
         text += f"/{cost_mod.fmt(cap)}"
     return Segment([_S(text, style)], priority=5)
+
+
+def _voice_segment(state: StatusState) -> "Segment | None":
+    """`voice free` or `voice paid ~$0.02/$10.00`; None while voice is off.
+    Its own segment: voice money is never part of the `$` one."""
+    text = getattr(getattr(state, "voice", None), "segment", "")
+    return Segment([_S(text, _DEFAULT)], priority=5) if text else None
 
 
 def _path_segment(repo: str) -> Segment | None:
@@ -563,7 +572,7 @@ def fields(session, slots, repo: str, state: StatusState, *,
            on_git_update: Callable[[], None] | None = None,
            background_git: bool | None = None) -> list[Segment]:
     """Ordered status segments. THE place to change the bar's format. Order (user
-    spec): path · git · ctx · cache · [pp/tg] · [$spend] · start · last · write · bash · model.
+    spec): path · git · ctx · cache · [pp/tg] · [$spend] · [voice] · start · last · write · bash · model.
     The `$` segment exists only on a billable backend (chat/cost.py).
     `priority` drives responsive drop order (higher = dropped first); path/git/
     ctx/model are protected (1-2). git keeps the active theme's role colours; the
@@ -589,6 +598,7 @@ def fields(session, slots, repo: str, state: StatusState, *,
         # local endpoint this segment does not exist, because "$0.00" would
         # assert a measurement nothing made. Warn-coloured once the cap is close.
         _cost_segment(session, slots, state),
+        _voice_segment(state),
         _start_segment(state),
         _last_segment(),
         *_gate_segments(session),

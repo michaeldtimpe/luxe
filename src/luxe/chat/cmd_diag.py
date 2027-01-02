@@ -7,6 +7,7 @@ reports state and changes none of it.
 
 from __future__ import annotations
 
+import math
 import shutil
 from pathlib import Path
 
@@ -315,7 +316,7 @@ def _usage_cmd(args, ctx: CommandContext) -> CommandResult:
     """`/usage` — what this session has spent, and what's left.
 
     `/usage`               per-turn costs, session total, cap headroom, credits
-    `/usage budget <usd>`  raise this session's hard cap (deliberate, one-off)
+    `/usage budget <usd>`  the same as `/budget model <usd>`
 
     Lives here beside `/net` rather than in `/doctor`: the account-credits
     lookup is a network call, and `/doctor` keeps its offline contract to
@@ -329,26 +330,16 @@ def _usage_cmd(args, ctx: CommandContext) -> CommandResult:
         if len(args) < 2:
             ctx.console.print("[yellow]Usage: /usage budget <usd>[/]")
             return CommandResult(handled=True)
-        try:
-            new_cap = float(args[1].lstrip("$"))
-        except ValueError:
-            ctx.console.print(f"[yellow]Not a dollar amount: {args[1]!r}[/]")
-            return CommandResult(handled=True)
-        if new_cap < 0:
-            ctx.console.print("[yellow]A cap can't be negative.[/]")
-            return CommandResult(handled=True)
-        old = cost_mod.cap_usd(s, sm)
-        s.budget_override_usd = new_cap
-        old_txt = cost_mod.fmt(old) if old is not None else "no cap"
-        ctx.console.print(f"[green]✓[/] spend cap {old_txt} → "
-                          f"[cyan]{cost_mod.fmt(new_cap)}[/] "
-                          "[dim](this session only; not written to config)[/]")
+        _set_budget(ctx, "model", args[1])
         return CommandResult(handled=True)
 
     billable = cost_mod.is_billable(sm)
     spent = cost_mod.spent(s)
     ctx.console.print(f"[bold]Usage[/] [dim]— backend {sm.backend_name} "
                       f"({sm.engine_label()})[/]")
+    # Before the return below: paid voice costs money on a local backend too.
+    if ctx.voice is not None and (ctx.voice.on or ctx.voice.paid_chars):
+        ctx.console.print(f"  [bold]voice[/] {escape(ctx.voice.status_line())}")
     if not billable and spent <= 0:
         # Say it plainly rather than printing a table of zeros: the honest
         # answer for a local endpoint is that nothing is metered here.
@@ -392,6 +383,75 @@ def _usage_cmd(args, ctx: CommandContext) -> CommandResult:
             bits.append(f"[bold]remaining {cost_mod.fmt(max(0.0, limit - used))}[/]")
         ctx.console.print("  [dim]key:[/] " + " · ".join(bits))
     return CommandResult(handled=True)
+
+
+def _budget_cmd(args, ctx: CommandContext) -> CommandResult:
+    """`/budget`: both session budgets. `/budget model|voice <usd>` sets one.
+
+    Two budgets that never mix: the metered model backend's (`cost.py`, which
+    refuses a turn before dispatch) and paid voice's (`voice/control.py`)."""
+    if not args:
+        _show_budgets(ctx)
+    elif len(args) == 2 and args[0].lower() in ("model", "voice"):
+        _set_budget(ctx, args[0].lower(), args[1])
+    else:
+        ctx.console.print("[yellow]Usage: /budget model <usd>  ·  /budget voice <usd>[/]")
+    return CommandResult(handled=True)
+
+
+def _set_budget(ctx: CommandContext, which: str, raw: str) -> None:
+    """The session override of one budget."""
+    s, voice = ctx.session, ctx.voice
+    try:
+        new = float(raw.lstrip("$"))
+    except ValueError:
+        new = math.nan
+    if not math.isfinite(new):
+        ctx.console.print(f"[yellow]Not a dollar amount: {escape(repr(raw))}[/]")
+    elif new < 0:
+        ctx.console.print("[yellow]A cap can't be negative.[/]")
+    elif voice is not None and not voice.paid_allowed:
+        ctx.console.print("[yellow]The budgets cannot be changed in this session.[/]")
+    elif which == "voice" and voice is None:
+        ctx.console.print("[yellow]voice is unavailable here.[/]")
+    else:
+        if which == "voice":
+            old, label = voice.budget_usd, "voice budget"
+            voice.set_budget(new)
+        else:
+            old, label = cost_mod.metered_cap_usd(s, ctx.slots), "spend cap"
+            s.budget_override_usd = new
+        old_txt = cost_mod.fmt(old) if old is not None else "no cap"
+        ctx.console.print(f"[green]✓[/] {label} {old_txt} → "
+                          f"[cyan]{cost_mod.fmt(new)}[/] "
+                          "[dim](this session only; not written to config)[/]")
+
+
+def _show_budgets(ctx: CommandContext) -> None:
+    s, sm, voice = ctx.session, ctx.slots, ctx.voice
+    ctx.console.print("[bold]Budgets[/] [dim]— this session only[/]")
+
+    cap, used = cost_mod.metered_cap_usd(s, sm), cost_mod.spent(s)
+    limit = "no limit" if cap is None else f"{cost_mod.fmt(cap)} limit"
+    left = "" if cap is None else f" · {cost_mod.fmt(max(0.0, cap - used))} left"
+    why = (f"applies now: backend {sm.backend_name} is billed"
+           if cost_mod.is_billable(sm) else
+           f"does not apply now: backend {sm.backend_name} is unbilled")
+    ctx.console.print(f"  [bold]model[/] {limit} · {cost_mod.fmt(used)} spent{left} "
+                      f"[dim]— {escape(why)}[/]")
+
+    if voice is None:
+        return
+    cap, used = voice.budget_usd, voice.spent_usd
+    why = ("applies now: paid voice is on" if voice.on and voice.paid else
+           "does not apply now: voice is free" if voice.on else
+           "does not apply now: voice is off")
+    ctx.console.print(f"  [bold]voice[/] {cost_mod.fmt(cap)} limit · "
+                      f"~{cost_mod.fmt(used)} spent (an estimate) · "
+                      f"{cost_mod.fmt(max(0.0, cap - used))} left [dim]— {why}[/]")
+    if not voice.paid_allowed:
+        ctx.console.print("  [dim]paid voice and budget changes are not available "
+                          "in this session[/]")
 
 
 def _net(args, ctx: CommandContext) -> CommandResult:

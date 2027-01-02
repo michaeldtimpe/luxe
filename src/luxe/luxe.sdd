@@ -29,7 +29,7 @@ auto-memory.
   27B-4bit (`code_main`, 2026-10-17). A host with no manifest is
   champion-everywhere, as before manifests existed, and is told so
 - The site file (`<luxe_home>/site.yaml`, `luxe/sitefile.py`: host → profile,
-  private backends, downloads folder, capture command) is CHAT-ONLY. `cli/_common._chat_cfg` merges it and
+  private backends, downloads folder, capture command, speak program) is CHAT-ONLY. `cli/_common._chat_cfg` merges it and
   `luxe site` (`cli/site.py`) edits it; nothing else may import `sitefile`,
   and `config.load_config` — the benchmark/maintain loader — must not read it
   (tests/test_site_profiles.py). Optional; an unusable one is an error, never
@@ -334,7 +334,10 @@ auto-memory.
   selected per session with `--backend`/`/backend`. It is never a slot default,
   never a host-manifest main/fallback, never a bench or `luxe smoke`/`luxe ready`
   target, and it carries a hard `budget_usd` spend cap the session refuses to
-  cross. Do not add a second cloud engine on this precedent
+  cross. Do not add a second cloud engine on this precedent. Paid voice
+  (voice.sdd) is not one: it is a separate OPERATOR program named in the site
+  file, not a model backend; luxe knows its display name and price only, and
+  its money has its own budget
 - Break a layering cycle with a FUNCTION-LOCAL import. It hides the cycle from
   the reader and from every static tool, and it is exactly how the three
   cycles fixed on 2026-08-04 survived for months. Move the shared piece down

@@ -203,6 +203,8 @@ def run_chat_repl(
         console.print(_fx_notice)
 
     sink = LineSink(ctl, console)
+    ctl.ctx.ask = sink.ask
+    ctl.start_voice(console.print)
     try:
         while True:
             # /plan (B5): draft a plan, then maybe execute — runs before the goal
@@ -228,9 +230,14 @@ def run_chat_repl(
                 # would re-enter it forever.
                 session.goal_active = False
                 continue
+            # Voice reports from its own thread; printed there, a line would
+            # land in the middle of the input line, so it is held until here.
+            for note in ctl.voice.take_notices():
+                console.print(Text(f"· {note}", style="yellow"))
             try:
                 line = reader()
             except KeyboardInterrupt:
+                ctl.voice.cancel()
                 # ctrl+c CLEARS the line, it does not quit — same contract as
                 # the TUI's `action_interrupt` (both readers have already
                 # discarded the typed text by the time they raise). ctrl+d
@@ -240,6 +247,7 @@ def run_chat_repl(
             except EOFError:
                 console.print()
                 break
+            ctl.voice.cancel()      # any Enter; this reader sees no single keys
             if line is None:
                 break
             line = line.strip()
@@ -317,6 +325,17 @@ class LineSink:
                 live.start()
                 self._live = live
 
+    def ask(self, question: str) -> str | None:
+        """One question outside a turn; None = no terminal to ask on."""
+        import sys
+        if not (self.console.is_terminal and sys.stdin.isatty()):
+            return None
+        self.console.print(Text(question))
+        try:
+            return self._read_answer("> ")
+        finally:
+            self.ctl.cancel.reset()     # ctrl+c here is a no, not a stop for what comes next
+
     def _read_answer(self, prompt: str) -> str:
         import sys
         import termios
@@ -373,6 +392,7 @@ class LineSink:
                     ctx_ceiling=prep.ctx_ceiling,
                     ctx_pressure=(status.ctx_pressure if status else 0.0),
                     has_turn=(status.has_turn if status else False),  # last-known %
+                    voice=self.ctl.voice,
                 )
                 activity = status_mod.LiveActivity(
                     session, self.ctl.slots, session.repo_path, live_state, started_at)

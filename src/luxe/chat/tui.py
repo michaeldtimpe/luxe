@@ -470,7 +470,10 @@ class ChatApp(App):
         ctx = self.controller.command_context(
             LogConsole(self), reader=self.prompt_user,
             run_external=self.run_external, pick_ctx=self.pick_ctx,
-            on_project=self._on_project)
+            on_project=self._on_project,
+            ask=lambda question: self.prompt_user(_escape(question)))
+        self.controller.voice.notify = self._voice_notice
+        self.controller.start_voice(self.write)
         # `--resume <id>`: replay the prior transcript into the RichLog and seed
         # the live session's turns before the first prompt (chat.sdd — resume no
         # longer forces the line REPL).
@@ -530,7 +533,19 @@ class ChatApp(App):
         except Exception:
             pass
 
+    def _voice_notice(self, line: str) -> None:
+        """One line from spoken replies (any thread): a failure, or the drop to
+        free, which the status bar shows too."""
+        self.write(Text(f"· {line}", style="yellow"))
+        self.git_updated()
+
     # -- input --------------------------------------------------------------
+    def on_input_changed(self, event: Input.Changed) -> None:
+        # Somebody who types has stopped listening. Emptying the prompt (each
+        # submit does) is not typing.
+        if event.input.id == "prompt" and event.value:
+            self.controller.voice.cancel()
+
     def buffer_paste(self, text: str) -> None:
         """Multi-line paste (from ChatInput): keep the full text aside and show
         a compact chip in the input; `_expand_pastes` restores it at submit."""
@@ -644,6 +659,7 @@ class ChatApp(App):
         if self._busy or isinstance(self.screen, PromptScreen):
             self.action_cancel()
             return
+        self.controller.voice.cancel()
         inp = self._input
         if inp is None or (not inp.value and not self._paste_chunks):
             return
@@ -658,6 +674,7 @@ class ChatApp(App):
             inp.value = ""
 
     def action_cancel(self) -> None:
+        self.controller.voice.cancel()
         if self._busy:
             self.cancel.requested = True
             self.write("[yellow]· cancelling…[/]")
@@ -679,6 +696,7 @@ class ChatApp(App):
         prefill waits for the first token. By the time `run_chat_app`'s finally
         runs, the turn is over, so its unload is safe."""
         self._exiting = True
+        self.controller.voice.cancel()
         if self._busy:
             self.cancel.requested = True
             if isinstance(self.screen, PromptScreen):
@@ -936,6 +954,11 @@ class TuiSink:
     @property
     def closing(self) -> bool:
         return self._app._exiting
+
+    @property
+    def has_queued(self) -> bool:
+        """A typed-ahead message runs next and would cut speech off."""
+        return bool(self._app._queue)
 
     def print(self, renderable) -> None:
         self._app.write(renderable)

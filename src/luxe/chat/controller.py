@@ -9,12 +9,13 @@ log, the command context — and everything a session DOES that is not drawing:
   transcript record, the debug log, session GC;
 - `run_turn(message, sink)` — the per-turn pipeline: spend refusal, the
   shared `turn.prepare_turn`, reasoning-sink wiring on the Backend, the one
-  `run_single` call, spend settlement, `turn.finalize_turn`;
+  `run_single` call, spend settlement, `turn.finalize_turn`, and the spoken
+  reply (`voice/control.py`);
 - `contain(what, fn, …)` / `dispatch(line, sink)` — the containment every
   turn and command runs under (interrupt → message, BackendError → record +
   self-repair → degrade → hint, anything else → record + "still alive");
 - `run_plan(sink)` / `run_goal(sink)` — the /plan and /goal supervisors;
-- `shutdown(console)` — cancel → session notes → unload (unless
+- `shutdown(console)` — stop speaking → cancel → session notes → unload (unless
   keep_loaded) → debug log, always in that order.
 
 Front-ends (`repl.py` line REPL, `tui.py` Textual app) implement a small
@@ -63,6 +64,7 @@ from luxe.chat.status import StatusState
 # names callers import from here are re-exported. No cycle: supervisor
 # imports this module only under TYPE_CHECKING.
 from luxe.chat.supervisor import (  # noqa: F401
+    _GOAL_SENTINEL,
     GoalDecision,
     _plan_base,
     _write_plan_file,
@@ -85,6 +87,7 @@ from luxe.chat.turn import (
 from luxe.memory import project as project_mem
 from luxe.memory import session as session_store
 from luxe.state import ledger as ledger_mod
+from luxe.voice.control import VoiceControl, VoiceRefused
 
 # Name kept from the module these lines moved out of (debug.log unchanged).
 logger = logging.getLogger("luxe.chat.repl")
@@ -180,14 +183,17 @@ def apply_project_summary(session, summary: dict) -> None:
 # (the line REPL's /gitaudit never got a reader).
 
 
-def make_resume_hook(console, session: ChatSession):
+def make_resume_hook(console, session: ChatSession, voice=None):
     def _resume(session_id: str) -> None:
         from luxe.chat.resume import list_resumable, resume_into
 
         if not session_id:
             list_resumable(console)
             return
-        resume_into(session_id, session, console)
+        if resume_into(session_id, session, console) and voice is not None \
+                and voice.forget_paid():
+            console.print("[yellow]· voice is free again: paid asks once per "
+                          "session[/]")
 
     return _resume
 
@@ -438,6 +444,10 @@ class StartupFlags:
     frontier: bool = False             # --frontier
     approve: str = approval.DEFAULT_MODE   # --approve gated|all|off
     mcp_approve: str = approval.DEFAULT_MCP_MODE   # --mcp-approve = /mcp <mode>
+    voice: str | None = None           # --voice female|male: free voice, on
+    voice_budget_usd: float | None = None   # --voice-budget
+    budget_usd: float | None = None    # --budget = /budget model <usd>
+    in_browser: bool = False           # served by `luxe webui`: no voice there
 
 
 def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
@@ -472,6 +482,8 @@ def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
         session.compact = True
     if flags.frontier:
         apply_frontier(session)
+    if flags.budget_usd is not None:
+        session.budget_override_usd = flags.budget_usd
     if flags.ctx_tier:
         # `--ctx <size>` = /ctx before the first turn; the per-turn clamp to
         # the box/model ceiling applies exactly as it does for /ctx.
@@ -488,6 +500,7 @@ class ChatController:
                  status: StatusState | None = None, cancel: CancelToken | None = None,
                  keep_loaded: bool = False, dbglog=None,
                  approve: str = approval.DEFAULT_MODE,
+                 voice: VoiceControl | None = None,
                  log: logging.Logger | None = None) -> None:
         self.cfg = cfg
         self.session = session
@@ -502,6 +515,16 @@ class ChatController:
         # session exactly as it did when each one logged its own start/end.
         self.log = log or logger
         self.ctx: cmd.CommandContext | None = None
+        # Spoken replies. Here and in memory only, so nothing about paid voice
+        # can be resumed or read back from a session's files.
+        self.voice = voice or VoiceControl(
+            getattr(cfg, "voice", None), session_id=lambda: self.session.session_id)
+        if status is not None:
+            status.voice = self.voice
+        self._voice_at_start: str | None = None     # --voice
+        # The reply a running /goal would speak if its current round is the
+        # last. None = no goal is running.
+        self._goal_reply: str | None = None
         # Streamed prose of the CURRENT turn (chunks, not `+=` on one str —
         # that was O(n²) over a long generation). Persisted as the partial
         # answer if the turn is interrupted; reset when the next turn starts.
@@ -548,10 +571,14 @@ class ChatController:
         session.guidance = list(cfg.site_guidance)
         session.agents_md_enabled = cfg.agents_md
         apply_startup_flags(session, flags)
-        return cls(cfg, session=session, slots=slots, infer=infer,
-                   status=initial_status(slots), keep_loaded=flags.keep_loaded,
-                   approve=flags.approve,
-                   log=log)
+        voice = VoiceControl(cfg.voice, session_id=lambda: session.session_id,
+                             served=flags.in_browser,
+                             budget_usd=flags.voice_budget_usd)
+        ctl = cls(cfg, session=session, slots=slots, infer=infer,
+                  status=initial_status(slots), keep_loaded=flags.keep_loaded,
+                  approve=flags.approve, voice=voice, log=log)
+        ctl._voice_at_start = flags.voice
+        return ctl
 
     def start(self) -> None:
         """Open the transcript, install the always-on debug log (chat.sdd:
@@ -587,7 +614,8 @@ class ChatController:
 
     def shutdown(self, console, *, quiet: bool = False,
                  notes: bool = True) -> None:
-        """End the session: cancel anything still polling the token → session
+        """End the session: cancel anything still polling the token → stop
+        speaking, so nobody listens to a goodbye through the unload → session
         working notes (BEFORE the unload, while the backend is still usable;
         never raises, never retries, bounded — chat/notes.py) → unload unless
         keep_loaded → detach the debug log. The debug log is detached even if
@@ -602,6 +630,7 @@ class ChatController:
 
         self.cancel.requested = True
         try:
+            self.voice.close()
             if notes:
                 notes_mod.run_session_notes(
                     self.session, self.slots, self.cfg, console,
@@ -626,19 +655,22 @@ class ChatController:
     def command_context(self, console, *, reader: Callable[[str], str],
                         run_external: Callable[[list[str]], int] | None = None,
                         pick_ctx: Callable[[int, int], str] | None = None,
-                        on_project=None) -> cmd.CommandContext:
+                        on_project=None,
+                        ask: Callable[[str], str | None] | None = None,
+                        ) -> cmd.CommandContext:
         """Build (and keep, as `self.ctx`) the CommandContext both front-ends
         dispatch through: the session, slots and status, the debug-log handle
         `/ephemeral` detaches, and the hooks above wired to `console` and
         `reader`. `run_external` runs an interactive program (`/memory edit`)
         — the TUI suspends itself for it; None = a plain subprocess.
-        `pick_ctx` is the TUI's `/ctx` slider; None = `/ctx` prints the sizes."""
+        `pick_ctx` is the TUI's `/ctx` slider; None = `/ctx` prints the sizes.
+        `ask` puts one question to the person (None from it = nobody to ask)."""
         session = self.session
         self.ctx = cmd.CommandContext(
             console=console,
             session=session,
             slots=self.slots,
-            on_resume=make_resume_hook(console, session),
+            on_resume=make_resume_hook(console, session, self.voice),
             on_compare=make_compare_hook(console, reader, self.cfg, session),
             on_compare_review=make_compare_review_hook(console),
             on_git_analysis=make_git_analysis_hook(console, reader, self.cfg,
@@ -648,8 +680,20 @@ class ChatController:
             session_log=self.dbglog,
             run_external=run_external,
             pick_ctx=pick_ctx,
+            voice=self.voice,
+            ask=ask,
         )
         return self.ctx
+
+    def start_voice(self, show: Callable[[Text], None]) -> None:
+        """`--voice female|male`: free voice, on from the first reply. A refusal
+        is a line, not a failed startup."""
+        if not self._voice_at_start:
+            return
+        try:
+            show(Text(self.voice.turn_on(self._voice_at_start, paid=False), style="dim"))
+        except VoiceRefused as e:
+            show(Text(f"· {e}", style="yellow"))
 
     # -- containment ---------------------------------------------------------
     def contain(self, what: str, fn, *args, sink: TurnSink, **kwargs):
@@ -736,6 +780,9 @@ class ChatController:
         against the hard cap. Raises what `run_single` raises other than an
         interrupt (the caller contains it)."""
         self.stream_parts = []
+        self.voice.cancel()
+        if self._goal_reply is not None:
+            self._goal_reply = ""       # a round that fails leaves nothing to speak
         sink.turn_starting()
         refusal = cost_mod.refusal(self.session, self.slots)
         if refusal:
@@ -805,7 +852,24 @@ class ChatController:
         # the UI thread — it used to freeze the app for the whole repair.
         outcome.abort = self.aborted_report(outcome)
         sink.render_outcome(outcome, prep)
+        if not (outcome.interrupted or outcome.crashed or outcome.abort):
+            if self._goal_reply is not None:
+                self._goal_reply = outcome.final_text
+            else:
+                self._speak(outcome.final_text, sink)
         return outcome
+
+    def _speak(self, text: str, sink: TurnSink) -> None:
+        """Speak a finished reply. Not when something already came in its way:
+        speech that starts and is cut off at once still costs money."""
+        if (self.cancel.requested or getattr(sink, "closing", False)
+                or getattr(sink, "has_queued", False)):
+            return
+        try:
+            self.voice.speak_reply(text)
+        except Exception as e:      # the type only: a message could quote the reply
+            self.log.warning("voice: the reply was not spoken (%s)",
+                             type(e).__name__)
 
     # -- shared post-turn decisions (the renderers call these) ---------------
     def apply_turn_status(self, outcome: TurnOutcome) -> None:
@@ -950,4 +1014,15 @@ class ChatController:
         run_research(self, sink, run_turn=run_turn)
 
     def run_goal(self, sink: TurnSink, *, run_turn: Callable | None = None) -> None:
-        run_goal_loop(self, sink, run_turn=run_turn)
+        """`/goal`. Only its last round is spoken, and only when that round
+        ended well."""
+        self._goal_reply = ""
+        try:
+            run_goal_loop(self, sink, run_turn=run_turn)
+        finally:
+            reply, self._goal_reply = self._goal_reply, None
+        # The round that ends a goal is asked to answer with the marker alone.
+        said = reply.replace(_GOAL_SENTINEL, "").strip()
+        if not said and _GOAL_SENTINEL in reply:
+            said = "The assistant says the goal is done."
+        self._speak(said, sink)

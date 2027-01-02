@@ -343,6 +343,13 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   (`modelcaps.vision_for_model`) AND the endpoint is this machine: an image
   never leaves it. Chat-only, never `TOOL_FNS`. Tools that CHANGE a PDF or an
   image stay in the opt-in modules (`mcp_pdf`, `mcp_image`).
+- **Spoken replies, `/voice` (2027-01-01; `src/luxe/voice/`, `chat/cmd_voice.py`,
+  walk `voice/voice.sdd`).** A finished reply goes to the operator's own speak
+  program, named in the site file only. Free by default; paid needs a typed
+  `yes` per session, never persisted (`/resume` is free again). Two separate
+  budgets, `/budget`: paid voice (10.00) and the metered model backend (20.00);
+  they never mix. Chat-only, never a model tool or a prompt line, never on the
+  benchmark path; a served session has no voice.
 - **`--ephemeral` / `/ephemeral` leaves nothing behind (2026-08-11;
   `luxe.ephemeral`).** Per-site suppression of every luxe write site (sessions,
   runs, `.luxe/memory.md`+facts, reports, gitkit, caches). **Keep that list
@@ -358,7 +365,7 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
 - **`/bash` toggles unrestricted shell (chat-only; default OFF = hardened
   allowlist).** ON + write → `make_bash_fn(unrestricted=True)`. The default
   `TOOL_FNS["bash"]` and the benchmark path stay allowlisted (tools.sdd).
-- **Status bar (`chat/status.py`):** order `path·git·ctx·cache·pp/tg·start·last·
+- **Status bar (`chat/status.py`):** order `path·git·ctx·cache·pp/tg·[$]·[voice]·start·last·
   write·bash·web·[eph]·slot·model`. Provenance glyph (`chat/origin.py`): `⌂`
   local disk · `☁` network/cloud-sync · `⇅` remote. Colours follow the ACTIVE
   Claude statusline theme via `chat/theme.py`, which reads ONLY

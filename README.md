@@ -508,6 +508,50 @@ active `yet-another-statusline` theme (`CLAUDE_STATUSLINE_THEME` →
 track your terminal/iTerm profile — so luxe matches your terminal instead of a
 fixed palette.
 
+### Spoken replies (`/voice`)
+
+luxe can hand each finished reply to your own speak program. It is off until you
+turn it on, and nothing is spoken with `-p` or in a browser session.
+
+| Command | What it does |
+|---|---|
+| `/voice` | Say whether voice is on, which voice, and what paid has cost |
+| `/voice on [female\|male] [free\|paid]` | Speak from the next reply on, in any word order. Free unless you say `paid` |
+| `/voice stop` · `/voice off` | Stop this utterance · stop speaking |
+| `/budget` | Both session budgets: limit, spent, left, and whether each applies now |
+| `/budget voice <usd>` · `/budget model <usd>` | Set one for this session |
+
+At startup: `--voice female|male` (free only), `--voice-budget USD`, `--budget USD`.
+
+```yaml
+voice:                       # in ~/.luxe/site.yaml; the text arrives on stdin
+  keeps: none                # what the program records: none | metadata | content
+  free:
+    command: ["speaker", "--voice", "{voice}"]
+    voices: {female: voice-a, male: voice-b}
+  paid:
+    service: Example Speech
+    command: ["speaker", "--cloud", "--voice", "{voice}"]
+    check_command: ["speaker", "--check-key"]    # exit 0 = the key is readable
+    voices: {female: voice-c, male: voice-d}
+    usd_per_1k_chars: 0.04
+```
+
+**Paid** names the service, the price and the budget, says that reply text leaves
+this machine, and needs a typed `yes` once per session (again after `/resume`).
+Paid voice may spend 10.00 USD per session (`max_usd_per_session` changes that);
+a metered model backend has its own 20.00. The voice figure is an estimate that
+counts a cut-off reply in full. A reply that would pass it is spoken free.
+
+**What you hear** is the whole reply without its markup: "The fix is in
+`src/app/login.py`" and a code block become "The fix is in login.py. There is code
+on screen." `/goal` speaks only its last round. Esc, ctrl+c, typing or a new turn
+stops it; in the line REPL, Enter or ctrl+c.
+
+**Limits:** a program that exits 0 without speaking looks like success unless it
+prints a line. Two assistants speaking on one machine cut each other off. A
+killed luxe cannot stop a running utterance.
+
 ## Production model
 
 The monolith is configured in `configs/single_64gb.yaml` (see the file for

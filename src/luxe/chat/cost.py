@@ -52,6 +52,20 @@ def cap_usd(session, slots) -> float | None:
     return float(cap) if cap is not None else None
 
 
+def metered_cap_usd(session, slots) -> float | None:
+    """`cap_usd`, also while an unbilled endpoint is active: then the cap the
+    first metered entry would have. For `/budget`, which shows the limit
+    whether or not it applies right now; nothing is enforced from it."""
+    cap = cap_usd(session, slots)
+    if cap is not None or is_billable(slots):
+        return cap
+    try:
+        entries = slots.cfg.backend_entries().values()
+        return next((e.budget_usd for e in entries if e.is_billable()), None)
+    except Exception:
+        return None
+
+
 def remaining_usd(session, slots) -> float | None:
     """Headroom under the cap, or None when uncapped. Never negative."""
     cap = cap_usd(session, slots)
