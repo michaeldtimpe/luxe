@@ -582,7 +582,8 @@ class ChatController:
             from luxe.gitkit.health import current_head
             session.index_head = current_head(session.repo_path)
 
-    def shutdown(self, console, *, quiet: bool = False) -> None:
+    def shutdown(self, console, *, quiet: bool = False,
+                 notes: bool = True) -> None:
         """End the session: cancel anything still polling the token → session
         working notes (BEFORE the unload, while the backend is still usable;
         never raises, never retries, bounded — chat/notes.py) → unload unless
@@ -591,14 +592,17 @@ class ChatController:
 
         `quiet` is the TUI's exit: the app has already released the screen,
         so the unload is silent and best-effort; the line REPL shows it (it
-        can take a few seconds — quitting must not look like a hang)."""
+        can take a few seconds — quitting must not look like a hang).
+        `notes=False` skips the notes step: no model call, no memory write."""
         from luxe.chat import debuglog
         from luxe.chat import notes as notes_mod
 
         self.cancel.requested = True
         try:
-            notes_mod.run_session_notes(self.session, self.slots, self.cfg, console,
-                                        timeout_s=notes_mod.EXIT_TIMEOUT_S)
+            if notes:
+                notes_mod.run_session_notes(
+                    self.session, self.slots, self.cfg, console,
+                    timeout_s=notes_mod.EXIT_TIMEOUT_S)
             if not self.keep_loaded:
                 if quiet:
                     try:
@@ -655,11 +659,26 @@ class ChatController:
             return fn(*args, **kwargs)
         except (ChatCancelled, KeyboardInterrupt):
             sink.print("[yellow]· interrupted[/]")
+            self._report_failed(sink, "interrupted", "interrupted", None)
         except BackendError as e:
             self.report_backend_error(e, sink)
         except Exception:
             self.report_crash(what, sink)
         return None
+
+    def _report_failed(self, sink: TurnSink, kind: str, text: str,
+                       hint: str | None) -> None:
+        """Tell a sink that wants to know WHICH failure it was: the optional
+        `sink.failed(kind, text, hint)`, kind "interrupted" / "backend_error"
+        / "crash". Called after the lines are printed. Its own errors are
+        logged and dropped: it runs inside the containment."""
+        failed = getattr(sink, "failed", None)
+        if failed is None:
+            return
+        try:
+            failed(kind, text, hint)
+        except Exception:
+            self.log.warning("chat sink.failed(%s) raised", kind, exc_info=True)
 
     def report_backend_error(self, exc, sink: TurnSink) -> None:
         """Interactive turns survive a dead endpoint: record it, run the kit's
@@ -671,6 +690,7 @@ class ChatController:
             sink.print(Text(f"· {hint}", style="yellow"))
         if (kept := attachments_kept_note(self.session)):
             sink.print(Text(kept, style="dim"))
+        self._report_failed(sink, "backend_error", text, hint)
 
     def report_crash(self, what: str, sink: TurnSink) -> None:
         """One bad turn or command must not end the session (an uncaught
@@ -688,6 +708,8 @@ class ChatController:
         sink.print(sink.crash_hint)
         if (kept := attachments_kept_note(self.session)):
             sink.print(Text(kept, style="dim"))
+        self._report_failed(sink, "crash", f"{what} failed: {exc_line}",
+                            sink.crash_hint)
 
     def dispatch(self, line: str, sink: TurnSink):
         """Run one slash command, contained. The cancel token is reset first:
