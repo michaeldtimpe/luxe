@@ -1,0 +1,127 @@
+{
+ "runs": 223,
+ "steps": 5091,
+ "prefill_s": 13895.27,
+ "by_uncached": [
+  {
+   "bin": "0-200",
+   "n": 1269,
+   "median_prefill_s": 0.62,
+   "p90_prefill_s": 0.95,
+   "median_prompt": 67240
+  },
+  {
+   "bin": "200-500",
+   "n": 1825,
+   "median_prefill_s": 0.85,
+   "p90_prefill_s": 1.26,
+   "median_prompt": 82534
+  },
+  {
+   "bin": "500-1000",
+   "n": 763,
+   "median_prefill_s": 1.39,
+   "p90_prefill_s": 1.96,
+   "median_prompt": 70830
+  },
+  {
+   "bin": "1000-2000",
+   "n": 461,
+   "median_prefill_s": 2.29,
+   "p90_prefill_s": 3.3,
+   "median_prompt": 64523
+  },
+  {
+   "bin": "2000-4000",
+   "n": 304,
+   "median_prefill_s": 4.0,
+   "p90_prefill_s": 5.59,
+   "median_prompt": 65008
+  },
+  {
+   "bin": "4000-8000",
+   "n": 236,
+   "median_prefill_s": 8.08,
+   "p90_prefill_s": 11.26,
+   "median_prompt": 62851
+  },
+  {
+   "bin": "8000-16000",
+   "n": 141,
+   "median_prefill_s": 15.34,
+   "p90_prefill_s": 21.64,
+   "median_prompt": 66409
+  },
+  {
+   "bin": "16000+",
+   "n": 92,
+   "median_prefill_s": 33.43,
+   "p90_prefill_s": 57.11,
+   "median_prompt": 62887
+  }
+ ],
+ "by_prompt_small": [
+  {
+   "bin": "0-40K",
+   "n": 343,
+   "median_prefill_s": 0.52,
+   "p90_prefill_s": 0.78,
+   "median_prompt": 30104
+  },
+  {
+   "bin": "40-80K",
+   "n": 1247,
+   "median_prefill_s": 0.65,
+   "p90_prefill_s": 0.89,
+   "median_prompt": 58673
+  },
+  {
+   "bin": "80-120K",
+   "n": 724,
+   "median_prefill_s": 0.82,
+   "p90_prefill_s": 1.07,
+   "median_prompt": 100303
+  },
+  {
+   "bin": "120-160K",
+   "n": 400,
+   "median_prefill_s": 0.94,
+   "p90_prefill_s": 1.22,
+   "median_prompt": 128255
+  },
+  {
+   "bin": "160-220K",
+   "n": 249,
+   "median_prefill_s": 1.14,
+   "p90_prefill_s": 1.51,
+   "median_prompt": 175882
+  },
+  {
+   "bin": "220K+",
+   "n": 131,
+   "median_prefill_s": 1.35,
+   "p90_prefill_s": 1.74,
+   "median_prompt": 234274
+  }
+ ],
+ "fit": {
+  "a": -0.20957557537664628,
+  "b": 1.2856947896743551,
+  "c": 0.008896646443572557,
+  "r2": 0.9826436858990425,
+  "constant_s": -1066.9492542425062,
+  "uncached_term_s": 10910.656695660564,
+  "prompt_term_s": 4051.5625585819425
+ },
+ "step0": {
+  "s": 214.04,
+  "share": 0.01540380287680628
+ },
+ "slowest5": {
+  "n": 255,
+  "s": 6175.4,
+  "share": 0.444424613555548,
+  "median_uncached": 13281,
+  "median_prompt": 73610
+ }
+}

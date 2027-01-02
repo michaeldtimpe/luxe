@@ -1,0 +1,24 @@
+set: session=all partial=included runs=223 steps=5091
+runs                         223
+steps                        5091
+completion_median            166
+completion_p90               543
+completion_total             1383338
+reasoning_chars_median       30
+reasoning_chars_p90          1211
+reasoning_chars_total        2321492
+reasoning_est_share          0.42
+decode_s                     19253.57
+decode_tok_s                 71.848
+decode_tok_s_median_step     85.739
+steps_reasoning_zero         1581
+steps_est_over_completion    83
+largest 10% of steps by completion tokens carry 46.1% of decode seconds
+
+class                                      steps decode_s   share  med ct  p90 ct   reas~  tok/s
+all steps ending in a tool call             4869    18715   97.2%     172     553     42%   72.2
+final answer (last step, no tool call)       222      539    2.8%      55     406     50%   58.4
+tool step: bash, no write                   1085     2462   12.8%      93     265     48%   66.2
+tool step: reads and searches only          2001     9453   49.1%     178     653     62%   63.3
+tool step: writes or edits a file           1783     6800   35.3%     232     584     19%   86.8
+last step of each run (any kind)             223      542    2.8%      56     406     51%   58.3

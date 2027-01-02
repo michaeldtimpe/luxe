@@ -1,0 +1,85 @@
+{
+ "runs": 223,
+ "steps": 5091,
+ "completion_median": 166,
+ "completion_p90": 543,
+ "completion_total": 1383338,
+ "reasoning_chars_median": 30,
+ "reasoning_chars_p90": 1211,
+ "reasoning_chars_total": 2321492,
+ "reasoning_est_share": 0.41954533165430286,
+ "decode_s": 19253.57,
+ "decode_tok_s": 71.84838967526542,
+ "decode_tok_s_median_step": 85.73943661971832,
+ "steps_reasoning_zero": 1581,
+ "steps_est_over_completion": 83,
+ "top10pct_decode_share": 0.46091504069115496,
+ "by_class": [
+  {
+   "class": "all steps ending in a tool call",
+   "steps": 4869,
+   "decode_s": 18714.52,
+   "share": 0.9720025948434499,
+   "completion": 1351876,
+   "median_completion": 172,
+   "p90_completion": 553,
+   "reasoning_est_share": 0.41757509564486683,
+   "tok_s": 72.23674451709154
+  },
+  {
+   "class": "final answer (last step, no tool call)",
+   "steps": 222,
+   "decode_s": 539.05,
+   "share": 0.027997405156550186,
+   "completion": 31462,
+   "median_completion": 55,
+   "p90_completion": 406,
+   "reasoning_est_share": 0.5042034835674782,
+   "tok_s": 58.36564326129302
+  },
+  {
+   "class": "tool step: bash, no write",
+   "steps": 1085,
+   "decode_s": 2461.54,
+   "share": 0.12784849770717846,
+   "completion": 162998,
+   "median_completion": 93,
+   "p90_completion": 265,
+   "reasoning_est_share": 0.4766193450226383,
+   "tok_s": 66.21789611381493
+  },
+  {
+   "class": "tool step: reads and searches only",
+   "steps": 2001,
+   "decode_s": 9453.1,
+   "share": 0.49097907556884257,
+   "completion": 598535,
+   "median_completion": 178,
+   "p90_completion": 653,
+   "reasoning_est_share": 0.6235829984879748,
+   "tok_s": 63.31626662153156
+  },
+  {
+   "class": "tool step: writes or edits a file",
+   "steps": 1783,
+   "decode_s": 6799.88,
+   "share": 0.3531750215674288,
+   "completion": 590343,
+   "median_completion": 232,
+   "p90_completion": 584,
+   "reasoning_est_share": 0.19240594027539923,
+   "tok_s": 86.81667911786678
+  },
+  {
+   "class": "last step of each run (any kind)",
+   "steps": 223,
+   "decode_s": 542.35,
+   "share": 0.028168801941665884,
+   "completion": 31643,
+   "median_completion": 56,
+   "p90_completion": 406,
+   "reasoning_est_share": 0.505388237524887,
+   "tok_s": 58.3442426477367
+  }
+ ]
+}

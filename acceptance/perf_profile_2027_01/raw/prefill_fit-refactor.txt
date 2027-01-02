@@ -1,0 +1,30 @@
+set: session=refactor partial=included runs=115 steps=2771
+
+(a) by uncached tokens
+bin               n median prefill        p90  median prompt
+0-200           701           0.58       0.93          61728
+200-500         977           0.84       1.25          75761
+500-1000        420           1.38       1.92          65991
+1000-2000       284           2.27       3.24          63698
+2000-4000       188            4.0       5.59          72728
+4000-8000       120           7.52      10.57          58706
+8000-16000       58          13.45      18.99          58311
+16000+           23          34.32     107.13          49393
+
+(b) steps with uncached < 500, by prompt tokens
+bin               n median prefill        p90               
+0-40K           254           0.51       0.79               
+40-80K          667           0.64       0.87               
+80-120K         336           0.83       1.08               
+120-160K        239           0.93       1.23               
+160-220K        113           1.14        1.5               
+220K+            69           1.31       1.66               
+
+(c) prefill_s = a + b*uncached/1000 + c*prompt/1000
+a=-0.1057 b=1.2650 c=0.00770 R2=0.9889
+total prefill 6273 s = constant -293 + uncached term 4726 + prompt-size term 1840
+
+(d) step 0 of each run: 108 s, 1.7% of prefill
+slowest 5% (139 steps): 2464 s, 39.3% of prefill; median uncached 8818, median prompt 65507
+steps with uncached < 500: 1678; all-step prompt median 65394
+smallest step-0 prompt: 4306; steps with prompt >= 60000: 1601 of 2771
