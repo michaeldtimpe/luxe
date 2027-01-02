@@ -42,6 +42,7 @@ _LIMITS = "raises what one guest can use of the host"
 _GIT = "runs git or an agent over a repository"
 
 REFUSED_COMMANDS: dict[str, str] = {
+    "/undo": _FILES, "/redo": _FILES,
     "/model": _MODEL, "/backend": _MODEL, "/pull": _MODEL, "/unload": _MODEL,
     "/drafter": _MODEL, "/use": _MODEL, "/compare": _MODEL, "/repair": _MODEL,
     "/project": _FILES, "/index": _FILES, "/init": _FILES, "/note": _FILES,
