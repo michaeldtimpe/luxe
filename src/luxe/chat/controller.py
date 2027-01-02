@@ -427,7 +427,8 @@ class StartupFlags:
     mcp_unattached: tuple = ()
     mcp_config_flag: str = ""
     start_web: bool = False            # --web
-    start_write: bool = False          # the `luxe code` posture
+    start_write: bool = False          # --write, and the `luxe code` posture
+    start_bash: bool = False           # --bash: unrestricted once write is on
     verbose: str | None = None         # --verbose off|diff|full
     show_reasoning: bool = False       # --show-reasoning
     no_terse: bool = False             # --no-terse
@@ -453,8 +454,10 @@ def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
         session.web_enabled = True
     if flags.start_write:
         # `luxe code` posture: write tools ON from turn one (its reason to
-        # exist is changing code). Bash stays gated — /bash as usual.
+        # exist is changing code). Bash stays gated — /bash or --bash.
         session.write_enabled = True
+    if flags.start_bash:
+        session.unrestricted_bash = True
     # C3: --debug = verbose full + reasoning.
     if flags.debug:
         session.verbose_level = "full"
