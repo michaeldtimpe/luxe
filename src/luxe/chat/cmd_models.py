@@ -12,6 +12,7 @@ from rich.markup import escape
 from luxe.chat import modelcaps
 from luxe.chat import origin as origin_mod
 from luxe.chat.commands import _SLOTS, CommandContext, CommandResult
+from luxe.chat.serverstate import MODELS
 
 
 def _warn_model_not_offered(ctx: CommandContext, model_id: str) -> None:
@@ -588,30 +589,52 @@ def _pull_download(ctx: CommandContext, admin, source) -> bool:
 
 
 def _unload(args, ctx: CommandContext) -> CommandResult:
-    """Free oMLX RAM mid-session (the CLI's `luxe unload`, without quitting).
+    """`/unload [--force]`: free the server's RAM mid-session, without quitting.
 
     Useful before running something else on the box; the next turn reloads the
-    model, so the only cost is one warm-up.
+    model, so the only cost is one warm-up. Refused while requests run or when
+    someone else used the model in the last 2 minutes, because the server
+    aborts what is running; `--force` does it anyway. A browser session never
+    unloads (`SlotManager.release_model`).
     """
-    backend = ctx.slots.backend
-    try:
-        loaded = backend.loaded_models()
-    except Exception as e:
-        ctx.console.print(f"[red]✗ oMLX unreachable: {escape(str(e))}[/]")
+    slots, say = ctx.slots, ctx.console.print
+    if args not in ([], ["--force"]):
+        say("[yellow]Usage: /unload [--force][/]")
         return CommandResult(handled=True)
+    if slots.unload_policy == "server":
+        say("[yellow]· not unloaded: a browser session never unloads; the "
+            "server frees idle models itself[/]")
+        return CommandResult(handled=True)
+    state = slots.read_server()
+    if state.models is None:
+        why = state.note or state.failure(MODELS) or "no answer"
+        say(f"[red]✗ cannot tell which models are loaded: {escape(why)}[/]")
+        return CommandResult(handled=True)
+    loaded = [m.id for m in state.models if m.loaded]
     if not loaded:
-        ctx.console.print("[dim]· nothing loaded — no RAM to free[/]")
+        say("[dim]· nothing loaded — no RAM to free[/]")
         return CommandResult(handled=True)
-    results = backend.unload_all_loaded()
-    ok = [m for m, good in results.items() if good]
-    for m in ok:
-        ctx.console.print(f"[green]✓[/] unloaded {m}")
-    for m, good in results.items():
-        if not good:
-            ctx.console.print(f"[yellow]✗ {m} — unload failed[/]")
-    # Residency is now unknown to the slot manager; force a reconfirm.
-    ctx.slots.forget_resident()
-    ctx.console.print("[dim]· next turn reloads the model (one warm-up)[/]")
+    if args:
+        n = state.active_requests
+        count = "an unknown number of" if n is None else str(n)
+        say(f"[yellow]· --force: this aborts {count} running "
+            f"request{'' if n == 1 else 's'} on the server[/]")
+    freed = False
+    for model in loaded:
+        done, why = slots.release_model(model, "/unload",
+                                        rule="force" if args else "asked")
+        freed = freed or done
+        if done:
+            say(f"[green]✓[/] unloaded {escape(model)}")
+        else:
+            what = "" if args else " not unloaded"
+            say(f"[yellow]✗ {escape(model)}{what}: {escape(why)}[/]")
+    if freed or args:
+        # Residency is now unknown to the slot manager; force a reconfirm.
+        slots.forget_resident()
+        say("[dim]· next turn reloads the model (one warm-up)[/]")
+    else:
+        say("[dim]· /unload --force unloads anyway and aborts running requests[/]")
     return CommandResult(handled=True)
 
 

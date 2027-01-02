@@ -81,13 +81,8 @@ class FakeBackend:
         self.unload_calls.append(except_for)
         return {}
 
-    # B5: per-model unload + a resident view, so tests can tell "evicted
-    # everything" apart from "freed only what this session loaded".
-    loaded: dict[str, list[str]] = {}
-
-    def loaded_models(self):
-        return list(type(self).loaded.get(self.base_url, []))
-
+    # B5: per-model unload, so tests can tell "evicted everything" apart from
+    # "freed only what this session loaded".
     def unload_model(self, model_id):
         self.unloaded_models.append(model_id)
         return True
@@ -517,12 +512,26 @@ def test_shipped_chat_yaml_leaves_local_on_the_default_deadlines():
 # --- B5: single-residency must not evict other clients' models -------------
 
 
-def test_local_endpoint_still_evicts_everything_on_exit():
-    """Unchanged behaviour where luxe owns the box: the RAM should come back."""
+def _server_says(sm, *loaded, idle_s=0.0):
+    """The double has no HTTP client, so hand the manager its server reading."""
+    from luxe.chat.serverstate import ModelState, ServerState
+
+    sm.read_server = lambda: ServerState(
+        models=tuple(ModelState(id=m, loaded=m in loaded, is_loading=False,
+                                last_access=1000.0 - idle_s)
+                     for m in {"Champ", *loaded}),
+        active_requests=0, waiting_requests=0, server_time=1000.0)
+
+
+def test_local_endpoint_frees_only_its_own_model_on_exit():
+    """Loopback is not "ours": a benchmark or another session may use it."""
     sm = slots_mod.SlotManager(_single_cfg())
+    _server_says(sm, "Champ", "SomeoneElsesModel", idle_s=5)
+    sm._loaded_by_us = {"Champ"}
+    sm._last_request["Champ"] = sm._clocks()
     sm.unload_all()
-    assert sm.backend.unload_calls == [None]      # the mass unload
-    assert sm.backend.unloaded_models == []
+    assert sm.backend.unload_calls == []          # no mass unload
+    assert sm.backend.unloaded_models == ["Champ"]
 
 
 def test_shared_endpoint_never_mass_unloads_on_exit(monkeypatch):
@@ -531,7 +540,9 @@ def test_shared_endpoint_never_mass_unloads_on_exit(monkeypatch):
     FakeBackend.served = {REMOTE: ["Champ"]}
     sm = slots_mod.SlotManager(_multi_cfg())
     sm.switch_backend("remote1")
+    _server_says(sm, "Champ", "SomeoneElsesModel", idle_s=5)
     sm._loaded_by_us = {"Champ"}
+    sm._last_request["Champ"] = sm._clocks()
     sm.unload_all()
     assert sm.backend.unload_calls == [], "mass unload reached a shared endpoint"
     assert sm.backend.unloaded_models == ["Champ"]
@@ -543,6 +554,7 @@ def test_shared_endpoint_leaves_models_it_did_not_load(monkeypatch):
     FakeBackend.served = {REMOTE: ["Champ"]}
     sm = slots_mod.SlotManager(_multi_cfg())
     sm.switch_backend("remote1")
+    _server_says(sm, "Champ", idle_s=500)
     sm._loaded_by_us = set()          # we loaded nothing this session
     sm.unload_all()
     assert sm.backend.unload_calls == []
@@ -553,28 +565,23 @@ def test_shared_endpoint_skips_first_use_residency_eviction(monkeypatch):
     """Residency enforcement fires on the first turn — and used to mass-evict."""
     monkeypatch.setenv("OMLX_API_KEY_REMOTE1", "k")
     FakeBackend.served = {REMOTE: ["Champ"]}
-    FakeBackend.loaded = {REMOTE: ["SomeoneElsesModel"]}
-    try:
-        sm = slots_mod.SlotManager(_multi_cfg())
-        sm.switch_backend("remote1")
-        sm.backend_for("chat")
-        assert sm.backend.unload_calls == [], "first-use eviction hit a shared endpoint"
-    finally:
-        FakeBackend.loaded = {}
+    sm = slots_mod.SlotManager(_multi_cfg())
+    sm.switch_backend("remote1")
+    _server_says(sm, "SomeoneElsesModel", idle_s=500)
+    sm.backend_for("chat")
+    assert sm.backend.unload_calls == [], "first-use eviction hit a shared endpoint"
+    assert sm.backend.unloaded_models == []
 
 
 def test_shared_endpoint_claims_a_model_it_caused_to_load(monkeypatch):
     """If the target wasn't resident, our request loads it — so it IS ours."""
     monkeypatch.setenv("OMLX_API_KEY_REMOTE1", "k")
     FakeBackend.served = {REMOTE: ["Champ"]}
-    FakeBackend.loaded = {REMOTE: []}                 # nothing resident yet
-    try:
-        sm = slots_mod.SlotManager(_multi_cfg())
-        sm.switch_backend("remote1")
-        target = sm.backend_for("chat").model
-        assert target in sm._loaded_by_us
-    finally:
-        FakeBackend.loaded = {}
+    sm = slots_mod.SlotManager(_multi_cfg())
+    sm.switch_backend("remote1")
+    _server_says(sm)                                  # nothing resident yet
+    target = sm.backend_for("chat").model
+    assert target in sm._loaded_by_us
 
 
 def test_shipped_chat_yaml_marks_local_owned():

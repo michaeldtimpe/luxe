@@ -172,7 +172,8 @@ def _shutdown(monkeypatch, **kwargs):
     ctl = _controller(_session())
     ctl.keep_loaded = False
     unloaded: list = []
-    monkeypatch.setattr(ctl.slots, "unload_all", lambda: unloaded.append(True))
+    monkeypatch.setattr(ctl.slots, "unload_all",
+                        lambda: unloaded.append(True) or [])
     ctl.shutdown(_console()[0], **kwargs)
     assert unloaded == [True]  # the rest of shutdown is unchanged
     return calls

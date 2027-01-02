@@ -11,6 +11,7 @@ swap path is dead code and the experience is identical to single-champion.
 
 from __future__ import annotations
 
+import functools
 import logging
 
 import time
@@ -18,6 +19,7 @@ from dataclasses import dataclass
 
 from luxe.backend import Backend, BackendError
 from luxe.chat import origin as origin_mod
+from luxe.chat import serverstate
 from luxe.config import BackendEntry, PipelineConfig
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,19 @@ _HINT_PROBE_TIMEOUT_S = 4.0
 #: After a failed `/v1/models` catalog GET, how long `catalog()` answers []
 #: from memory before asking the endpoint again (seconds).
 _CATALOG_RETRY_S = 60.0
+
+#: A model counts as quiet after this long without a request (seconds).
+IDLE_BEFORE_EVICT_S = 120.0
+
+#: How much newer than our own last request `last_access` must be before it is
+#: someone else's (seconds). The `Date` header has whole seconds, and the
+#: server closes its books on our request just after we got the last byte.
+_OWN_REQUEST_SLACK_S = 2.0
+
+#: How long a chat request waits out a pending unload of its model (seconds).
+UNLOAD_WAIT_S = 60
+
+UNLOAD_POLICIES = ("owner", "server")
 
 
 @dataclass
@@ -55,7 +70,14 @@ class SlotManager:
         *,
         on_status=None,
         manifest_host: str | None = None,
+        unload_policy: str = "owner",
     ) -> None:
+        if unload_policy not in UNLOAD_POLICIES:
+            raise ValueError(f"unload_policy must be one of {UNLOAD_POLICIES}, "
+                             f"not {unload_policy!r}")
+        # "owner" (terminal): every unload goes through `release_model`.
+        # "server" (browser tabs): this session never sends one.
+        self.unload_policy = unload_policy
         self.cfg = cfg
         self.overrides: dict[str, str] = {}
         self.stats = SwapStats()
@@ -84,10 +106,16 @@ class SlotManager:
         # too (a session inheriting someone else's resident model would
         # otherwise leave two loaded on a big-RAM host).
         self._residency_enforced = False
-        # B5: models THIS session caused to load. On a shared endpoint we only
-        # ever unload from this set — evicting a model we didn't load means
-        # pulling weights out from under whoever did.
+        # B5: models THIS session caused to load, on any endpoint. Exit frees
+        # only these: evicting a model we didn't load means pulling weights
+        # out from under whoever did.
         self._loaded_by_us: set[str] = set()
+        # When this session's last request to each model ended, as
+        # `_clocks()`. Two clocks because neither is enough: wall time can be
+        # stepped, monotonic time can stop while the machine sleeps.
+        self._last_request: dict[str, tuple[float, float]] = {}
+        self._clocks = lambda: (time.time(), time.monotonic())
+        self._left_loaded_said: set[str] = set()
         # Full `/v1/models` payloads per backend name (`/model find`). One GET
         # per endpoint per session; a cloud catalog is ~300 records.
         self._catalog_cache: dict[str, list[dict] | None] = {}
@@ -133,8 +161,24 @@ class SlotManager:
         request names the stack it was really talking to (before 2026-08-24
         every failure said "oMLX", even on OpenRouter; session 168f1825a1fd,
         `acceptance/chat_bigread_2026_08_24/EVIDENCE.md` finding 1). Passes
-        this module's `Backend` so the tests that patch it keep working."""
-        return entry.build_backend(self._resident, backend_cls=Backend)
+        this module's `Backend` so the tests that patch it keep working.
+
+        Chat requests also wait out a pending unload, and each one is noted
+        for `release_model`. Both are set on the instance, so the benchmark
+        and maintain backends are unaffected."""
+        backend = entry.build_backend(self._resident, backend_cls=Backend)
+        backend.unload_wait_s = UNLOAD_WAIT_S
+        send = getattr(backend, "chat", None)
+        if send is not None:
+            @functools.wraps(send)
+            def chat(*args, **kwargs):
+                model = backend.model
+                try:
+                    return send(*args, **kwargs)
+                finally:
+                    self._last_request[model] = self._clocks()
+            backend.chat = chat
+        return backend
 
     # -- resolution ---------------------------------------------------------
 
@@ -462,6 +506,10 @@ class SlotManager:
         # re-enforce single-residency on the NEW server's first use.
         self._resident = ""
         self._residency_enforced = False
+        # What we loaded, used and reported was on the old server.
+        self._loaded_by_us.clear()
+        self._last_request.clear()
+        self._left_loaded_said.clear()
         # Prime this endpoint's model provenance while we're off the UI thread,
         # so the status bar's origin marker is right from the first render.
         try:
@@ -661,7 +709,8 @@ class SlotManager:
 
     def backend_for(self, slot: str) -> Backend:
         """Return a Backend whose resident model matches `slot`, swapping
-        weights (unload-all + thermal_guard) only when the target differs.
+        weights (quiet models out + thermal_guard) only when the target
+        differs.
 
         First use also verifies the target against the server catalog: the
         resident model is assumed, never confirmed, at construction (gotcha:
@@ -677,26 +726,10 @@ class SlotManager:
                         and self._degrade("not in the server catalog")):
                     target = self.model_for(slot)
         if not self._residency_enforced:
-            # One model resident per host (headroom is for ctx): evict
-            # anything a prior session/tool left loaded besides our target.
-            # The swap path below does this anyway; this covers the
-            # target-already-resident short-circuit.
-            # NOT on a shared endpoint (B5): "anything a prior session left
-            # loaded" may be another host's live model.
-            if self._endpoint_is_shared():
-                # We evict nothing here, so instead learn whether OUR first
-                # request is what puts `target` in RAM. If it is already
-                # resident someone else loaded it and it is not ours to free.
-                try:
-                    if target not in self.backend.loaded_models():
-                        self._loaded_by_us.add(target)
-                except Exception:
-                    pass
-            else:
-                try:
-                    self.backend.unload_all_loaded(except_for=[target])
-                except Exception:
-                    pass
+            # One model resident per host (headroom is for ctx), as far as
+            # that disturbs nobody. The swap path below does this too; this
+            # covers the target-already-resident short-circuit.
+            self._make_room_for(target, "first use")
             self._residency_enforced = True
         if target == self._resident:
             self.backend.model = target
@@ -719,17 +752,8 @@ class SlotManager:
                 f"(slot: {slot}){whence}"
             )
         t0 = time.monotonic()
-        # Free the doubled RAM before loading the new weights. On a shared
-        # endpoint (B5) free only what WE loaded — the doubled-RAM concern is
-        # ours, the other resident models are someone else's session.
-        if self._endpoint_is_shared():
-            for mid in sorted(self._loaded_by_us - {target}):
-                try:
-                    self.backend.unload_model(mid)
-                except Exception:
-                    pass
-        else:
-            self.backend.unload_all_loaded(except_for=[target])
+        # Free the doubled RAM before loading the new weights.
+        self._make_room_for(target, "swap")
         self.backend.model = target
         # Confirm the target is resident before the first chat call. The
         # guard's verdict used to be discarded; for the manifest main a False
@@ -745,28 +769,153 @@ class SlotManager:
             self._swap_to(self.model_for(slot), slot)  # depth 1: degrade fires once
             return
         self._resident = target
-        self._loaded_by_us.add(target)
 
-    def unload_all(self) -> None:
-        """Release weights at session end.
+    # -- unloading ----------------------------------------------------------
 
-        On an endpoint luxe owns, that means everything — the box is ours and
-        the RAM should come back. On a SHARED endpoint it means only the models
-        this session caused to load (B5): unloading the rest evicted other
-        hosts' models, which is how a /doctor spot-check killed a running
-        gitaudit on 2026-07-30.
-        """
+    def read_server(self) -> serverstate.ServerState:
+        """What the active server says now. Never raises."""
+        if getattr(self.backend, "_client", None) is None:
+            # A Backend double in a test: there is no server to ask.
+            return serverstate.ServerState(
+                queried=False, note=serverstate.NOT_BY_ENGINE)
         try:
-            if self._endpoint_is_shared():
-                for mid in sorted(self._loaded_by_us):
-                    try:
-                        self.backend.unload_model(mid)
-                    except Exception:
-                        pass
-            else:
-                self.backend.unload_all_loaded()
-        except Exception:
-            pass
+            return serverstate.read_state(self.backend)
+        except Exception as e:  # noqa: BLE001 - a guard must not end the turn
+            logger.warning("server state unreadable: %s", e)
+            return serverstate.ServerState(
+                failures=((serverstate.MODELS, type(e).__name__),))
+
+    def release_model(self, model_id: str, reason: str, *,
+                      rule: str = "own") -> tuple[bool, str]:
+        """Unload one model if that disturbs nobody: `(done, why)`.
+
+        The ONE place chat sends an unload from. `reason` is for the log;
+        `why` is one line for the user. `rule` says what must hold, beyond
+        every read having worked and no request running or waiting:
+
+        - "own" (exit): this session loaded it, and nobody used it after this
+          session's own last request to it.
+        - "idle" (first use, swap): nobody used it for IDLE_BEFORE_EVICT_S.
+        - "asked" (`/unload`): idle that long, or used last by this session.
+        - "force" (`/unload --force`): nothing at all is checked.
+
+        A "server" session is refused under every rule.
+
+        Residual risk: the server has no "unload if idle" route, and its
+        unload aborts running requests. A request that arrives between the
+        check and the POST is still cut off. The check is therefore made here,
+        immediately before the POST, never by the caller.
+        """
+        if self.unload_policy == "server":
+            why = ("a browser session never unloads; the server frees idle "
+                   "models itself")
+        elif rule == "own" and model_id not in self._loaded_by_us:
+            why = "this session did not load it"
+        elif rule == "force":
+            why = ""
+        else:
+            state = self.read_server()
+            why = self._busy(state) or self._in_use(state, model_id, rule)
+            if not why and state.model(model_id).loaded is False:
+                self._loaded_by_us.discard(model_id)
+                return True, "already unloaded"
+        if why:
+            logger.info("left %s loaded (%s): %s", model_id, reason, why)
+            return False, why
+        # False also covers 202: accepted, still aborting what was running.
+        done = bool(self.backend.unload_model(model_id))
+        logger.info("unload %s (%s): %s", model_id, reason,
+                    "done" if done else "not confirmed")
+        if not done:
+            return False, "unload sent, but the server has not confirmed it"
+        self._loaded_by_us.discard(model_id)
+        return True, "unloaded"
+
+    @staticmethod
+    def _busy(state: serverstate.ServerState) -> str:
+        """Why nothing may be unloaded from this server now, or ""."""
+        if not state.queried:
+            return f"model use is {state.note}"
+        for route in (serverstate.HEALTH, serverstate.MODELS, serverstate.STATUS):
+            if why := state.failure(route):
+                return f"could not read {route} ({why})"
+        for count, doing in ((state.active_requests, "running"),
+                             (state.waiting_requests, "waiting")):
+            if count is None:
+                return f"the server did not report its {doing} requests"
+            if count:
+                return f"{count} request{'s' * (count != 1)} {doing} on the server"
+        return ""
+
+    def _in_use(self, state: serverstate.ServerState, model_id: str,
+                rule: str) -> str:
+        """Why `rule` does not allow unloading this model, or ""."""
+        model = state.model(model_id)
+        if model is None or model.loaded is None:
+            return "the server did not report whether it is loaded"
+        if model.is_loading:
+            return "it is being loaded"
+        if not model.loaded:
+            return ""
+        if model.last_access is None or state.server_time is None:
+            return "the server did not report when it was last used"
+        idle_s = max(0.0, state.server_time - model.last_access)
+        quiet = idle_s >= IDLE_BEFORE_EVICT_S
+        if rule == "idle":
+            return "" if quiet else (f"used {idle_s:.0f}s ago (evicted after "
+                                     f"{IDLE_BEFORE_EVICT_S:.0f}s idle)")
+        if rule == "asked" and quiet:
+            return ""
+        ours = self._last_request.get(model_id)
+        if ours is None:
+            return f"used {idle_s:.0f}s ago, and not by this session"
+        # The longer of the two: overstating our age errs towards "not ours".
+        ours_s = max(now - then for now, then in zip(self._clocks(), ours))
+        if idle_s < ours_s - _OWN_REQUEST_SLACK_S:
+            return f"used {idle_s:.0f}s ago, after this session's last request"
+        return ""
+
+    def _make_room_for(self, target: str, reason: str) -> None:
+        """Keep one model resident, without disturbing anyone: evict the other
+        models that are quiet, leave the rest to the server's memory guard and
+        say so once. Also learns whether OUR request is what loads `target`."""
+        if self.unload_policy == "server":
+            return
+        state = self.read_server()
+        if not state.queried:
+            return
+        if state.models is None:
+            self._say_left_loaded(
+                "", "other models left as they are: could not read "
+                f"{serverstate.MODELS} ({state.failure(serverstate.MODELS)})")
+            return
+        self._loaded_by_us -= {m.id for m in state.models if m.loaded is False}
+        ours = state.model(target)
+        if ours is not None and ours.loaded is False and not ours.is_loading:
+            self._loaded_by_us.add(target)
+        for other in state.models:
+            if other.id == target or other.loaded is False:
+                continue
+            # B5: on a shared endpoint another resident model is another
+            # host's, however quiet.
+            if self._endpoint_is_shared() and other.id not in self._loaded_by_us:
+                continue
+            done, why = self.release_model(other.id, reason, rule="idle")
+            if not done:
+                self._say_left_loaded(other.id, f"{other.id} left loaded: {why}")
+
+    def _say_left_loaded(self, key: str, line: str) -> None:
+        if self._on_status and key not in self._left_loaded_said:
+            self._left_loaded_said.add(key)
+            self._on_status(line)
+
+    def unload_all(self) -> list[tuple[str, bool, str]]:
+        """Release at session end what this session loaded and nobody else has
+        used since: `(model, done, why)` for each. Everything else stays, on a
+        loopback endpoint too: a benchmark or another session may be using it.
+        """
+        return [(mid, *self.release_model(mid, "exit"))
+                for mid in sorted(self._loaded_by_us)]
 
     def forget_resident(self) -> None:
         """Drop our belief about what's in RAM, so the next turn re-confirms

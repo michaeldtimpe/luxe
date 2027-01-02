@@ -820,12 +820,14 @@ def test_status_reports_the_session(ctx):
 
 
 def test_unload_frees_ram_and_forgets_residency(ctx, monkeypatch):
+    from luxe.chat.serverstate import ModelState, ServerState
+
     unloaded: list = []
-    monkeypatch.setattr(ctx.slots.backend, "loaded_models", lambda: ["Champ"],
-                        raising=False)
-    monkeypatch.setattr(ctx.slots.backend, "unload_all_loaded",
-                        lambda **k: (unloaded.append("Champ"), {"Champ": True})[1],
-                        raising=False)
+    monkeypatch.setattr(ctx.slots, "read_server", lambda: ServerState(
+        models=(ModelState(id="Champ", loaded=True, last_access=500.0),),
+        active_requests=0, waiting_requests=0, server_time=1000.0))
+    monkeypatch.setattr(ctx.slots.backend, "unload_model",
+                        lambda m: (unloaded.append(m), True)[1], raising=False)
     ctx.slots._resident = "Champ"
 
     cmd.dispatch("/unload", ctx)
@@ -836,7 +838,10 @@ def test_unload_frees_ram_and_forgets_residency(ctx, monkeypatch):
 
 
 def test_unload_with_nothing_loaded(ctx, monkeypatch):
-    monkeypatch.setattr(ctx.slots.backend, "loaded_models", lambda: [], raising=False)
+    from luxe.chat.serverstate import ModelState, ServerState
+
+    monkeypatch.setattr(ctx.slots, "read_server", lambda: ServerState(
+        models=(ModelState(id="Champ", loaded=False),)))
     cmd.dispatch("/unload", ctx)
     assert "nothing loaded" in _text(ctx)
 

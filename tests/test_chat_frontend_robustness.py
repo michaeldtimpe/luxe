@@ -306,7 +306,7 @@ def test_4_a_mid_turn_quit_still_unloads_at_session_end(monkeypatch):
 
     unloads = []
     monkeypatch.setattr(slots_mod.SlotManager, "unload_all",
-                        lambda self: unloads.append(1))
+                        lambda self: unloads.append(1) or [])
     monkeypatch.setattr(notes_mod, "run_session_notes", lambda *a, **k: None)
 
     def _run(self):
