@@ -556,7 +556,9 @@ def _run_session(
             console.print(mcp_mode_line(mcp_approve))
         run_app = _pick_front_end() if one_shot is None else None
         flags = StartupFlags(
-            keep_loaded=keep_loaded, resume_session_id=resume_session_id,
+            keep_loaded=keep_loaded,
+            unload_policy="server" if _served_by_textual() else "owner",
+            resume_session_id=resume_session_id,
             project_kind=project.kind, theme_name=theme_name, dev_mode=dev_mode,
             start_web=start_web, start_write=start_write or write,
             start_bash=bash, verbose=startup_verbose,

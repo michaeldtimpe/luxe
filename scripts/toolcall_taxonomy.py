@@ -84,7 +84,9 @@ _RETRY_RE = re.compile(
     r"4xx-\d+|unknown-error-\w+|exhausted-attempts|unexpected-\d+|"
     # 2026-09-26 classes (backend.py): terminal answered-failure shapes and
     # the no-longer-retried progress stall.
-    r"200-error-body|200-malformed-body|stream-error-chunk|progress-stall)")
+    r"200-error-body|200-malformed-body|stream-error-chunk|progress-stall|"
+    # Waiting for a pending model unload (`Backend.unload_wait_s`).
+    r"unload-pending|unload-wait-expired)")
 
 
 @dataclass

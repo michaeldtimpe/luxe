@@ -470,6 +470,7 @@ class TestDebugLog:
         "5xx-empty-body", "4xx-429", "unknown-error-foo",
         "exhausted-attempts", "unexpected-3", "200-error-body",
         "200-malformed-body", "stream-error-chunk", "progress-stall",
+        "unload-pending", "unload-wait-expired",
     ])
     def test_each_retry_class_is_a_keyed_hit(self, luxe, token):
         _log(luxe, "s1", f"WARNING decision={token} attempt=1\n")

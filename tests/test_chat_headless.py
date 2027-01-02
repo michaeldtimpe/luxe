@@ -420,7 +420,7 @@ def test_the_turn_updates_the_status(tmp_path, monkeypatch):
 def test_keep_loaded_decides_the_unload(tmp_path, monkeypatch):
     unloaded: list = []
     monkeypatch.setattr(slots_mod.SlotManager, "unload_all",
-                        lambda self: unloaded.append(True))
+                        lambda self: unloaded.append(True) or [])
     _run(tmp_path, keep_loaded=True)
     assert unloaded == []
     monkeypatch.setattr(_Script, "steps", [(["fine"], [])])

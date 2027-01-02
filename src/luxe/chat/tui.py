@@ -1068,4 +1068,6 @@ def run_chat_app(cfg, repo_path, languages, *,
         # after the worker thread has finished (asyncio.run joins the default
         # executor), so no request is in flight here.
         from rich.console import Console as _Console
-        ctl.shutdown(_Console(), quiet=True)
+        # A closing browser tab writes no notes: they can load the model again.
+        ctl.shutdown(_Console(), quiet=True,
+                     notes=flags.unload_policy != "server")

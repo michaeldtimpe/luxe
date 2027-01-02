@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 
 from luxe.chat import slots as slots_mod
+from luxe.chat.serverstate import ModelState, ServerState
 from luxe.config import ChatSlots, PipelineConfig, RoleConfig, SlotConfig
 
 
@@ -25,6 +26,23 @@ class FakeBackend:
     def thermal_guard(self, target_model, settle_s=2.0, max_wait_s=30.0):
         self.thermal_calls.append(target_model)
         return True
+
+
+def _quiet_server(sm, *loaded):
+    """A server holding `loaded`, all long idle; returns what gets unloaded."""
+    resident, unloaded = list(loaded), []
+
+    def unload_model(model_id):
+        resident.remove(model_id)
+        unloaded.append(model_id)
+        return True
+
+    sm.backend.unload_model = unload_model
+    sm.read_server = lambda: ServerState(
+        models=tuple(ModelState(id=m, loaded=m in resident, last_access=0.0)
+                     for m in loaded),
+        active_requests=0, waiting_requests=0, server_time=1000.0)
+    return unloaded
 
 
 @pytest.fixture(autouse=True)
@@ -58,6 +76,7 @@ def test_default_champion_never_swaps():
 
 def test_distinct_code_model_swaps_once():
     sm = slots_mod.SlotManager(_fanout_cfg())
+    unloaded = _quiet_server(sm, "Champ", "Stray")
     assert sm.resident == "Champ"  # chat-slot model resident at start
     sm.backend_for("chat")
     assert sm.stats.count == 0  # no swap for the resident model
@@ -66,9 +85,10 @@ def test_distinct_code_model_swaps_once():
     assert sm.stats.count == 1
     assert sm.resident == "Coder"
     assert sm.backend.thermal_calls == ["Coder"]
-    # Two unloads: the first-use single-residency eviction (except Champ),
-    # then the swap's own except-target unload (2026-07-30 policy).
-    assert sm.backend.unload_calls == [["Champ"], ["Coder"]]
+    # First use evicts everything quiet except Champ, then the swap evicts
+    # Champ (2026-07-30 policy); each through `release_model`.
+    assert unloaded == ["Stray", "Champ"]
+    assert sm.backend.unload_calls == []
 
 
 def test_consecutive_code_turns_do_not_rethrash():
@@ -194,15 +214,17 @@ def test_turn_failure_on_healthy_endpoint_degrades(monkeypatch):
 def test_first_use_evicts_other_residents(monkeypatch):
     """Single-residency policy (2026-07-30): even when the target is already
     'resident' (the no-swap short-circuit), the first backend_for() evicts
-    everything else — a big-RAM host must never accumulate warm models."""
+    everything else that is quiet, so idle models do not accumulate."""
     monkeypatch.setattr(slots_mod, "Backend", ManifestBackend)
     ManifestBackend.served = ["Main-M", "Fb-M"]
     sm = slots_mod.SlotManager(_manifest_cfg(monkeypatch))
+    unloaded = _quiet_server(sm, "Main-M", "Fb-M")
     assert sm.resident == "Main-M"           # optimistic, no swap coming
     sm.backend_for("chat")
-    assert sm.backend.unload_calls == [["Main-M"]]   # evict-except fired once
+    assert unloaded == ["Fb-M"]
+    sm.read_server = None                    # the second turn does not ask
     sm.backend_for("chat")
-    assert sm.backend.unload_calls == [["Main-M"]]   # and only once
+    assert unloaded == ["Fb-M"]
 
 
 def test_ctx_ceiling_clamps_per_model(monkeypatch):

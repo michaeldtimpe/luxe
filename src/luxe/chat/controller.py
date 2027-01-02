@@ -423,6 +423,7 @@ class StartupFlags:
     sixteen keyword arguments used to be threaded, and written out twice,
     through all four). The defaults are a plain `luxe chat`."""
     keep_loaded: bool = False          # --keep-loaded: skip the exit unload
+    unload_policy: str = "owner"       # "server" in a browser tab (slots.py)
     resume_session_id: str | None = None
     project_kind: str = "git"          # git | dir | none (luxe.project)
     theme_name: str | None = None      # resolved palette name
@@ -557,7 +558,8 @@ class ChatController:
         if flags.theme_name:
             from luxe.chat import theme as theme_mod
             theme_mod.set_palette(flags.theme_name)
-        slots = SlotManager(cfg, on_status=on_status)
+        slots = SlotManager(cfg, on_status=on_status,
+                            unload_policy=flags.unload_policy)
         session = ChatSession(
             repo_path=repo_path,
             project_hash=project_mem.project_hash(repo_path) if repo_path else "",
@@ -622,8 +624,9 @@ class ChatController:
         an earlier step raised.
 
         `quiet` is the TUI's exit: the app has already released the screen,
-        so the unload is silent and best-effort; the line REPL shows it (it
-        can take a few seconds — quitting must not look like a hang).
+        so only a model that stays loaded is mentioned; the line REPL shows
+        the unload (it can take a few seconds — quitting must not look like a
+        hang). Which models may go is `SlotManager.release_model`'s decision.
         `notes=False` skips the notes step: no model call, no memory write."""
         from luxe.chat import debuglog
         from luxe.chat import notes as notes_mod
@@ -638,12 +641,17 @@ class ChatController:
             if not self.keep_loaded:
                 if quiet:
                     try:
-                        self.slots.unload_all()
+                        released = self.slots.unload_all()
                     except Exception:
-                        pass
+                        released = []
                 else:
                     with console.status("[dim]unloading models…[/]", spinner="dots"):
-                        self.slots.unload_all()
+                        released = self.slots.unload_all()
+                for model, done, why in released:
+                    if not done and console is not None:
+                        console.print(f"[dim]· {_escape(model)} left loaded: "
+                                      f"{_escape(why)}[/]")
+                if not quiet and any(done for _model, done, _why in released):
                     console.print("[dim]· models unloaded (use --keep-loaded to keep warm)[/]")
             if not quiet and self.slots.stats.count:
                 console.print(f"[dim]· session swaps: {self.slots.stats.count} "
@@ -819,6 +827,11 @@ class ChatController:
             with sink.running(prep, started_at) as hooks:
                 if hooks.on_reasoning is not None:
                     turn_backend.on_reasoning = hooks.on_reasoning
+                # Used while a request waits for the server to finish
+                # unloading its model (`Backend.unload_wait_s`).
+                turn_backend.on_wait = hooks.on_notice
+                turn_backend.check_cancel = (
+                    lambda: raise_if_cancelled(self.cancel))
 
                 def _on_event(tc):
                     prep.note_tool(tc)
@@ -838,6 +851,8 @@ class ChatController:
         finally:
             ended_at = time.time()
             turn_backend.on_reasoning = None
+            turn_backend.on_wait = None
+            turn_backend.check_cancel = None
             # Spend first, and whatever happened.
             settle_turn_cost(self.session, prep, self.status)
 
