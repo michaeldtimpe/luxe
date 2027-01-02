@@ -161,3 +161,19 @@ def test_modelstore_does_not_import_chat():
     tree = _parse(SRC / "modelstore.py")
     mods = _module_level_imports(tree) + [m for _f, m in _function_local_imports(tree)]
     assert not [m for m in mods if m.startswith("luxe.chat")]
+
+
+def test_voice_never_imports_chat():
+    """`voice/` is a leaf below the front-end: `chat/` drives it, never the
+    other way round, at module level or inside a function."""
+    offenders: list[str] = []
+    for path in _py_files():
+        rel = _rel(path)
+        if not rel.startswith("voice/"):
+            continue
+        tree = _parse(path)
+        mods = _module_level_imports(tree) + [
+            m for _f, m in _function_local_imports(tree)]
+        offenders += [f"{rel} imports {m}" for m in mods
+                      if m == "luxe.chat" or m.startswith("luxe.chat.")]
+    assert not offenders, "voice/ reaches into chat/: " + "; ".join(offenders)

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -458,6 +462,58 @@ class CaptureConfig(BaseModel):
     timeout_s: float = 180
 
 
+# A name put into an argv (a voice, a session id): no spaces, no leading dash.
+VOICE_NAME = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_.-]*\Z")
+
+
+@dataclass(frozen=True)
+class VoiceEngine:
+    """One engine of the site file's `voice:` (`free:` or `paid:`). Validated
+    in `sitefile.parse_voice`; the last four fields are paid's. A cap of None
+    means `voice:` sets none of its own."""
+
+    command: tuple[str, ...]        # argv; whole elements "{voice}", "{session}"
+    voices: Mapping[str, str]       # "female"/"male" -> the program's name
+    file_command: tuple[str, ...] = ()      # as `command`, plus "{out}"
+    service: str = ""                       # shown to the user
+    check_command: tuple[str, ...] = ()
+    usd_per_1k_chars: float = 0.0
+    max_usd_per_session: float | None = None
+
+    def argv(self, gender: str, session: str = "",
+             out: str | os.PathLike | None = None) -> list[str]:
+        """The argv to run, `file_command` when `out` is given. Whole elements
+        are replaced, once; there is no shell. ValueError when it cannot be
+        built."""
+        template = self.command if out is None else self.file_command
+        if not template:
+            raise ValueError("this voice engine cannot write to a file")
+        if gender not in self.voices:
+            raise ValueError(f"no {gender!r} voice is configured")
+        values = {"{voice}": self.voices[gender]}
+        if "{session}" in template:
+            if not VOICE_NAME.match(session):
+                raise ValueError("the session id is not usable as an argument")
+            values["{session}"] = session
+        if out is not None:
+            target = os.fspath(out)
+            if not target or target.startswith("-"):
+                raise ValueError("the output path is not usable as an argument")
+            values["{out}"] = target
+        return [values.get(element, element) for element in template]
+
+
+@dataclass(frozen=True)
+class VoiceSite:
+    """`voice:` of the private site file: the operator's own speak program."""
+
+    free: VoiceEngine
+    paid: VoiceEngine | None = None
+    cwd: str = ""                   # absolute or `~`; checked when used
+    keeps: str = "content"          # none | metadata | content
+    timeout_s: float = 180
+
+
 class PipelineConfig(BaseModel):
     omlx_base_url: str = "http://127.0.0.1:8000"
     # Named oMLX endpoints for `luxe chat` (`/backend`, `--backend`). Chat-only;
@@ -541,6 +597,13 @@ class PipelineConfig(BaseModel):
     def capture(self) -> CaptureConfig | None:
         return self._capture
 
+    # Set by `apply_site` only, for the same reason.
+    _voice: VoiceSite | None = PrivateAttr(default=None)
+
+    @property
+    def voice(self) -> VoiceSite | None:
+        return self._voice
+
     def role(self, name: str) -> RoleConfig:
         if name not in self.roles:
             raise KeyError(f"Unknown pipeline role: {name}")
@@ -614,7 +677,8 @@ class PipelineConfig(BaseModel):
     def apply_site(self, hosts: dict[str, str],
                    backends: dict[str, BackendEntry], *,
                    download_dir: str = "",
-                   capture: CaptureConfig | None = None) -> None:
+                   capture: CaptureConfig | None = None,
+                   voice: VoiceSite | None = None) -> None:
         """Lay the private site file's content over this config (chat-only;
         called by `sitefile.load_chat_config` and nothing else).
 
@@ -632,6 +696,7 @@ class PipelineConfig(BaseModel):
         if download_dir:
             self.download_dir = download_dir
         self._capture = capture
+        self._voice = voice
         if not backends:
             return
         merged = dict(self.backend_entries())   # keeps a synthesized "local"

@@ -89,6 +89,10 @@ def site_group(ctx):
         row("downloads", site.download_dir)
     # The program name only: the rest of the command line is private.
     row("capture", Path(site.capture.command[0]).name if site.capture else "none")
+    # Presence only: the commands, voices and service name are not shown.
+    v = site.voice
+    row("voice", f"free{' + paid' if v.paid else ''}  (keeps: {v.keeps})"
+        if v else "none")
     n = len(site.guidance)
     row("guidance", f"{n} line{'' if n == 1 else 's'}" if n else "none")
 
