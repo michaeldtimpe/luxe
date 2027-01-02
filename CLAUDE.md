@@ -210,6 +210,13 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   `127.0.0.1` only (no host option: the page has no login and can `/write` and
   `/bash`) and refuses foreign-Origin websockets. The child's stdout is a pipe,
   so `launch.py` detects it by `TEXTUAL_DRIVER`. Rules in chat.sdd.
+- **Headless `-p` (2027-01-01)** — `chat/headless.py` (third `TurnSink`, exit
+  codes), `chat/events.py` (`luxe.turn-stream` 1.0), `chat/launch.py` (stdout
+  claim). Stdout is claimed before the first print and never restored.
+  `session.result` is always last; a new startup exit raises `_StartupExit`.
+  Signals are `headless.CancelSignals`, `-p` only; never emit from a handler.
+  Nobody to ask = approval refused. No tool
+  result bodies in the stream. Rules in chat.sdd.
 - **`luxe chat`** — REPL. Each turn = one `run_single` call; conversation +
   project memory inject via the `run_single(extra_context="")` seam
   (default `""` = byte-identical). Read-only tools by default (`/write` toggles).

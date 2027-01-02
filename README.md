@@ -237,6 +237,51 @@ override with `LUXE_HOME`):
 - The model weights never change — bare vs full is purely harness scaffolding.
 - chat starts read-only; type `/write` in the REPL to enable edits + `bash`.
 
+### One-shot and scripted use (`-p`)
+
+`luxe chat -p` and `luxe code -p` answer one message and exit: no screen, and nobody is asked anything.
+
+```bash
+luxe chat -p "what does this project do?" --repo <dir>
+{ echo "Review this diff:"; git diff; } | luxe chat -p - --output json
+luxe code -p "fix the failing test" --output stream-json --keep-loaded
+```
+
+`--output` picks what goes to stdout; everything else goes to stderr.
+
+- `text` (default): the answer only.
+- `json`: one `session.result` object.
+- `stream-json`: one JSON event per line as the turn runs (schema `luxe.turn-stream` 1.0), ending with `session.result`. No `session.result` line means the run did not finish.
+
+Lines from a `stream-json` run (ids and times normalised):
+
+```json
+{"v": 1, "seq": 6, "ts": 0, "type": "tool.started", "turn": 1, "call": 1, "name": "bash", "command": "cat notes.txt"}
+{"v": 1, "seq": 10, "ts": 0, "type": "approval.requested", "turn": 1, "request_id": "REQUEST-1", "call": 2, "tool": "mcp__relay__run", "body": "restart web", "choices": ["once", "session", "no"], "always_asks": false}
+{"v": 1, "seq": 11, "ts": 0, "type": "approval.resolved", "turn": 1, "request_id": "REQUEST-1", "decision": "refused", "reason": "no_channel"}
+```
+
+| Exit | Meaning |
+|---|---|
+| 0 | turn completed (check `approvals_refused`) |
+| 1 | turn failed: backend error, abort (max steps included), crash |
+| 2 | usage, config, no project, bad `--resume` (stdout may be empty) |
+| 3 | repo locked by another session |
+| 4 | refused before dispatch: spend cap |
+| 5 | the stream's reader closed it or stopped reading |
+| 130 | interrupted (SIGINT, Ctrl-C) |
+| 143 | terminated (SIGTERM) |
+
+The first Ctrl-C asks the turn to stop at its next token or tool step, and ends it after 5 s if it has not; a second Ctrl-C ends it at once. The partial turn is saved.
+
+- **Approvals:** a call that would ask a person is refused and counted. That covers gated MCP tools under `--mcp-approve ask` and, always, `always_ask` tools. `--mcp-approve all` answers the other prompts yes, shell calls included (it needs `--mcp`).
+- **Writing and shell:** `luxe chat -p` starts read-only; `--write` is `/write`, and `luxe code` already has it; files are then edited, and allowlisted commands run, without asking. `--bash` is `/bash`: under `-p` every shell call is then refused unless you also pass `--approve off` (or `--mcp-approve all` with `--mcp`), which runs any command without asking.
+- **Not in the stream:** tool result bodies, reasoning text, your prompt and resumed history. Known secrets are redacted, but one luxe does not know can still appear.
+- **In a loop:** wait for the process to exit before the next run (the result is written before the model unloads and the repo lock is released). `--keep-loaded` skips the unload; `--resume <session_id>` from the last result continues the conversation.
+- **Limit:** a bash command that moves itself into its own session can survive a cancel.
+- **Limit:** in `text` mode a failed turn can still print partial text, so scripts must check the exit code.
+- **Slash commands** are refused in `-p` text; use the matching flag, or pipe into the line REPL (`printf '/doctor\n/quit\n' | luxe chat`, see [Self-testing luxe](#self-testing-luxe-the-fallback-kit-drills)).
+
 ### Browser access (trial)
 
 `luxe webui` serves the same full-screen TUI to a browser (textual-serve), so a
@@ -799,7 +844,8 @@ Escalation ladder when something feels off:
    `printf 'your message\n/quit\n' | luxe chat --repo <dir>` (no TTY → line
    REPL; slash commands work, so `/doctor`, `/model`, `/write` + a task are
    all scriptable). Feed multi-line prompts from a file — shell quoting eats
-   embedded quotes.
+   embedded quotes. For a single message with an exit code and JSON output,
+   use [`-p`](#one-shot-and-scripted-use--p).
 4. **Post-hoc forensics** — every session already wrote the evidence:
    `~/.luxe/sessions/<id>/debug.log` (always-on), `transcript.jsonl`
    (incl. `error` records), and per-turn `~/.luxe/runs/<session>-<turn>/

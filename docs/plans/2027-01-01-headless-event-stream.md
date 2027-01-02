@@ -1,6 +1,6 @@
 # Headless mode and turn event stream for `luxe chat` / `luxe code`: design
 
-Status: design of 2027-01-01, being built in slices (section 5). Owner decisions in section 7 are taken as recommended unless noted.
+Status: design of 2027-01-01. Slices 1 to 7 are built; slice 8 (the stdin input channel, `--input-format stream-json`) is not. Owner decisions in section 7 are taken as recommended unless noted.
 
 Paths are relative to the repo root; `chat/` means `src/luxe/chat/`.
 
