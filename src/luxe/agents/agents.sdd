@@ -457,6 +457,17 @@ strings; the registry pattern keeps variant cells coupled to runtime.
     the backend declined.
   Calls the SERVER's own parser makes out of quoted text arrive as native
   calls and are not recorded by either.
+- `tool_call` gained `wall_s`; `step_usage` gained `request_s` and `model`
+  (2027-01-01, NO flag, same additive-only contract). The two `_s` fields are
+  seconds, rounded to 3 decimals. Records written before this change lack them.
+  * `wall_s`: the wall time of the tool's dispatch. A call answered by the
+    loop's dedup message was never dispatched and reads 0.0.
+  * `request_s`: the wall time of the whole `backend.chat` call for that
+    step, measured in the loop, so it includes retries, backoff and any wait
+    outside `prefill_s` + `decode_s`. Not `timing.total_s`, which covers only
+    the last attempt. A request that raised writes no `step_usage`.
+  * `model` (on `step_usage`, string): the model id sent as that request's
+    `"model"` (`Backend.model`). A name only, never a URL or key.
 - `scripts/toolcall_taxonomy.py` prefers these direct events and suppresses
   its legacy proxies per-call/per-run; if either event's fields change,
   update the script's suppression paths in the same commit.

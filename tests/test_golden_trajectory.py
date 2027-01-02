@@ -521,6 +521,15 @@ def _run_scenario(sc: Scenario, tmp_path: Path, monkeypatch) -> dict:
         for line in events_path.read_text().splitlines():
             rec = json.loads(line)
             rec.pop("ts", None)
+            # Telemetry added 2027-01-01. The two timings differ on every run,
+            # as `ts` does; `model` is the fake backend's name. All three are
+            # asserted in test_loop_telemetry.py, so the goldens stay as they
+            # were and keep pinning requests, event order and the other fields.
+            if rec.get("kind") == "tool_call":
+                rec.pop("wall_s", None)
+            elif rec.get("kind") == "step_usage":
+                rec.pop("request_s", None)
+                rec.pop("model", None)
             events.append(rec)
 
     snapshot = {

@@ -374,6 +374,40 @@ class TestNonObjectArguments:
         assert result.schema_rejects == 1
 
 
+class TestWallTimeFields:
+    def test_tool_call_carries_wall_s(self, events):
+        # Not read_file: that one is dedup-exempt, and the repeat is the point.
+        call = ToolCallResponse(id="c1", name="lookup", arguments={})
+        tool = ToolDef(name="lookup", description="lookup",
+                       parameters={"type": "object", "properties": {}})
+        run_agent(backend=_ScriptedBackend([_resp(tool_calls=[call]),
+                                            _resp(tool_calls=[call])]),
+                  role_cfg=_role(), system_prompt="s", task_prompt="t",
+                  tool_defs=[tool], tool_fns={"lookup": lambda a: ("ok", None)},
+                  run_id="wall-tool")
+        records = [f for k, f in events if k == "tool_call"]
+        assert [r["duplicate"] for r in records] == [False, True]
+        assert isinstance(records[0]["wall_s"], float)
+        assert records[0]["wall_s"] >= 0
+        assert records[1]["wall_s"] == 0.0
+
+    def test_step_usage_carries_request_s(self, events):
+        _run(_ScriptedBackend([]), "wall-request")
+        records = [f for k, f in events if k == "step_usage"]
+        assert records
+        for r in records:
+            assert isinstance(r["request_s"], float)
+            assert r["request_s"] >= 0
+
+    def test_step_usage_carries_model(self, events):
+        backend = _ScriptedBackend([])
+        backend.model = "test-model-id"
+        _run(backend, "wall-model")
+        records = [f for k, f in events if k == "step_usage"]
+        assert records
+        assert {r["model"] for r in records} == {"test-model-id"}
+
+
 def test_emit_is_the_only_events_writer_in_the_loop_module():
     """2026-09: every events.jsonl record `run_agent` writes goes through the
     `emit` helper (`_event_emitter`), which owns the `log_calls` gate and the

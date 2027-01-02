@@ -833,7 +833,8 @@ def _pre_step_guards(run: _Run, st: LoopState, result: AgentResult, step: int,
 
 
 def _account_usage(result: AgentResult, resp: ChatResponse, step: int,
-                   emit: Callable[..., None]) -> None:
+                   emit: Callable[..., None], request_s: float,
+                   model: str) -> None:
     """Fold one response's server-reported usage into `result` and write the
     step's `step_usage` record."""
     result.prompt_tokens += resp.timing.prompt_tokens
@@ -864,6 +865,8 @@ def _account_usage(result: AgentResult, resp: ChatResponse, step: int,
         prefill_s=_t.prefill_s,
         decode_s=_t.decode_s,
         reasoning_chars=resp.reasoning_chars,
+        request_s=round(request_s, 3),
+        model=model,
     )
     if resp.timing.cost_usd:
         # SUM, not last-wins: a multi-step turn bills once per step, and a
@@ -1265,6 +1268,7 @@ def _dedup_short_circuit(run: _Run, st: LoopState, result: AgentResult,
         step=step, name=tc.name,
         key_hash=key_hash, duplicate=True, cached=False,
         bytes_out=0,
+        wall_s=round(dup.wall_s, 3),
     )
     if st.source_writes_seen > 0:
         st.post_write_idle_tools += 1
@@ -1509,6 +1513,7 @@ def _record_tool_call(run: _Run, st: LoopState, tc: ToolCallResponse,
         # mining can run against the trace. Cheap; falls
         # back to None for tools without a path-like arg.
         path=path,
+        wall_s=round(executed.wall_s, 3),
     )
     # forge-hybrid Phase 2 (A) — post-compact recovery markers.
     # Emits one of three event types whenever a recovery-class
@@ -1974,6 +1979,7 @@ def run_agent(
 
             est_sent = _compact_step(run, st, effective_ctx, step, emit)
 
+            request_t0 = time.monotonic()
             try:
                 resp = backend.chat(
                     st.messages,
@@ -1992,7 +1998,10 @@ def run_agent(
                 result.abort_reason = f"Backend error: {e}"
                 break
 
-            _account_usage(result, resp, step, emit)
+            _account_usage(result, resp, step, emit,
+                           request_s=time.monotonic() - request_t0,
+                           # The string `Backend` sends as the request's "model".
+                           model=getattr(backend, "model", ""))
             if flags.ctx_server_truth:
                 _recalibrate(st, resp, est_sent)
             _token_progress(st, result, step, pressure)
