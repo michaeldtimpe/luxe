@@ -55,6 +55,7 @@ from luxe.chat.controller import (  # noqa: F401
     apply_project_summary,
     evaluate_goal_round,
     model_origin_notice,
+    start_memory_notice,
     start_session_gc,
     startup_ctx_ceiling,
 )
@@ -196,7 +197,10 @@ def run_chat_repl(
         console.print(_hint)
     # Where the weights actually live (local disk / network volume / remote
     # host) — stated once at startup so a networked session is never implicit.
+    memory_notice = start_memory_notice(slots)
     console.print(model_origin_notice(slots, status))
+    if (_memory := memory_notice()):
+        console.print(_memory)
     # web + bash from the first turn (`--web` with `--dev` / `luxe code`):
     # warn once up front, as the toggles do mid-session (chat.sdd).
     if (_fx_notice := fetch_execute_notice_markup(session)):
@@ -292,7 +296,7 @@ class LineSink:
     def turn_starting(self) -> None:
         pass
 
-    def refused(self, text: str) -> None:
+    def refused(self, text: str, kind: str = "spend_cap") -> None:
         self.console.print(f"[red]✗ {_escape(text)}[/]")
 
     def on_tool_start(self, command: str) -> None:

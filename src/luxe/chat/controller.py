@@ -26,6 +26,7 @@ once, because two copies of it drifted repeatedly (chat.sdd).
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -42,6 +43,7 @@ from luxe.chat import commands as cmd
 from luxe.chat import cost as cost_mod
 from luxe.chat import modelcaps
 from luxe.chat import origin as origin_mod
+from luxe.chat import serverstate
 from luxe.chat.doctor import unmapped_fix
 from luxe.chat.render import (
     CancelToken,
@@ -51,6 +53,7 @@ from luxe.chat.render import (
     rainbow_banner,
     raise_if_cancelled,
 )
+from luxe.chat.serverfit import Verdict
 from luxe.chat.session import (
     ChatSession,
     aborted_ctx_line,
@@ -58,6 +61,7 @@ from luxe.chat.session import (
     ctx_suggestion,
     resolve_ctx,
 )
+from luxe.chat.slots import TurnRefused
 from luxe.chat.status import StatusState
 
 # The /goal and /plan supervisors live in chat/supervisor.py (2026-10); the
@@ -127,7 +131,8 @@ class TurnSink(Protocol):
     def choose(self, choices: tuple[str, ...], default: str) -> str: ...
     # -- per-turn lifecycle, in call order --
     def turn_starting(self) -> None: ...
-    def refused(self, text: str) -> None: ...
+    # `kind`: "spend_cap" or "server_memory".
+    def refused(self, text: str, kind: str = "spend_cap") -> None: ...
     def on_tool_start(self, command: str) -> None: ...
     # Ask before a mutating call runs; "" = no. Blocks the turn's thread.
     def approve(self, request: approval.ApprovalRequest) -> str: ...
@@ -327,6 +332,39 @@ def model_origin_notice(slots, status=None) -> str:
     colour = "yellow" if org.is_over_the_network else "dim"
     return (f"[dim]· model[/] {model} [dim]—[/] "
             f"[{colour}]{org.glyph} {org.describe()}[/]")
+
+
+def start_memory_notice(slots) -> Callable[[], str]:
+    """Begin reading the server's memory and return the collector of the
+    startup line about it: "" when the chat model is loaded or fits, or the
+    engine does not report memory. Only GETs. Start it before `model_origin_notice` and collect after: the two
+    share one `_LIVENESS_TIMEOUT_S`, so a hung server adds no delay. The read
+    is three requests, each with its own timeout, hence the thread."""
+    from luxe.chat.doctor import _LIVENESS_TIMEOUT_S
+
+    box: list = []
+    reader = threading.Thread(target=lambda: box.append(slots.read_server()),
+                              name="luxe-memory-notice", daemon=True)
+    deadline = time.monotonic() + _LIVENESS_TIMEOUT_S
+    reader.start()
+
+    def collect() -> str:
+        try:
+            reader.join(max(0.0, deadline - time.monotonic()))
+            state = box[0] if box else serverstate.ServerState(
+                failures=((serverstate.MODELS, "timed out"),))
+            if not state.queried:       # this engine never reports memory
+                return ""
+            f = slots.fit_for("chat", state)
+            if f.verdict in (Verdict.FITS, Verdict.ALREADY_LOADED):
+                return ""
+            slots.first_warning(f)      # the first turn need not repeat it
+            return f"[yellow]· {_escape(f.message)}[/]"
+        except Exception:
+            logging.getLogger(__name__).debug("memory notice", exc_info=True)
+            return ""
+
+    return collect
 
 
 def banner_markup(session_id: str) -> str:
@@ -780,7 +818,8 @@ class ChatController:
                  research: bool = False) -> TurnOutcome:
         """ONE interactive turn = exactly one `run_single` call (chat.sdd).
 
-        The spend cap refuses BEFORE dispatch: a refused turn must not persist
+        The spend cap and the server-memory gate (`slots.TurnRefused`) refuse
+        BEFORE dispatch: a refused turn must not persist
         a user record or open a run — nothing about it happened — and is marked
         `crashed` so the autonomous goal supervisor stops instead of spinning.
         Everything after `prepare_turn` settles its spend in a `finally`, so a
@@ -800,16 +839,20 @@ class ChatController:
         # `cancel` makes the chat bash subprocess killable mid-flight
         # (esc/ctrl+c lands in ~0.2s, not at the timeout); `on_tool_start`
         # shows the command as it STARTS so a hung one is identifiable.
-        prep = prepare_turn(message, self.session, self.slots, self.cfg,
-                            self.session.languages, self.infer,
-                            plan_mode=plan_mode, research=research,
-                            cancel=self.cancel,
-                            on_tool_start=sink.on_tool_start,
-                            approver=approval.Approver(
-                                self.approve, getattr(sink, "approve", None),
-                                self.cancel, mcp_allowed=self.session.mcp_allowed,
-                                notify=lambda text: sink.print(
-                                    Text(f"· {text}", style="yellow"))))
+        approver = approval.Approver(
+            self.approve, getattr(sink, "approve", None),
+            self.cancel, mcp_allowed=self.session.mcp_allowed,
+            notify=lambda text: sink.print(Text(f"· {text}", style="yellow")))
+        try:
+            prep = prepare_turn(message, self.session, self.slots, self.cfg,
+                                self.session.languages, self.infer,
+                                plan_mode=plan_mode, research=research,
+                                cancel=self.cancel,
+                                on_tool_start=sink.on_tool_start,
+                                approver=approver)
+        except TurnRefused as e:
+            sink.refused(str(e), kind="server_memory")
+            return TurnOutcome(crashed=True, final_text=str(e))
         sink.turn_prepared(prep)
         for line in prep.notices:
             sink.print(Text(f"· {line}", style="yellow"))

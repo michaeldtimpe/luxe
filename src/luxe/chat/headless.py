@@ -64,7 +64,7 @@ EXIT_OK = 0
 EXIT_FAILED = 1             # backend error, abort (max steps included), crash
 EXIT_USAGE = 2              # usage, config, no project, bad --resume
 EXIT_LOCKED = 3             # repo locked (launch.py)
-EXIT_REFUSED = 4            # refused before dispatch: spend cap
+EXIT_REFUSED = 4            # refused before dispatch: spend cap, server memory
 EXIT_CONSUMER_GONE = 5      # the event stream's reader closed it or stalled
 EXIT_INTERRUPTED = 130      # SIGINT or a cancel message
 EXIT_TERMINATED = 143       # SIGTERM
@@ -424,8 +424,8 @@ class HeadlessSink:
         raise approval.CannotAsk
 
     # -- how the turn ended --------------------------------------------------
-    def refused(self, text: str) -> None:
-        self._complete("refused", error=("spend_cap", text, None))
+    def refused(self, text: str, kind: str = "spend_cap") -> None:
+        self._complete("refused", error=(kind, text, None))
 
     def failed(self, kind: str, text: str, hint: str | None) -> None:
         """The turn raised (`ChatController.contain`)."""

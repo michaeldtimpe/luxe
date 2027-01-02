@@ -222,8 +222,7 @@ def test_first_use_evicts_other_residents(monkeypatch):
     assert sm.resident == "Main-M"           # optimistic, no swap coming
     sm.backend_for("chat")
     assert unloaded == ["Fb-M"]
-    sm.read_server = None                    # the second turn does not ask
-    sm.backend_for("chat")
+    sm.backend_for("chat")                   # later turns evict nothing
     assert unloaded == ["Fb-M"]
 
 

@@ -21,6 +21,9 @@ from luxe.config import PipelineConfig, RoleConfig
 MSG = [{"role": "user", "content": "hi"}]
 URL = "http://127.0.0.1:8000"
 M, OTHER = "main-model", "other-model"
+NOT_CHECKED = ("server memory: not reported (guard off or field missing); "
+               "fit NOT checked")
+LOADING = f"loading {M} (size not reported)"
 SKEW = 5000.0            # the local clock is this far ahead of the server's
 
 
@@ -269,8 +272,9 @@ def test_first_use_evicts_only_a_quiet_model(server, idle_s, active, evicted):
     _turn(sm)
     _turn(sm)
     assert server.unloads == ([OTHER] if evicted else [])
-    assert len(said) == (0 if evicted else 1)
-    assert all(line.startswith(f"{OTHER} left loaded: ") for line in said)
+    left = [line for line in said if line.startswith(f"{OTHER} left loaded: ")]
+    assert len(left) == (0 if evicted else 1)
+    assert [line for line in said if line not in left] == [NOT_CHECKED, LOADING]
 
 
 def test_first_use_leaves_everything_when_the_server_cannot_be_read(server):
@@ -279,7 +283,8 @@ def test_first_use_leaves_everything_when_the_server_cannot_be_read(server):
     said: list[str] = []
     _turn(_session(server, said))
     assert server.unloads == []
-    assert said == ["other models left as they are: could not read "
+    assert said == [NOT_CHECKED,
+                    "other models left as they are: could not read "
                     "/v1/models/status (HTTP 401)"]
 
 

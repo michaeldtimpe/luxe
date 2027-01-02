@@ -19,6 +19,8 @@ from pathlib import Path
 from luxe import config as config_mod
 from luxe.chat import origin as origin_mod
 from luxe.chat.gitdiff import session_diff
+from luxe.chat.serverfit import Verdict
+from luxe.chat.session import CTX_TIERS
 from luxe.paths import luxe_home
 
 OK, WARN, FAIL = "ok", "warn", "fail"
@@ -383,6 +385,7 @@ def run_doctor(session, slots, repo_path: str) -> Doctor:
     reachable, served = _endpoint_checks(doc, slots)
     _key_check(doc, slots)
     _model_checks(doc, slots, reachable, served)
+    _memory_check(doc, slots, reachable)
     # Host manifest (fallback kit): the declared main/fallback pair for this
     # machine, and whether its weights are actually on disk. Config-only plus
     # local filesystem — runs in no-project sessions too. Guarded throughout
@@ -487,6 +490,52 @@ def _model_checks(doc: Doctor, slots, reachable: bool,
     else:
         doc.add("chat model", OK, model)
     _origin_check(doc, slots, model, served)
+
+
+def _memory_check(doc: Doctor, slots, reachable: bool) -> None:
+    """Whether the chat model fits the ACTIVE server's memory ceiling, by the
+    server's own figures: this machine's RAM says nothing about another one.
+    WARN at worst: the gate before each turn decides, not this line."""
+    name = "server memory"
+    try:
+        if not reachable:
+            doc.add(name, WARN, "not read (endpoint down); fit NOT checked",
+                    endpoint_fixes(slots.active_entry())["start"])
+            return
+        state = slots.read_server()
+        f = slots.fit_for("chat", state)
+        detail = f.message.removeprefix(f"{name}: ")
+        if state.models is not None:
+            loaded = [m.id for m in state.models if m.loaded]
+            detail += f"; loaded: {', '.join(loaded) or 'nothing'}"
+        # The other messages carry both figures already.
+        if f.verdict in (Verdict.NOT_CHECKED, Verdict.WEIGHTS_EXCEED_CEILING):
+            if f.committed_bytes is not None:
+                detail += f"; committed {f.committed_bytes / 1024 ** 3:.1f} GiB"
+            if f.verdict is Verdict.NOT_CHECKED and f.ceiling_bytes:
+                detail += f"; ceiling {f.ceiling_bytes / 1024 ** 3:.1f} GiB"
+        quiet = (f.verdict in (Verdict.FITS, Verdict.ALREADY_LOADED)
+                 or not state.queried)
+        doc.add(name, OK if quiet else WARN, detail,
+                "" if quiet else _memory_fix(f, slots))
+    except Exception as e:  # noqa: BLE001 - doctor contract: never raise
+        doc.add(name, WARN, f"not read ({type(e).__name__}); fit NOT checked",
+                "a real turn is the proof: `luxe smoke`")
+
+
+def _memory_fix(f, slots) -> str:
+    smaller = "`/model chat <id>` to pick a smaller model"
+    if f.verdict is Verdict.NOT_CHECKED:
+        return "a real turn is the proof: `luxe smoke`"
+    if f.verdict is Verdict.WINDOW_DOES_NOT_FIT:
+        room = f.ceiling_bytes - f.committed_bytes - f.weights_bytes
+        tokens = room * f.window_tokens // f.kv_bytes
+        tiers = [n for n, size in CTX_TIERS.items() if size <= tokens]
+        return f"`/ctx {tiers[-1]}` fits" if tiers else smaller
+    if (f.verdict is Verdict.NEEDS_EVICTION and f.evict
+            and slots.unload_policy == "owner"):
+        return "`/unload` in a session frees idle models"
+    return smaller
 
 
 def _origin_check(doc: Doctor, slots, model: str,

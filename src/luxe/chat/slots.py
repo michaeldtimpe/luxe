@@ -15,11 +15,13 @@ import functools
 import logging
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from luxe.backend import Backend, BackendError
+from luxe.cancel import CancelToken, raise_if_cancelled
 from luxe.chat import origin as origin_mod
-from luxe.chat import serverstate
+from luxe.chat import serverfit, serverstate
+from luxe.chat.serverfit import Fit, Verdict
 from luxe.config import BackendEntry, PipelineConfig
 
 logger = logging.getLogger(__name__)
@@ -48,6 +50,20 @@ _OWN_REQUEST_SLACK_S = 2.0
 UNLOAD_WAIT_S = 60
 
 UNLOAD_POLICIES = ("owner", "server")
+
+#: The longest a terminal turn waits for the model in its way to go quiet (a
+#: shorter wait could not succeed for one used just now), how often it asks the
+#: server again, and how often it says so (seconds).
+ROOM_WAIT_S = IDLE_BEFORE_EVICT_S + 10
+_ROOM_POLL_S = 5.0
+_ROOM_NOTICE_EVERY_S = 10.0
+
+
+class TurnRefused(Exception):
+    """The load gate refused a turn before its request.
+
+    Not a `BackendError`: the server is fine, so neither self-repair nor
+    auto-degrade may act on it. The text is the whole message for the user."""
 
 
 @dataclass
@@ -115,7 +131,13 @@ class SlotManager:
         # stepped, monotonic time can stop while the machine sleeps.
         self._last_request: dict[str, tuple[float, float]] = {}
         self._clocks = lambda: (time.time(), time.monotonic())
+        self._sleep = time.sleep
+        # Window override, cancel token, wait for room: see `expect_turn`.
+        self._expected: tuple[int, CancelToken | None, float] = (0, None, 0)
         self._left_loaded_said: set[str] = set()
+        # Fit warnings already shown: (backend, model), or (backend, "") for
+        # "not checked", which is about the server and not about one model.
+        self._fit_said: set[tuple[str, str]] = set()
         # Full `/v1/models` payloads per backend name (`/model find`). One GET
         # per endpoint per session; a cloud catalog is ~300 records.
         self._catalog_cache: dict[str, list[dict] | None] = {}
@@ -707,6 +729,13 @@ class SlotManager:
 
     # -- swap orchestration -------------------------------------------------
 
+    def expect_turn(self, *, num_ctx: int = 0,
+                    cancel: CancelToken | None = None) -> None:
+        """The next `backend_for` serves a turn someone watches: check the fit
+        with its `/ctx` override, and wait for room up to ROOM_WAIT_S. Without
+        this call (exit notes, `/init`) there is no wait."""
+        self._expected = (num_ctx, cancel, ROOM_WAIT_S)
+
     def backend_for(self, slot: str) -> Backend:
         """Return a Backend whose resident model matches `slot`, swapping
         weights (quiet models out + thermal_guard) only when the target
@@ -714,7 +743,13 @@ class SlotManager:
 
         First use also verifies the target against the server catalog: the
         resident model is assumed, never confirmed, at construction (gotcha:
-        a missing-weights main would otherwise fail only at request time)."""
+        a missing-weights main would otherwise fail only at request time).
+
+        Every call reads the server once, before residency is believed: the
+        server unloads idle models on its own. Raises `TurnRefused` when the
+        model cannot be loaded without harm (`_gate`)."""
+        num_ctx, cancel, wait_s = self._expected
+        self._expected = (0, None, 0)
         target = self.model_for(slot)
         if not self._catalog_checked:
             served = self._served_models()
@@ -725,19 +760,32 @@ class SlotManager:
                         and target not in served and m.fallback in served
                         and self._degrade("not in the server catalog")):
                     target = self.model_for(slot)
-        if not self._residency_enforced:
-            # One model resident per host (headroom is for ctx), as far as
-            # that disturbs nobody. The swap path below does this too; this
-            # covers the target-already-resident short-circuit.
-            self._make_room_for(target, "first use")
-            self._residency_enforced = True
-        if target == self._resident:
+        state = self.read_server()
+        while True:
+            state = self._gate(target, slot, state, num_ctx, cancel, wait_s)
+            believed = self._resident
+            self._learn_residency(state, target)
+            if target != believed:
+                self._residency_enforced = True
+                swapped, state = self._swap_to(target, slot, state)
+                if not swapped:          # degraded, which happens once
+                    target = self.model_for(slot)
+                    continue
+            elif not self._residency_enforced or target != self._resident:
+                # One model resident per host (headroom is for ctx), as far as
+                # that disturbs nobody: on first use, and again when the server
+                # dropped ours. Our request loads it; that is not a swap.
+                state = self._make_room_for(target, "first use", state)
+                self._residency_enforced = True
+            self._resident = target
             self.backend.model = target
+            self._say_loading(target, state)
             return self.backend
-        self._swap_to(target, slot)
-        return self.backend
 
-    def _swap_to(self, target: str, slot: str) -> None:
+    def _swap_to(self, target: str, slot: str, state: serverstate.ServerState,
+                 ) -> tuple[bool, serverstate.ServerState]:
+        """`(swapped, state after making room)`. False: the target did not
+        come up and the session degraded, so the slot has another model now."""
         if self._on_status:
             # Say where the incoming weights come from — a swap that streams
             # ~30 GB off a NAS or hits a remote host should never look like a
@@ -753,7 +801,7 @@ class SlotManager:
             )
         t0 = time.monotonic()
         # Free the doubled RAM before loading the new weights.
-        self._make_room_for(target, "swap")
+        state = self._make_room_for(target, "swap", state)
         self.backend.model = target
         # Confirm the target is resident before the first chat call. The
         # guard's verdict used to be discarded; for the manifest main a False
@@ -766,9 +814,133 @@ class SlotManager:
         if (not ok and self.manifest is not None
                 and target == self.manifest.main
                 and self._degrade("did not come up after a weight swap")):
-            self._swap_to(self.model_for(slot), slot)  # depth 1: degrade fires once
+            return False, state
+        return True, state
+
+    # -- the load gate ------------------------------------------------------
+
+    def fit_for(self, slot: str, state: serverstate.ServerState,
+                num_ctx: int = 0) -> Fit:
+        """Whether `slot`'s model fits the server, with the window a turn on
+        it would use (`num_ctx`: the `/ctx` override, 0 = the default)."""
+        model = self.model_for(slot)
+        window = min(num_ctx or self.default_num_ctx(slot),
+                     self.ctx_ceiling(slot))
+        kv = self.manifest.kv_bytes_for(model) if self.manifest else None
+        return serverfit.fit(state, model, window, kv)
+
+    def first_warning(self, f: Fit) -> bool:
+        """True when this fit has a warning (the turn goes on all the same)
+        that this session has not shown yet."""
+        if f.verdict not in (Verdict.WINDOW_DOES_NOT_FIT, Verdict.NOT_CHECKED):
+            return False
+        key = (self.backend_name,
+               "" if f.verdict is Verdict.NOT_CHECKED else f.model)
+        if key in self._fit_said:
+            return False
+        self._fit_said.add(key)
+        return True
+
+    def _gate(self, target: str, slot: str, state: serverstate.ServerState,
+              num_ctx: int, cancel: CancelToken | None,
+              wait_s: float) -> serverstate.ServerState:
+        """Refuse, wait, warn or pass, by the verdict for `target`. Returns
+        the state the turn goes on with. Nothing it cannot read is a reason to
+        refuse: the server's own memory guard is the backstop."""
+        f = self.fit_for(slot, state, num_ctx)
+        if f.verdict is Verdict.NEEDS_EVICTION:
+            state, f = self._wait_for_room(f, slot, state, num_ctx, cancel,
+                                           wait_s)
+        if f.verdict is Verdict.WEIGHTS_EXCEED_CEILING:
+            self._refuse(f, "pick a smaller model with `/model`")
+        # An engine that never reports memory: nothing the user could do.
+        if self._on_status and state.queried and self.first_warning(f):
+            self._on_status(f.message)
+        return state
+
+    def _refuse(self, f: Fit, hint: str) -> None:
+        logger.warning("turn refused: %s", f.message)
+        raise TurnRefused(f"{f.message}. Nothing was sent: {hint}.")
+
+    def _wait_for_room(self, f: Fit, slot: str, state: serverstate.ServerState,
+                       num_ctx: int, cancel: CancelToken | None, wait_s: float,
+                       ) -> tuple[serverstate.ServerState, Fit]:
+        """Wait for the models in the way to go quiet and evict them, or
+        refuse. Refuses at once where waiting cannot help: a browser session
+        never evicts, nobody evicts another host's model (B5), and a model
+        whose idle time is not reported never counts as quiet.
+
+        `wait_s` is the cap. The notice gives the time until the models would
+        be quiet; one that is used again moves that, never the cap.
+
+        The rule is "asked", not "idle": a model only this session used is in
+        nobody's way, so `/model` on a small host needs no two-minute pause."""
+        if self.unload_policy == "server":
+            self._refuse(f, "try again later (the server frees idle models "
+                            "itself)")
+        began, noticed = self._clocks()[1], None
+        while f.verdict is Verdict.NEEDS_EVICTION:
+            in_the_way = [e.model for e in f.evict]
+            hint = "try again later, or free an idle model with `/unload`"
+            idle = [e.idle_s for e in f.evict if e.idle_s is not None]
+            if (not f.eviction_sufficient or len(idle) < len(in_the_way)
+                    or (self._endpoint_is_shared()
+                        and not self._loaded_by_us.issuperset(in_the_way))):
+                self._refuse(f, hint)
+            if not any(self._busy(state) or self._in_use(state, mid, "asked")
+                       for mid in in_the_way):
+                state = self._make_room_for(f.model, "room for a load", state,
+                                            rule="asked")
+                f = self.fit_for(slot, state, num_ctx)
+                if f.verdict is not Verdict.NEEDS_EVICTION:
+                    break
+            waited = self._clocks()[1] - began
+            if waited >= wait_s:
+                self._refuse(f, f"still in use after {waited:.0f} s; {hint}"
+                             if wait_s else hint)
+            if self._on_status and (noticed is None
+                                    or waited - noticed >= _ROOM_NOTICE_EVERY_S):
+                noticed = waited
+                # One poll of margin; the whole cap while requests are running.
+                at_most = wait_s if self._busy(state) else min(
+                    wait_s, waited + _ROOM_POLL_S
+                    + max(0.0, IDLE_BEFORE_EVICT_S - min(idle)))
+                self._on_status(f"waiting for {', '.join(in_the_way)} to go "
+                                f"idle ({waited:.0f}s of at most {at_most:.0f}s)")
+            self._pause(min(_ROOM_POLL_S, wait_s - waited), cancel)
+            state = self.read_server()
+            f = self.fit_for(slot, state, num_ctx)
+        return state, f
+
+    def _pause(self, seconds: float, cancel: CancelToken | None) -> None:
+        """Sleep in short steps, so a cancel ends the wait at once."""
+        until = self._clocks()[1] + seconds
+        while True:
+            if cancel is not None:
+                raise_if_cancelled(cancel)
+            left = until - self._clocks()[1]
+            if left <= 0:
+                return
+            self._sleep(min(0.2, left))
+
+    def _say_loading(self, target: str, state: serverstate.ServerState) -> None:
+        """Say that the coming request loads the model, and how long that
+        took the server before, if it has measured it at least twice."""
+        model = state.model(target)
+        if (not self._on_status or model is None or model.loaded is not False
+                or model.is_loading):
             return
-        self._resident = target
+        size = model.resident_estimated_size
+        if not size:
+            self._on_status(f"loading {target} (size not reported)")
+            return
+        gb = size / 1024 ** 3
+        per_gb = state.load_seconds_per_gb_estimate
+        measured = per_gb and (state.load_time_observations or 0) >= 2
+        self._on_status(
+            f"loading {target} (~{gb:.0f} GB, "
+            + (f"estimated ~{max(1, round(gb * per_gb))} s)" if measured
+               else "load time not measured yet)"))
 
     # -- unloading ----------------------------------------------------------
 
@@ -796,7 +968,8 @@ class SlotManager:
         - "own" (exit): this session loaded it, and nobody used it after this
           session's own last request to it.
         - "idle" (first use, swap): nobody used it for IDLE_BEFORE_EVICT_S.
-        - "asked" (`/unload`): idle that long, or used last by this session.
+        - "asked" (`/unload`, and a load that does not fit without it): idle
+          that long, or used last by this session.
         - "force" (`/unload --force`): nothing at all is checked.
 
         A "server" session is refused under every rule.
@@ -875,24 +1048,34 @@ class SlotManager:
             return f"used {idle_s:.0f}s ago, after this session's last request"
         return ""
 
-    def _make_room_for(self, target: str, reason: str) -> None:
+    def _learn_residency(self, state: serverstate.ServerState,
+                         target: str) -> None:
+        """Correct what this session believes by what the server says. The ONE
+        place that decides whether OUR next request is what loads `target`;
+        a browser session claims nothing, as it never unloads."""
+        gone = {m.id for m in state.models or () if m.loaded is False}
+        if self._resident in gone:
+            self._resident = ""
+        self._loaded_by_us -= gone
+        ours = state.model(target)
+        if (self.unload_policy == "owner" and target in gone
+                and ours is not None and not ours.is_loading):
+            self._loaded_by_us.add(target)
+
+    def _make_room_for(self, target: str, reason: str,
+                       state: serverstate.ServerState, *, rule: str = "idle",
+                       ) -> serverstate.ServerState:
         """Keep one model resident, without disturbing anyone: evict the other
         models that are quiet, leave the rest to the server's memory guard and
-        say so once. Also learns whether OUR request is what loads `target`."""
-        if self.unload_policy == "server":
-            return
-        state = self.read_server()
-        if not state.queried:
-            return
+        say so once. Returns `state` without the evicted models. Only a model
+        that looks quiet in `state` costs another read (`release_model`)."""
+        if self.unload_policy == "server" or not state.queried:
+            return state
         if state.models is None:
             self._say_left_loaded(
                 "", "other models left as they are: could not read "
                 f"{serverstate.MODELS} ({state.failure(serverstate.MODELS)})")
-            return
-        self._loaded_by_us -= {m.id for m in state.models if m.loaded is False}
-        ours = state.model(target)
-        if ours is not None and ours.loaded is False and not ours.is_loading:
-            self._loaded_by_us.add(target)
+            return state
         for other in state.models:
             if other.id == target or other.loaded is False:
                 continue
@@ -900,9 +1083,26 @@ class SlotManager:
             # host's, however quiet.
             if self._endpoint_is_shared() and other.id not in self._loaded_by_us:
                 continue
-            done, why = self.release_model(other.id, reason, rule="idle")
-            if not done:
-                self._say_left_loaded(other.id, f"{other.id} left loaded: {why}")
+            why = self._busy(state) or self._in_use(state, other.id, rule)
+            if not why:
+                done, why = self.release_model(other.id, reason, rule=rule)
+                if done:
+                    state = self._without(state, other)
+                    continue
+            self._say_left_loaded(other.id, f"{other.id} left loaded: {why}")
+        return state
+
+    @staticmethod
+    def _without(state: serverstate.ServerState, gone: serverstate.ModelState,
+                 ) -> serverstate.ServerState:
+        """`state` after `gone` was unloaded, by the server's own estimate."""
+        committed = state.current_model_memory
+        if committed is not None:
+            committed = max(0, committed - (gone.resident_estimated_size or 0))
+        return replace(
+            state, current_model_memory=committed,
+            models=tuple(replace(m, loaded=False) if m.id == gone.id else m
+                         for m in state.models or ()))
 
     def _say_left_loaded(self, key: str, line: str) -> None:
         if self._on_status and key not in self._left_loaded_said:
