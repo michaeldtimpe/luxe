@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 import click
+from click.core import ParameterSource
 from rich.console import Console
 from rich.markup import escape
 
@@ -285,6 +286,17 @@ def _shared_chat_options(f):
                      help="JSON file of calls to refuse outright, without "
                           "asking (chat/guard.py). Unreadable or empty = the "
                           "session does not start."),
+        click.option("--guest", "guest", is_flag=True, default=False,
+                     help="A chat to serve to somebody else: no file, shell, git, "
+                          "web or MCP tools, a short list of commands, an empty "
+                          "private folder as its root, and none of this "
+                          "machine's notes or settings in the prompt. Nothing "
+                          "typed in the session changes that. Recorded like any "
+                          "session, and says so. `luxe chat` only."),
+        click.option("--guest-ref", "guest_ref", default=None, metavar="ID",
+                     help="With --guest: an opaque id stored with the recorded "
+                          "session (at most 64 of A-Z a-z 0-9 _ -). Not a "
+                          "secret: never pass a token."),
         click.option("--ephemeral", "ephemeral", is_flag=True, default=False,
                      help="Leave nothing behind: no ~/.luxe/sessions/<id>/ "
                           "(transcript, debug.log), no run events, no writes "
@@ -332,11 +344,45 @@ def _run_interactive(*, print_prompt: str | None = None,
                      output_mode: str | None = None, **options) -> None:
     """Body of `luxe chat` / `luxe code`: a session for a person, or with `-p`
     one turn for a script (exits with its code)."""
+    _check_guest(options, print_prompt)
     if print_prompt is not None:
         sys.exit(_run_one_shot(print_prompt, output_mode or "text", options))
     if output_mode is not None:
         raise click.UsageError("--output needs -p: it is the format of a one-shot answer")
     _run_session(**options)
+
+
+#: Option -> how its flag is spelled, for everything `--guest` refuses.
+_NOT_GUEST = {
+    "start_write": "luxe code", "write": "--write", "bash": "--bash",
+    "dev_mode": "--dev", "start_web": "--web", "mcp_servers": "--mcp",
+    "mcp_only": "--mcp-only", "mcp_approve": "--mcp-approve",
+    "resume_session_id": "--resume", "refs": "--ref", "ephemeral": "--ephemeral",
+}
+
+
+def _check_guest(options: dict, print_prompt: str | None) -> None:
+    """`--guest` against flags that contradict it, and `--guest-ref` (exit 2)."""
+    from luxe.chat import posture
+
+    ref = options.get("guest_ref")
+    if not options.get("guest"):
+        if ref is not None:
+            raise click.UsageError("--guest-ref needs --guest")
+        return
+    clash = [flag for name, flag in _NOT_GUEST.items()
+             if options.get(name) not in (None, False, ())]
+    ctx = click.get_current_context(silent=True)
+    source = ctx.get_parameter_source("repo") if ctx is not None else None
+    if options.get("repo", ".") != "." or source is ParameterSource.COMMANDLINE:
+        clash.append("--repo")
+    if print_prompt is not None:
+        clash.append("-p")
+    if clash:
+        raise click.UsageError(f"--guest cannot be combined with {', '.join(clash)}")
+    if ref is not None and not posture.valid_ref(ref):
+        raise click.UsageError(
+            "--guest-ref takes 1 to 64 characters of A-Z a-z 0-9 _ -")
 
 
 def _claim_stdout() -> int:
@@ -480,6 +526,7 @@ def _run_session(
     voice: str | None = None, voice_budget_usd: float | None = None,
     budget_usd: float | None = None,
     one_shot: _OneShot | None = None,
+    guest: bool = False, guest_ref: str | None = None,
 ) -> int:
     """Startup, the session and teardown, whichever front end draws it. The
     process exit code: 0, or a one-shot's own."""
@@ -500,11 +547,18 @@ def _run_session(
         _check_mcp_only(mcp_servers, start_write=start_write, dev_mode=dev_mode,
                         start_web=start_web, write=write)
     _enable_ephemeral(ephemeral, resume_session_id)
+    if guest:
+        from luxe.chat import posture
+        from luxe.chat.controller import recorded_notice_markup
+        console.print(recorded_notice_markup())     # before anything else
+        for name in posture.IGNORED_ENV:
+            os.environ.pop(name, None)
+        keep_loaded = True
     theme_name = _resolve_theme_name(theme_name)
 
     _load_guard(guard_path)
     _attach_refs(refs)
-    repo_path = resolve_repo(repo)
+    repo_path = resolve_repo(repo) if not guest else ""
     cfg = _load_cfg(config_path, one_shot=one_shot is not None)
 
     # CLI per-slot overrides become an ad-hoc model + slots block so the user
@@ -518,9 +572,12 @@ def _run_session(
 
     _start_on_backend(cfg, backend_name)
 
-    project = _resolve_project(repo_path, require_project=require_project)
-    repo_path = project.root
-    set_repo_root(repo_path)
+    # A guest session has no project: the controller makes its root folder.
+    project = None
+    if not guest:
+        project = _resolve_project(repo_path, require_project=require_project)
+        repo_path = project.root
+        set_repo_root(repo_path)
 
     # Cache the `.sdd` contract scan per repo root for this session (chat-only;
     # see spec_resolver). `run_single` rebuilds the contract block every turn
@@ -533,7 +590,9 @@ def _run_session(
     mcp_mgr = None
     signals = one_shot.signals if one_shot is not None else None
     try:
-        if project.is_project:
+        if project is None:
+            pass
+        elif project.is_project:
             languages, _stats = _index_project(repo_path)
             with signals.held() if signals is not None else nullcontext():
                 attached.lock()
@@ -557,17 +616,20 @@ def _run_session(
         run_app = _pick_front_end() if one_shot is None else None
         flags = StartupFlags(
             keep_loaded=keep_loaded, resume_session_id=resume_session_id,
-            project_kind=project.kind, theme_name=theme_name, dev_mode=dev_mode,
+            project_kind=project.kind if project is not None else "none", theme_name=theme_name, dev_mode=dev_mode,
             start_web=start_web, start_write=start_write or write,
             start_bash=bash, verbose=startup_verbose,
             show_reasoning=startup_show_reasoning, no_terse=startup_no_terse,
             debug=startup_debug, compact=startup_compact, ctx_tier=ctx_tier,
             frontier=frontier, approve=approve, mcp_only=mcp_only,
             mcp_approve=mcp_approve or "off",
-            mcp_unattached=_unattached_mcp(mcp_servers, mcp_config_path),
+            mcp_unattached=(() if guest else
+                            _unattached_mcp(mcp_servers, mcp_config_path)),
             mcp_config_flag=_mcp_config_flag(mcp_config_path),
             voice=voice, voice_budget_usd=voice_budget_usd, budget_usd=budget_usd,
-            in_browser=_served_by_textual())
+            in_browser=_served_by_textual(),
+            guest=guest, guest_ref=guest_ref or "")
+        on_project = attached.attach if not guest else None
         if one_shot is not None:
             from luxe.chat.headless import run_headless
             return run_headless(
@@ -576,10 +638,10 @@ def _run_session(
                 signals=signals)
         if run_app is not None:
             run_app(cfg, repo_path, languages, flags=flags,
-                    on_project=attached.attach)
+                    on_project=on_project)
         else:
             run_chat_repl(cfg, repo_path, languages, console=console,
-                          flags=flags, on_project=attached.attach)
+                          flags=flags, on_project=on_project)
     finally:
         if signals is not None:
             signals.hold()

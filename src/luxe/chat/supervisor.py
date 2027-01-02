@@ -18,6 +18,7 @@ from rich.text import Text
 
 from luxe import ephemeral
 from luxe.backend import BackendError
+from luxe.chat import posture
 from luxe.chat.render import ChatCancelled
 from luxe.chat.session import ChatSession
 from luxe.chat.turn import (
@@ -30,6 +31,18 @@ from luxe.state import ledger as ledger_mod
 
 if TYPE_CHECKING:
     from luxe.chat.controller import ChatController, TurnSink
+
+
+def _refused_for_guest(session: ChatSession, sink: TurnSink, name: str) -> bool:
+    """True in a `--guest` session, whose commands never start any of these: each
+    one ends in write mode or web tools. Clears the request, or the front-ends'
+    loops would hand it over again."""
+    if not session.guest:
+        return False
+    session.plan_pending = session.research_pending = None
+    session.goal_active = False
+    sink.print(f"[yellow]· {posture.refusal(name)}[/]")
+    return True
 
 
 # -- goal auto-runner (B1/B4, C1) -------------------------------------------
@@ -159,7 +172,10 @@ def run_goal_loop(ctl: ChatController, sink: TurnSink, *,
     non-empty AND in_progress cleared), for 2 consecutive rounds. Settled rounds
     that record NO new completed work accrue toward an honest STUCK exit instead.
     """
-    session, slots = ctl.session, ctl.slots
+    session = ctl.session
+    if _refused_for_guest(session, sink, "/goal"):
+        return
+    slots = ctl.slots
     run_turn = _turn_runner(ctl, sink, run_turn)
     done_streak = 0           # consecutive corroborated settled rounds
     settled_no_progress = 0   # consecutive settled rounds with no NEW completed
@@ -369,6 +385,8 @@ def run_research(ctl: ChatController, sink: TurnSink, *,
     from luxe.agents.prompts import research_task
 
     session = ctl.session
+    if _refused_for_guest(session, sink, "/research"):
+        return
     question = (session.research_pending or "").strip()
     session.research_pending = None
     if not question:
@@ -392,6 +410,8 @@ def run_plan(ctl: ChatController, sink: TurnSink, *,
     from luxe.agents.prompts import MCP_ONLY_PLAN_HINT, PLAN_HINT
 
     session = ctl.session
+    if _refused_for_guest(session, sink, "/plan"):
+        return
     run_turn = _turn_runner(ctl, sink, run_turn)
     objective = (session.plan_pending or "").strip()
     session.plan_pending = None
