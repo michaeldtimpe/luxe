@@ -13,6 +13,7 @@ from typing import Callable
 from rich.console import Console
 from rich.markup import escape
 
+from luxe.chat import posture
 from luxe.chat.session import ChatSession
 from luxe.chat.slots import SlotManager
 
@@ -206,13 +207,18 @@ def dispatch(line: str, ctx: CommandContext) -> CommandResult:
     parts = _degrease(line).split()
     cmd = parts[0].lower()
     args = parts[1:]
+    guest = ctx.session.guest
     fn = _handlers().get(cmd)
+    if guest and fn is not None and not posture.command_allowed(cmd):
+        ctx.console.print(f"[yellow]· {escape(posture.refusal(cmd))}[/]")
+        return CommandResult(handled=True)
     if fn is None:
         # Under pressure a typo costs a round trip through /help. Name the
         # nearest command instead (difflib, stdlib) before falling back.
         import difflib
 
-        near = difflib.get_close_matches(cmd, list(_handlers()), n=2, cutoff=0.6)
+        known = posture.GUEST_COMMANDS if guest else _handlers()
+        near = difflib.get_close_matches(cmd, list(known), n=2, cutoff=0.6)
         hint = f" Did you mean {' or '.join(near)}?" if near else ""
         ctx.console.print(f"[yellow]Unknown command {escape(cmd)}.{hint} "
                           "Try /help.[/]")
@@ -223,6 +229,8 @@ def dispatch(line: str, ctx: CommandContext) -> CommandResult:
             "--mcp-only, so the model has only the attached MCP and --ref tools. "
             "That is fixed; start a session without the flag instead.[/]")
         return CommandResult(handled=True)
+    if guest:
+        fn = {"/tools": _guest_tools, "/theme": _guest_theme}.get(cmd, fn)
     return fn(args, ctx)
 
 
@@ -336,19 +344,57 @@ def _help(args, ctx: CommandContext) -> CommandResult:
     from rich.markup import escape
     from rich.table import Table
 
+    guest = ctx.session.guest
+    if guest:
+        ctx.console.print(f"[yellow]· {posture.RECORDED_NOTICE}[/]")
     ctx.console.print("[bold]luxe chat commands[/]")
     # box=None + a sized command column → descriptions line up in one column.
     table = Table(box=None, show_header=False, pad_edge=False, padding=(0, 2, 0, 0))
     table.add_column("command", no_wrap=True)
     table.add_column("description", overflow="fold")
     for name, cmd_args, desc in _HELP_ROWS:
+        if guest:
+            if not posture.command_allowed(name):
+                continue
+            desc = posture.GUEST_HELP.get(name, desc)
         sig = f"[cyan]{name}[/]"
         if cmd_args:
             # escape literal []-placeholders so Rich doesn't eat them as markup
             sig += f" [dim]{escape(cmd_args)}[/]"
         table.add_row(sig, escape(desc))
     ctx.console.print(table)
-    ctx.console.print(_HELP_OPENROUTER)
+    if not guest:
+        ctx.console.print(_HELP_OPENROUTER)
+    return CommandResult(handled=True)
+
+
+def _guest_tools(args, ctx: CommandContext) -> CommandResult:
+    """`/tools` in a guest session. The ordinary one lists the native tools and
+    names the switches and MCP servers of the host."""
+    from luxe.chat import refs
+
+    attached = {d.name for d in refs.tools()[0]}
+    for name, why in posture.GUEST_TOOLS.items():
+        if name in attached or name == "update_ledger":
+            ctx.console.print(f"  [cyan]{name}[/] [dim]{escape(why)}[/]")
+    ctx.console.print("[dim]This session is chat only: the model has no file, "
+                      "shell, git, web or MCP tool.[/]")
+    return CommandResult(handled=True)
+
+
+def _guest_theme(args, ctx: CommandContext) -> CommandResult:
+    """`/theme [name]` in a guest session. The ordinary one saves the choice as
+    the operator's default."""
+    from luxe.chat import theme as theme_mod
+
+    choices = theme_mod.list_palettes()
+    name = args[0].lower() if args else ""
+    if name not in choices:
+        ctx.console.print(f"Palettes: {', '.join(choices)} "
+                          f"[dim](now {theme_mod.active_palette()}; /theme <name>)[/]")
+        return CommandResult(handled=True)
+    theme_mod.set_palette(name)
+    ctx.console.print(f"[green]✓[/] palette → [cyan]{name}[/] [dim](this session only)[/]")
     return CommandResult(handled=True)
 
 

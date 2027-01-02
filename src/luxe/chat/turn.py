@@ -24,7 +24,7 @@ from luxe.agents import prompts as prompts_mod
 from luxe.agents.single import run_single
 from luxe.chat import cost as cost_mod
 from luxe.chat import guard, mcptools, refs, research as research_mod
-from luxe.chat import modelcaps
+from luxe.chat import modelcaps, posture
 from luxe.chat.render import compose_answer, raise_if_cancelled, strip_leaked_reasoning
 from luxe.chat.session import ChatTurn, TurnCarry, TurnUndo
 from luxe.chat.undostore import NONE, WRITE_TOOLS, Uncovered
@@ -344,7 +344,8 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
 
     model = slots.model_for(slot)
     dev_bash = (session.write_enabled and session.unrestricted_bash
-                and not read_only_turn and not session.mcp_only)
+                and not read_only_turn and not session.mcp_only
+                and not session.guest)
 
     backend = slots.backend_for(slot)
     # After backend_for, which may have degraded: the role carries the step
@@ -352,7 +353,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     base_role = slots.role_for(slot)
     # /plan (B5) forces a read-only drafting turn regardless of write mode.
     write_on = (session.write_enabled and not read_only_turn
-                and not session.mcp_only)
+                and not session.mcp_only and not session.guest)
     role_cfg = base_role if write_on else make_read_only_role(base_role)
     # No index (a session started outside a project) → withhold the tools that
     # need one, rather than offering them and answering "index not built" to
@@ -364,7 +365,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # an agent that never calls a tool and never says why (chat/modelcaps.py).
     caps = modelcaps.for_model(backend, model)
     session.tools_withheld = not caps.usable
-    if not caps.usable or session.mcp_only:
+    if not caps.usable or session.mcp_only or session.guest:
         role_cfg = role_cfg.model_copy(update={"tools": []})
 
     # EVERY freeform interactive turn gets the conversational persona — chat is
@@ -387,9 +388,10 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # the model-bound id and the string itself stays in the registry (chat.sdd:
     # no prompt text in this module). An unknown model id returns the plain
     # `chat_conversational` id, i.e. the previous wording exactly.
-    if session.mcp_only:
+    if session.mcp_only or session.guest:
         # Every turn kind: the other personas all describe native tools.
-        persona = prompts_mod.mcp_only_persona_id(model)
+        persona = (prompts_mod.guest_persona_id(model) if session.guest
+                   else prompts_mod.mcp_only_persona_id(model))
         role_cfg = role_cfg.model_copy(update={
             "system_prompt_id": persona, "task_prompt_id": persona,
             "task_overlay_id": ""})
@@ -501,7 +503,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # write mode: fetching a page mutates nothing locally. `web_search` is
     # included only when a provider key resolves. Benchmark/maintain never
     # pass extra tools, so their surface is unchanged and still offline.
-    if session.web_enabled:
+    if session.web_enabled and not session.guest:
         from luxe.web.tools import (make_web_download_stub,
                                     make_web_download_tool, web_tools)
         _web_defs, _web_fns = web_tools(capture=cfg.capture, cancel=cancel,
@@ -531,7 +533,7 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
     # tools matching the server's `gate_tools` (mutating remote operations)
     # need `/mcp ask|all`, NOT /write, and never run in a `/plan` draft. Withheld
     # entirely for a model whose template can't call tools.
-    mcp_surface = mcptools.active()
+    mcp_surface = mcptools.active() if not session.guest else None
     mutating_tools = (mcp_surface.mutating_names if mcp_surface is not None
                       else frozenset())
     mcp_on = session.mcp_mode != "off"
@@ -567,6 +569,11 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
             mcp_mode=session.mcp_mode, write_on=write_on,
             always_ask=mcp_surface.always_ask if mcp_surface is not None else (),
             live_mode=lambda: session.mcp_mode)
+    # A guest's barrier, after everything above has registered what it likes:
+    # only GUEST_TOOLS are offered, and any other name is an unknown tool.
+    if session.guest:
+        extra_tool_defs, extra_tool_fns = posture.filter_tools(
+            extra_tool_defs, extra_tool_fns)
     # Outermost: a guarded call is refused without asking anybody.
     extra_tool_fns = guard.wrap(extra_tool_fns)
 
@@ -867,7 +874,7 @@ def note_aborted_turn(session, slots, result) -> tuple[str, str | None] | None:
     # `backend.chat`), so the front-ends' `except BackendError` branches never
     # see a failure raised mid-turn — the self-repair and manifest auto-degrade
     # they call were unreachable from a real turn. Run the same sequence here.
-    return reason, recover_backend_failure(slots, reason)
+    return _for_reader(session, reason, recover_backend_failure(slots, reason))
 
 
 def is_backend_abort(result) -> bool:
@@ -891,6 +898,15 @@ def recover_backend_failure(slots, reason: str) -> str | None:
             or slots.unreachable_hint())
 
 
+def _for_reader(session, text: str, hint: str | None) -> tuple[str, str | None]:
+    """A backend failure as this session's reader may see it. The text names the
+    endpoint and the hint names commands, so a guest gets neither; the callers
+    have already put the text in the transcript and debug.log."""
+    if session.guest:
+        return "the model server could not finish this turn; try again later", None
+    return text, hint
+
+
 def note_backend_error(session, slots, exc) -> tuple[str, str | None]:
     """Record a BackendError that escaped a turn and run the kit's recovery.
 
@@ -902,7 +918,7 @@ def note_backend_error(session, slots, exc) -> tuple[str, str | None]:
     session_store.append_turn(session.session_id, "error",
                               text=text, model=slots.backend.model)
     restore_attachments(session)
-    return text, recover_backend_failure(slots, text)
+    return _for_reader(session, text, recover_backend_failure(slots, text))
 
 
 def note_turn_crash(session, what: str = "turn") -> str:

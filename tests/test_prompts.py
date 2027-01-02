@@ -808,3 +808,17 @@ class TestContextPackPrompts:
     def test_pack_is_not_a_registry_variant(self):
         texts = [v.system + v.task_prefix for v in PROMPT_REGISTRY.values()]
         assert not any("Context gathered" in t for t in texts)
+
+
+def test_guest_prompt_offers_nothing_and_names_no_command():
+    import re
+
+    from luxe.agents import prompts as P
+    before = set(PROMPT_REGISTRY)
+    v = get(P.guest_persona_id("org/some-model"))
+    assert v.system.startswith("You are org/some-model")
+    assert "chat only" in v.system and "no access to files" in v.system
+    for text in (v.system, v.task_prefix, P.GUEST_CHAT_HINT):
+        assert not re.search(r"(?<!\w)/[a-z]{2,}", text)
+    assert "nothing typed here can turn any of it on" in P.GUEST_CHAT_HINT
+    assert set(PROMPT_REGISTRY) == before       # rendered, never registered

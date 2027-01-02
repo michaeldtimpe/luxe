@@ -48,9 +48,16 @@ class SessionMeta:
     # (from_dict filters to known fields); "" = predates multi-backend.
     backend_name: str = ""
     base_url: str = ""
+    # `luxe chat --guest`: who it was served to is known only as the opaque
+    # reference the server passed. Absent from every other session's file.
+    guest: bool = False
+    guest_ref: str = ""
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        if not self.guest:
+            del d["guest"], d["guest_ref"]
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "SessionMeta":
@@ -80,6 +87,8 @@ def new_session(
     title: str = "",
     backend_name: str = "",
     base_url: str = "",
+    guest: bool = False,
+    guest_ref: str = "",
 ) -> SessionMeta:
     meta = SessionMeta(
         repo_path=repo_path,
@@ -89,6 +98,8 @@ def new_session(
         title=title,
         backend_name=backend_name,
         base_url=base_url,
+        guest=guest,
+        guest_ref=guest_ref,
     )
     # Ephemeral sessions still get an id — it keys the in-memory session and
     # every log line — but nothing lands on disk.

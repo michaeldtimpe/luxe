@@ -22,6 +22,7 @@ from luxe import ephemeral, quoteguard
 from luxe.agents.flags import RunFlags
 from luxe.agents.prompts import (
     GIT_WORKFLOW_HINT,
+    GUEST_CHAT_HINT,
     MCP_ALL_HINT,
     MCP_ONLY_NO_TOOLS_HINT,
     MCP_ONLY_TERSE_HINT,
@@ -32,7 +33,7 @@ from luxe.agents.prompts import (
     TERSE_HINT,
     session_guide as render_session_guide,
 )
-from luxe.chat import agents_md, mcptools
+from luxe.chat import agents_md, mcptools, posture
 from luxe.chat.summarize import SUMMARIZER_VERSION, fold_history, user_budget_for
 from luxe.chat.undostore import MemoryUndoStore, Uncovered, UndoStore
 from luxe.memory import project as project_mem
@@ -418,6 +419,9 @@ class ChatSession:
     # --mcp-only, fixed for the session: the model is offered the attached MCP
     # tools and `--ref` tools, nothing else, in every mode.
     mcp_only: bool = False
+    # --guest, fixed for the session: a chat served to somebody other than the
+    # operator (chat/posture.py). Declared before the switches below.
+    guest: bool = False
     write_enabled: bool = False
     unrestricted_bash: bool = False  # set by /bash; only effective in write mode
     # set by /web: exposes web_fetch (+ web_search when a provider key
@@ -519,6 +523,18 @@ class ChatSession:
     # -- turn carry (chat/turn.py) ------------------------------------------
     carry: TurnCarry | None = None
 
+    def __setattr__(self, name: str, value: object) -> None:
+        """A guest session has no way to turn a tool on: whoever assigns one of
+        the switches, now or in code not written yet, the value stays the one in
+        `posture.FORCED_SWITCHES`. `guest` itself never goes back to False."""
+        was_guest = self.__dict__.get("guest", False)
+        if was_guest:
+            value = posture.FORCED_SWITCHES.get(name, True if name == "guest" else value)
+        super().__setattr__(name, value)
+        if name == "guest" and value and not was_guest:
+            for switch, forced in posture.FORCED_SWITCHES.items():
+                super().__setattr__(switch, forced)
+
     # -- history --------------------------------------------------------------
 
     def history_pairs(self) -> list[tuple[str, str]]:
@@ -537,13 +553,13 @@ class ChatSession:
         ("" with none). Reads `.luxe/memory.md` — `prepare_turn` loads it ONCE
         per turn and hands it to both `carry_frame` and `build_extra_context`
         (each used to read the file itself)."""
-        if not self.repo_path:
+        if not self.repo_path or self.guest:
             return ""
         return project_mem.render_block(project_mem.load_memory(self.repo_path))
 
     def load_agents_md(self) -> agents_md.AgentsMd:
         """One read of the project's AGENTS.md (chat/agents_md.py)."""
-        if not self.repo_path or self.project_kind == "none":
+        if not self.repo_path or self.project_kind == "none" or self.guest:
             return agents_md.AgentsMd("no project")
         if not self.agents_md_enabled:
             return agents_md.AgentsMd("off")
@@ -602,8 +618,9 @@ class ChatSession:
 
     def session_guide(self) -> str:
         """What is switched off here and how to turn it on, "" when nothing
-        applies. Not for `--mcp-only` or a model whose tools are withheld."""
-        if self.mcp_only or self.tools_withheld:
+        applies. Not for `--mcp-only`, `--guest` or a model whose tools are
+        withheld."""
+        if self.mcp_only or self.guest or self.tools_withheld:
             return ""
         flag = shlex.quote(self.mcp_config_flag) if self.mcp_config_flag else ""
         return render_session_guide(
@@ -611,6 +628,38 @@ class ChatSession:
             bash_allowlisted=self.write_enabled and not self.unrestricted_bash,
             mcp_servers=self.mcp_unattached, mcp_config=flag,
             notes=self.guidance)
+
+    def _mode_hints(self) -> list[str]:
+        """What `<session_mode>` says about this turn's tools and switches."""
+        mode_hints: list[str] = []
+        if self.tools_withheld:
+            mode_hints.append(MCP_ONLY_NO_TOOLS_HINT if self.mcp_only
+                              else NO_TOOLS_MODEL_HINT)
+        if self.project_kind == "none" and not self.mcp_only:
+            # No index here: say so once, in the frame, instead of letting the
+            # model discover it by calling a tool that isn't on the list.
+            mode_hints.append(NO_PROJECT_CHAT_HINT)
+        if self.mcp_only:
+            pass    # both hints describe native tools this session never has
+        elif not self.write_enabled:
+            mode_hints.append(READ_ONLY_CHAT_HINT)
+        elif self.project_kind == "git":
+            # Write mode in a git repo is the one state where the model can
+            # actually run git; carry the user's workflow discipline (one
+            # command per call, rebase not merge, no unrequested pushes).
+            mode_hints.append(GIT_WORKFLOW_HINT)
+        surf = mcptools.active()
+        if self.mcp_mode == "all" and (self.write_enabled
+                                       or (surf is not None and surf.gated_defs)):
+            mode_hints.append(MCP_ALL_HINT)
+        if self.planeproxy_present and not self.mcp_only:
+            # This machine runs the user's SSH-tunnel tool: point the model
+            # at planeproxy_diag (and its no-CA/no-bypass doctrine) up front.
+            mode_hints.append(PLANEPROXY_HINT)
+        guide = self.session_guide()
+        if guide:
+            mode_hints.append(guide)
+        return mode_hints
 
     def build_extra_context(self, current_user_message: str, *, budget_chars: int = 4000,
                             memory: str | None = None,
@@ -644,34 +693,9 @@ class ChatSession:
         parts: list[str] = []
         # Lowest precedence: session-mode framing comes first so user/memory text
         # always reads as higher-priority. String lives in the prompt registry.
-        mode_hints: list[str] = []
-        if self.tools_withheld:
-            mode_hints.append(MCP_ONLY_NO_TOOLS_HINT if self.mcp_only
-                              else NO_TOOLS_MODEL_HINT)
-        if self.project_kind == "none" and not self.mcp_only:
-            # No index here: say so once, in the frame, instead of letting the
-            # model discover it by calling a tool that isn't on the list.
-            mode_hints.append(NO_PROJECT_CHAT_HINT)
-        if self.mcp_only:
-            pass    # both hints describe native tools this session never has
-        elif not self.write_enabled:
-            mode_hints.append(READ_ONLY_CHAT_HINT)
-        elif self.project_kind == "git":
-            # Write mode in a git repo is the one state where the model can
-            # actually run git; carry the user's workflow discipline (one
-            # command per call, rebase not merge, no unrequested pushes).
-            mode_hints.append(GIT_WORKFLOW_HINT)
-        surf = mcptools.active()
-        if self.mcp_mode == "all" and (self.write_enabled
-                                       or (surf is not None and surf.gated_defs)):
-            mode_hints.append(MCP_ALL_HINT)
-        if self.planeproxy_present and not self.mcp_only:
-            # This machine runs the user's SSH-tunnel tool: point the model
-            # at planeproxy_diag (and its no-CA/no-bypass doctrine) up front.
-            mode_hints.append(PLANEPROXY_HINT)
-        guide = self.session_guide()
-        if guide:
-            mode_hints.append(guide)
+        # A guest's hint stands alone: the rest describe tools, commands or
+        # programs of this machine.
+        mode_hints = [GUEST_CHAT_HINT] if self.guest else self._mode_hints()
         if mode_hints:
             parts.append("<session_mode>\n" + "\n\n".join(mode_hints)
                          + "\n</session_mode>")
@@ -692,7 +716,8 @@ class ChatSession:
         # Terse output style (B2) — default on; cuts wordy prose. Behavioral, so
         # it rides above memory/history but below the user's explicit constraints.
         if self.terse:
-            terse = MCP_ONLY_TERSE_HINT if self.mcp_only else TERSE_HINT
+            terse = (MCP_ONLY_TERSE_HINT if self.mcp_only or self.guest
+                     else TERSE_HINT)
             parts.insert(0, f"<response_style>\n{terse}\n</response_style>")
         # System constraints sit above project memory and history — the user's
         # explicit rules should override anything the model infers from context.

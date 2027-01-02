@@ -47,6 +47,7 @@ from luxe.chat.controller import (
     mcp_only_summary,
     model_origin_notice,
     profile_notice_markup,
+    recorded_notice_markup,
 )
 from luxe.chat.render import (
     format_tool_call_verbose,
@@ -327,6 +328,11 @@ class ChatApp(App):
         `session`/`slots`/`infer`, with the status bar seeded from the window
         the FIRST turn will use (`controller.initial_status`). The live
         project is the session's: `repo_path`/`languages` are read from it."""
+        guest = (controller.session if controller is not None else session).guest
+        if guest:
+            # Textual's own palette offers commands no allowlist of luxe's sees
+            # (a screenshot written to the host's disk, for one).
+            self.ENABLE_COMMAND_PALETTE = False
         super().__init__()
         if controller is None:
             controller = ChatController(
@@ -428,6 +434,8 @@ class ChatApp(App):
 
     def on_mount(self) -> None:
         log = self._log()
+        if self.session.guest:
+            log.write(recorded_notice_markup())     # before anything else
         # Shared banner format with the line REPL (controller.banner_markup).
         log.write(banner_markup(self.session.session_id))
         if (agents_notice := agents_md_notice_markup(self.session)):
@@ -444,7 +452,7 @@ class ChatApp(App):
             log.write(eph_notice)
         if (prof_notice := profile_notice_markup(self.slots)):
             log.write(prof_notice)
-        if (hint := build_hint_markup()):
+        if not self.session.guest and (hint := build_hint_markup()):
             log.write(hint)
         # Model provenance (local disk / network volume / remote host), stated
         # once — same notice the line REPL prints.

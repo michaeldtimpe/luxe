@@ -27,7 +27,8 @@ from __future__ import annotations
 import logging
 import time
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, Callable, Protocol
 
 from rich.markup import escape as _escape
@@ -39,7 +40,7 @@ from luxe.backend import BackendError
 from luxe.chat import approval
 from luxe.chat import commands as cmd
 from luxe.chat import cost as cost_mod
-from luxe.chat import modelcaps
+from luxe.chat import modelcaps, posture
 from luxe.chat import origin as origin_mod
 from luxe.chat.doctor import unmapped_fix
 from luxe.chat.render import (
@@ -308,6 +309,8 @@ def model_origin_notice(slots, status=None) -> str:
     from luxe.chat.doctor import _LIVENESS_TIMEOUT_S
 
     model = slots.model_for("chat")
+    if getattr(slots, "guest", False):      # where it lives is the operator's business
+        return f"[dim]· model[/] {model}"
     try:
         # Bounded: this runs at TUI mount / REPL startup, and the client's
         # read timeout is sized for GENERATION — a wedged endpoint used to
@@ -371,6 +374,11 @@ def build_hint_markup() -> str:
     return f"[yellow]\\[hint][/] [dim]{_escape(hint)}[/]" if hint else ""
 
 
+def recorded_notice_markup() -> str:
+    """The first line a `--guest` session shows."""
+    return f"[yellow]· {posture.RECORDED_NOTICE}[/]"
+
+
 def ephemeral_notice_markup() -> str:
     """The one-line `--ephemeral` startup notice, or ""."""
     notice = ephemeral.startup_notice()
@@ -394,7 +402,7 @@ def profile_notice(slots) -> str:
 
 def profile_notice_markup(slots) -> str:
     """`profile_notice` as one startup markup line, or ""."""
-    notice = profile_notice(slots)
+    notice = "" if getattr(slots, "guest", False) else profile_notice(slots)
     return f"[yellow]⚠ {_escape(notice)}[/]" if notice else ""
 
 
@@ -438,11 +446,19 @@ class StartupFlags:
     frontier: bool = False             # --frontier
     approve: str = approval.DEFAULT_MODE   # --approve gated|all|off
     mcp_approve: str = approval.DEFAULT_MCP_MODE   # --mcp-approve = /mcp <mode>
+    guest: bool = False                # --guest (chat/posture.py)
+    guest_ref: str = ""                # --guest-ref, for the session's meta.json
 
 
 def apply_startup_flags(session: ChatSession, flags: StartupFlags) -> None:
     """The CLI's startup flags, applied to the session before the first turn
     (so /goal users get them without typing REPL commands first)."""
+    if flags.guest:
+        # The CLI refuses these together; an embedder gets the same result.
+        session.guest = True
+        flags = replace(flags, dev_mode=False, start_web=False, start_write=False,
+                        start_bash=False, mcp_only=False, mcp_approve="off",
+                        mcp_unattached=(), mcp_config_flag="")
     session.mcp_only = flags.mcp_only
     session.mcp_unattached = list(flags.mcp_unattached)
     session.mcp_config_flag = flags.mcp_config_flag
@@ -488,6 +504,7 @@ class ChatController:
                  status: StatusState | None = None, cancel: CancelToken | None = None,
                  keep_loaded: bool = False, dbglog=None,
                  approve: str = approval.DEFAULT_MODE,
+                 guest_ref: str = "",
                  log: logging.Logger | None = None) -> None:
         self.cfg = cfg
         self.session = session
@@ -498,6 +515,8 @@ class ChatController:
         self.keep_loaded = keep_loaded
         self.approve = approve     # fixed; `/mcp` sits on top of it
         self.dbglog = dbglog
+        self.guest_ref = guest_ref
+        self.guest_root: Path | None = None    # made by `start`
         # The front-end's logger: debug.log names which front-end ran the
         # session exactly as it did when each one logged its own start/end.
         self.log = log or logger
@@ -535,6 +554,7 @@ class ChatController:
             from luxe.chat import theme as theme_mod
             theme_mod.set_palette(flags.theme_name)
         slots = SlotManager(cfg, on_status=on_status)
+        slots.guest = flags.guest      # read by the startup notices below
         session = ChatSession(
             repo_path=repo_path,
             project_hash=project_mem.project_hash(repo_path) if repo_path else "",
@@ -543,14 +563,17 @@ class ChatController:
         )
         # One cheap stat at session build: machines with the user's SSH-tunnel
         # tool get PLANEPROXY_HINT in the frame (session.py); others see nothing.
-        from luxe.planeproxy import binary_present as _pp_present
-        session.planeproxy_present = _pp_present()
-        session.guidance = list(cfg.site_guidance)
+        # None of this reaches a guest: it is about the operator's machine.
+        if not flags.guest:
+            from luxe.planeproxy import binary_present as _pp_present
+            session.planeproxy_present = _pp_present()
+            session.guidance = list(cfg.site_guidance)
         session.agents_md_enabled = cfg.agents_md
         apply_startup_flags(session, flags)
         return cls(cfg, session=session, slots=slots, infer=infer,
-                   status=initial_status(slots), keep_loaded=flags.keep_loaded,
-                   approve=flags.approve,
+                   status=initial_status(slots),
+                   keep_loaded=flags.keep_loaded or flags.guest,
+                   approve=flags.approve, guest_ref=flags.guest_ref,
                    log=log)
 
     def start(self) -> None:
@@ -569,10 +592,13 @@ class ChatController:
             slot_models=slots.slot_models(),
             backend_name=slots.backend_name,
             base_url=slots.backend.base_url,
+            guest=session.guest, guest_ref=self.guest_ref,
         )
         session.session_id = meta.session_id
         self.dbglog = debuglog.install(session_store.session_dir(meta.session_id))
         start_session_gc()
+        if session.guest:
+            self._open_guest_root()
         self.log.info("session %s start · repo=%s · backend=%s (%s) · slots=%s",
                       meta.session_id, session.repo_path or "(none)",
                       slots.backend_name, slots.backend.base_url, slots.slot_models())
@@ -581,9 +607,22 @@ class ChatController:
             self.log.debug("%s", note)
         if (notice := profile_notice(slots)):
             self.log.warning("%s", notice)
-        if session.repo_path:
+        if session.repo_path and not session.guest:
             from luxe.gitkit.health import current_head
             session.index_head = current_head(session.repo_path)
+
+    def _open_guest_root(self) -> None:
+        """The folder a guest session works in: new, empty and private, inside
+        the session's own. No tool reads or writes it; it is there so that no
+        other folder is the session's root."""
+        from luxe.tools.fs import set_repo_root
+
+        root = session_store.session_dir(self.session.session_id) / "root"
+        root.mkdir(mode=0o700, parents=True)
+        self.guest_root = root
+        self.session.repo_path = str(root)
+        self.session.project_kind = "none"
+        set_repo_root(root)
 
     def shutdown(self, console, *, quiet: bool = False,
                  notes: bool = True) -> None:
@@ -596,13 +635,14 @@ class ChatController:
         `quiet` is the TUI's exit: the app has already released the screen,
         so the unload is silent and best-effort; the line REPL shows it (it
         can take a few seconds — quitting must not look like a hang).
-        `notes=False` skips the notes step: no model call, no memory write."""
+        `notes=False` skips the notes step: no model call, no memory write. A
+        guest session never has one, and its empty root folder goes."""
         from luxe.chat import debuglog
         from luxe.chat import notes as notes_mod
 
         self.cancel.requested = True
         try:
-            if notes:
+            if notes and not self.session.guest:
                 notes_mod.run_session_notes(
                     self.session, self.slots, self.cfg, console,
                     timeout_s=notes_mod.EXIT_TIMEOUT_S)
@@ -620,6 +660,11 @@ class ChatController:
                 console.print(f"[dim]· session swaps: {self.slots.stats.count} "
                               f"({self.slots.stats.seconds:.0f}s total)[/]")
         finally:
+            if self.guest_root is not None:
+                try:
+                    self.guest_root.rmdir()
+                except OSError:     # not empty: kept for the operator to look at
+                    self.log.warning("guest root %s was not removed", self.guest_root)
             self.log.info("session %s end", self.session.session_id)
             debuglog.uninstall(self.dbglog)
 
@@ -914,6 +959,8 @@ class ChatController:
         needs RAM this host does not have (session.py, 2026-08-24). Display
         gate only — CTX_SUGGEST_PRESSURE and every compaction threshold are
         untouched. Returns `(tier, num_ctx)` or None."""
+        if self.session.guest:      # it has no /ctx
+            return None
         s = self.status
         return ctx_suggestion(
             outcome.result, outcome.num_ctx, outcome.ctx_ceiling,

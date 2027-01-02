@@ -166,14 +166,36 @@ _MCP_ONLY_TASK_PREFIX = (
 )
 
 
-def _mcp_only_system_for(model_id: str) -> str:
+def _mcp_only_system_for(model_id: str, body: str = _MCP_ONLY_SYSTEM_BODY) -> str:
     return (f"You are {model_id or 'luxe'}, an AI assistant talking with a user in "
-            "an interactive\nterminal session." + _MCP_ONLY_SYSTEM_BODY)
+            "an interactive\nterminal session." + body)
 
 
 def mcp_only_persona_id(model_id: str) -> str:
     """Prompt id (system and task) for every turn of an `--mcp-only` session."""
     return f"{_MCP_ONLY_PERSONA_PREFIX}{(model_id or '').strip()}"
+
+
+#: `luxe chat --guest`: a chat served to somebody other than the operator, with no
+#: tool that reaches the host (chat/posture.py). Rendered on demand, as above.
+_GUEST_PERSONA_PREFIX = "chat_guest@"
+
+_GUEST_SYSTEM_BODY = """\
+ This is a CONVERSATION, not a batch job.
+
+- Reply directly and naturally, matching the length of your answer to the
+  question.
+- This session is chat only: you have no access to files, a shell, the network
+  or this computer, and never claim to have used any of them.
+- If a request needs something this session does not have, say so plainly, then
+  help with what the user can paste or describe.
+- Never end with a "final report" or a restatement of the request. Just answer.
+"""
+
+
+def guest_persona_id(model_id: str) -> str:
+    """Prompt id (system and task) for every turn of a `--guest` session."""
+    return f"{_GUEST_PERSONA_PREFIX}{(model_id or '').strip()}"
 
 
 # Skeleton-first directive for SoT variant — appended to baseline system.
@@ -937,6 +959,15 @@ MCP_ONLY_TERSE_HINT = (
     "order to save words."
 )
 
+#: The whole <session_mode> of a `--guest` turn. It names no command: nothing a
+#: guest can type changes this.
+GUEST_CHAT_HINT = (
+    "This is a guest session: chat only. There is no file, shell, git, web or "
+    "MCP access, and nothing typed here can turn any of it on, so do not tell "
+    "the user to switch something on or to run a command. The chat is recorded "
+    "on the host and its operator can read it."
+)
+
 MCP_ONLY_PLAN_HINT = (
     "Planning mode: produce a concise, actionable PLAN for the request — do NOT "
     "change anything yet. Use the tools offered to look things up as needed. "
@@ -1462,6 +1493,12 @@ def get(prompt_id: str) -> PromptVariant:
     if prompt_id.startswith(_MCP_ONLY_PERSONA_PREFIX):
         return PromptVariant(
             system=_mcp_only_system_for(prompt_id[len(_MCP_ONLY_PERSONA_PREFIX):]),
+            task_prefix=_MCP_ONLY_TASK_PREFIX,
+        )
+    if prompt_id.startswith(_GUEST_PERSONA_PREFIX):
+        return PromptVariant(
+            system=_mcp_only_system_for(prompt_id[len(_GUEST_PERSONA_PREFIX):],
+                                        _GUEST_SYSTEM_BODY),
             task_prefix=_MCP_ONLY_TASK_PREFIX,
         )
     if prompt_id not in PROMPT_REGISTRY:
