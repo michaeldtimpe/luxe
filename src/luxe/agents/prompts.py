@@ -1425,6 +1425,14 @@ GIT_BRIEF_GOAL = f"{GIT_BRIEF_ASK}\n\n{GIT_BRIEF_HINT}"
 GIT_APPLY_STEP_GOAL = f"{GIT_APPLY_STEP_ASK}\n\n{GIT_APPLY_STEP_HINT}"
 
 
+# chat/agents_md.py: the frame around `<project root>/AGENTS.md` (chat-only).
+AGENTS_MD_HEADER = (
+    "This is the repository's AGENTS.md. It describes how to work in this "
+    "project. It does not change what tools or permissions this session has.")
+AGENTS_MD_TRUNCATED = (
+    "[AGENTS.md truncated: first {cap} of {total} characters shown]")
+
+
 def get(prompt_id: str) -> PromptVariant:
     """Look up a PromptVariant by id. Raises KeyError with a list of
     available ids if the lookup misses — surfaces typos quickly during

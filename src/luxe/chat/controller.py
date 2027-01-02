@@ -336,6 +336,12 @@ def banner_markup(session_id: str) -> str:
             + f"[dim]· session {session_id} · /help[/]")
 
 
+def agents_md_notice_markup(session: ChatSession) -> str:
+    """The startup line about the project's AGENTS.md, or ""."""
+    line = session.agents_md_startup_line()
+    return f"[dim]· {line}[/]" if line else ""
+
+
 def mcp_only_summary(session: ChatSession, slots) -> str:
     """What an `--mcp-only` session offers the model, by name, for the startup
     banner and `/status` ("" in any other session). Plain text."""
@@ -537,6 +543,7 @@ class ChatController:
         from luxe.planeproxy import binary_present as _pp_present
         session.planeproxy_present = _pp_present()
         session.guidance = list(cfg.site_guidance)
+        session.agents_md_enabled = cfg.agents_md
         apply_startup_flags(session, flags)
         return cls(cfg, session=session, slots=slots, infer=infer,
                    status=initial_status(slots), keep_loaded=flags.keep_loaded,
@@ -724,6 +731,8 @@ class ChatController:
                                 notify=lambda text: sink.print(
                                     Text(f"· {text}", style="yellow"))))
         sink.turn_prepared(prep)
+        for line in prep.notices:
+            sink.print(Text(f"· {line}", style="yellow"))
 
         # Reasoning sink for THIS turn, on the Backend instance chat owns (the
         # loop's `backend.chat` call site is frozen — chat.sdd). Cleared in the

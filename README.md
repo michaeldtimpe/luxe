@@ -255,6 +255,14 @@ turns the automatic write off. **Anything you write in `memory.md` yourself is
 preserved byte-for-byte** — luxe only ever replaces the region between its own
 markers, so the file stays yours to curate and commit.
 
+**AGENTS.md.** Chat and code turns also read `AGENTS.md` at the project root
+(that file only: not nested or parent ones, and never `CLAUDE.md`) and add its
+first 8,000 characters after project memory, framed as instructions about the
+project that change no tool or permission. A symlink that leaves the project is
+refused. `/status` and `/memory` show whether it was loaded; `agents_md: false`
+in `configs/chat.yaml` turns it off. `luxe maintain` and the benchmarks never
+read it, and luxe never writes it.
+
 **Startup flags** (so autonomous `/goal` users don't have to type REPL commands
 first): `luxe chat --verbose diff|full`, `--show-reasoning`, `--no-terse`,
 `--debug` (= verbose full + reasoning), and `--theme auto|cool|warm|mono` (curated

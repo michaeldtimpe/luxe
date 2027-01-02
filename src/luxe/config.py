@@ -514,6 +514,9 @@ class PipelineConfig(BaseModel):
     # `turn_carry_max_fraction` of the window. Benchmark/maintain never read it.
     turn_carry: bool = True
     turn_carry_max_fraction: float = 0.5
+    # Chat-only: inject `<project root>/AGENTS.md` into chat/code turns
+    # (chat/agents_md.py). Benchmark/maintain never read it.
+    agents_md: bool = True
 
     # `/research` (chat-only): the hard per-question budget on search calls
     # (web_search + web_answer) and page reads (web_fetch + web_page opens).

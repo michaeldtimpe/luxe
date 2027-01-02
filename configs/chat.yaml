@@ -89,6 +89,10 @@ profile:
 # setting. Set false to turn the automatic write off.
 notes: true
 
+# The project's AGENTS.md (chat-only): `<project root>/AGENTS.md`, first 8,000
+# characters, is added to chat and code turns. Set false to leave it unread.
+agents_md: true
+
 # Turn carry (chat-only, 2026-10-16): each freeform turn continues the
 # previous turn's real conversation, so its prompt extends the last request
 # and the server's prefix cache serves it — without it every turn started

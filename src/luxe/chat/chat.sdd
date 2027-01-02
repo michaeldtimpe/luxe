@@ -47,8 +47,21 @@ never touches this module.
   already in the conversation. Never persisted. `turn_carry: false` in
   chat.yaml restores the fold-every-turn behaviour. Measured on the 64 GB host (4bit,
   2026-10-16): turns 2–4 at 97–99% cached / 1.7–5.8s vs 0–33% / 9.5–19.9s
+- **AGENTS.md** (chat/code turns only; `chat/agents_md.py`, `agents_md:` in
+  chat.yaml, default true): exactly `<project root>/AGENTS.md` of the
+  session's project — never nested, parent or `$HOME` files, never `CLAUDE.md`,
+  nothing under `~/.claude`; no project = no read. Must resolve to a regular
+  file inside the root and not to a `CLAUDE.md`, else it is refused. UTF-8 with
+  `errors="replace"`, capped at 8,000 chars plus a line giving both numbers;
+  blank = not loaded. An `OSError` or a refusal is reported once per session
+  and never raises into the turn. Injected as `<agents_md>` after
+  `<project_memory>` under `prompts.AGENTS_MD_HEADER` (it grants no tool or
+  permission), quote-guarded under `LUXE_TOOLCALL_QUOTE_GUARD=1`, and part of
+  `carry_frame`, so a changed file re-folds. Shown at startup (when present),
+  in `/status` and in `/memory`. luxe never writes it. Benchmark/maintain
+  never read it
 - Context precedence (highest wins): current user turn > project memory >
-  conversation summary. `extra_context` is tagged `<project_memory>` /
+  AGENTS.md > conversation summary. `extra_context` is tagged `<project_memory>` /
   `<conversation_history>` / `<current_request>` so history can't read as commands
 - Default slot config = THIS HOST'S manifest `main` in chat/plan/code
   (2026-07-30 fallback-kit pivot): `model_for_slot` resolves an empty

@@ -214,6 +214,10 @@ session must not rediscover the hard way; mechanism lives in the `.sdd` + code.
   cache serves it (turn starts went 0% → ~98% cached, ~10s → ~2s on the 64 GB host);
   re-folds whenever the frame changes or the conversation passes half the
   window. `turn_carry: false` in chat.yaml turns it off. Rules in chat.sdd.
+- **AGENTS.md (chat-only):** `<project root>/AGENTS.md` is the one project file
+  injected besides `.luxe/memory.md` (`chat/agents_md.py`; 8,000-char cap, no
+  symlink out of the root, never `CLAUDE.md`). Part of the carry frame.
+  `agents_md: false` in chat.yaml turns it off. Never on the benchmark path.
 - **Conversation by default (2026-07-29 fix).** Freeform turns get the
   `chat_conversational` persona; the maintenance persona applies only to
   `/plan`, `/goal`, `/use <slot>`. Do NOT re-key the persona on the routed
