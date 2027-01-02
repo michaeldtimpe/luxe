@@ -15,26 +15,31 @@ pytest.importorskip("textual_serve")
 import textual_serve.server  # noqa: E402
 
 from luxe.cli import main  # noqa: E402
-from luxe.cli.webui import DEFAULT_PORT, _guard_origin  # noqa: E402
+from luxe.cli.webui import (  # noqa: E402
+    DEFAULT_GATED_PORT,
+    DEFAULT_PORT,
+    WITHOUT_GUEST,
+    _guard_origin,
+)
+from luxe.webui import serve  # noqa: E402
 
 
 @pytest.fixture
 def served(monkeypatch):
-    """Replace textual-serve's Server; returns what was constructed."""
+    """Replace the servers; returns what was constructed."""
     made: list = []
 
-    class FakeServer:
-        def __init__(self, command, **kwargs):
-            self.command, self.kwargs = command, kwargs
+    class FakeWebUI:
+        def __init__(self, **kwargs):
+            self.kwargs, self.command = kwargs, kwargs["local_command"]
             made.append(self)
 
-        async def handle_websocket(self, request):
-            return "ok"
-
-        def serve(self):
+        def bind(self):
             pass
 
-    monkeypatch.setattr(textual_serve.server, "Server", FakeServer)
+        run = bind
+
+    monkeypatch.setattr(serve, "WebUI", FakeWebUI)
     return made
 
 
@@ -46,17 +51,39 @@ def test_registered():
     assert "webui" in main.commands
 
 
-def test_binds_loopback_only(served):
-    res = _run("--public-url", "https://box.example.ts.net:8443/")
+def test_without_a_public_url_there_is_only_the_local_port(served):
+    res = _run()
     assert res.exit_code == 0, res.output
-    assert served[0].kwargs["host"] == "127.0.0.1"
+    assert served[0].kwargs.keys() == {"local_command", "port"}
     assert served[0].kwargs["port"] == DEFAULT_PORT
-    assert served[0].kwargs["public_url"] == "https://box.example.ts.net:8443"
     assert "no login" in res.output
     assert f"http://127.0.0.1:{DEFAULT_PORT}" in res.output
-    assert "<machine>.<tailnet>.ts.net" in res.output
     assert "--host" not in _run("--help").output
     assert _run("--host", "0.0.0.0").exit_code == 2
+
+
+def test_public_url_adds_the_gated_port(served, monkeypatch):
+    monkeypatch.setenv(WITHOUT_GUEST, "1")
+    res = _run("--public-url", "https://box.example.ts.net:8443/")
+    assert res.exit_code == 0, res.output
+    made = served[0].kwargs
+    assert (made["port"], made["gated_port"]) == (DEFAULT_PORT, DEFAULT_GATED_PORT)
+    assert made["site"].origin == "https://box.example.ts.net:8443"
+    assert f"forward it to http://127.0.0.1:{DEFAULT_GATED_PORT}" in res.output
+    _run("--public-url", "https://box.example.ts.net:8443", "--no-local")
+    assert served[1].command is None
+
+
+def test_binds_loopback_only():
+    from luxe.webui.gate import parse_public_url
+
+    ui = serve.WebUI(local_command="false", port=0, command_for=lambda record, role: "false",
+                     gated_port=0, site=parse_public_url("https://chat.example.com"))
+    ui.bind()
+    try:
+        assert [s.getsockname()[0] for s in ui._bound.values()] == ["127.0.0.1"] * 2
+    finally:
+        ui._unbind()
 
 
 def test_command_is_this_interpreter_and_quotes(served, tmp_path, monkeypatch):
