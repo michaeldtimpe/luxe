@@ -261,6 +261,8 @@ the session.
   appears in the server's terminal when that tab is closed.
 - Closing the tab or losing the connection (a sleeping phone) ends that session
   after about 20 s at most. `--resume <id>` or `/resume` continues a saved one.
+- The page that textual-serve sends loads one font from Google Fonts, so each
+  visit makes a request to an outside host from the browser.
 
 ### Chat commands
 
