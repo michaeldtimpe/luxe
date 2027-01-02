@@ -599,6 +599,77 @@ def _error_text(err: Any) -> str:
     return str(err)[:200]
 
 
+# --- waiting for a model unload (opt-in: `Backend.unload_wait_s`) ------------
+# oMLX refuses work for a model it is unloading ("... cannot start work while
+# unload is pending ...") and aborts what was running ("... is being
+# unloaded"). Both pass in about a second.
+_UNLOAD_MARKERS = ("unload is pending", "being unloaded")
+_UNLOAD_RETRY_S = 1.0
+_UNLOAD_NOTICE_EVERY_S = 5.0
+# The sleep is cut this fine so that a cancel lands at once. A power of two:
+# the slices add up to `_UNLOAD_RETRY_S` exactly.
+_UNLOAD_POLL_S = 0.125
+_UNLOAD_PENDING_REASON = "unload-pending"
+_UNLOAD_EXPIRED_REASON = "unload-wait-expired"
+_SERVER_ERROR_NOTICE_RE = re.compile(r"\s*\[Error: (.*)\]\s*", re.DOTALL)
+
+
+@dataclass
+class _UnloadWait:
+    """What one request has spent waiting for an unload, over all its waits."""
+    waited_s: float = 0.0
+    noticed_s: float | None = None      # `waited_s` at the last notice
+
+
+def _mentions_unload(text: str) -> bool:
+    lowered = text.lower()
+    return any(marker in lowered for marker in _UNLOAD_MARKERS)
+
+
+def _unload_text(fail: _StatusFailure) -> str | None:
+    """The server's own words when `fail` says the model is being unloaded.
+
+    Only a 409, or an error object inside a 200: a 400 that happens to quote
+    the phrase is still our bug, and a malformed 200 is the model's output.
+    """
+    in_band = fail.decision is not None and fail.decision.reason in (
+        _ERROR_BODY_REASON, _STREAM_ERROR_CHUNK_REASON)
+    if fail.status_code != 409 and not in_band:
+        return None
+    try:
+        data = json.loads(fail.body)
+    except ValueError:
+        data = None
+    err = data.get("error") if isinstance(data, dict) else None
+    text = _error_text(err) if err else ""
+    if _mentions_unload(text):
+        return text
+    # Plain text, or JSON in a shape we do not know.
+    return fail.body[:200] if _mentions_unload(fail.body) else None
+
+
+def _unload_notice(chunk: dict[str, Any]) -> str | None:
+    """The abort text of a chunk that is the server's notice, not the model's.
+
+    oMLX announces an abort twice: first as ordinary text (answer or
+    reasoning), "\\n\\n[Error: Request aborted because ... is being
+    unloaded]", then as the error chunk. Shown to the caller, the first would
+    count as output and rule out every retry.
+    """
+    choices = chunk.get("choices")
+    choice = choices[0] if isinstance(choices, list) and choices else None
+    delta = choice.get("delta") if isinstance(choice, dict) else None
+    if not isinstance(delta, dict):
+        return None
+    for key in ("content", *_REASONING_KEYS):
+        text = delta.get(key)
+        found = (_SERVER_ERROR_NOTICE_RE.fullmatch(text)
+                 if isinstance(text, str) else None)
+        if found and _mentions_unload(found[1]):
+            return found[1]
+    return None
+
+
 #: Body fields `body_extras` may never set. Everything luxe assembles from the
 #: role config and the loop's messages is off-limits: a per-endpoint dict is
 #: configuration, and configuration must not be able to rewrite the request.
@@ -881,6 +952,11 @@ class Backend:
         # so a Backend built without it — which is every benchmark/maintain
         # construction (`maintain.py`) — raises byte-identical text.
         engine_label: str = "oMLX",
+        # How long one request may wait, in total, for the server to finish
+        # unloading its model (`_wait_for_unload`). 0 = such a 409 or abort is
+        # terminal like any other, which is what the benchmark and maintain
+        # path relies on; only chat opts in.
+        unload_wait_s: float = 0,
     ):
         self.engine_label = engine_label or "oMLX"
         self.send_num_ctx = send_num_ctx
@@ -894,6 +970,14 @@ class Backend:
         # so a UI can show "thinking…", and nothing it is handed is ever
         # returned in `ChatResponse.text`.
         self.on_reasoning: Callable[[str], None] | None = None
+        self.unload_wait_s = unload_wait_s
+        # Instance attributes for the same reason as `on_reasoning`, and used
+        # only while waiting for an unload. `on_wait` gets a status line for
+        # the user. `check_cancel` raises to end the wait (ChatCancelled, as
+        # the chat's `on_token` does): with no token arriving, a cancel
+        # has no other way in when the turn runs off the main thread.
+        self.on_wait: Callable[[str], None] | None = None
+        self.check_cancel: Callable[[], None] | None = None
         self.body_extras: dict[str, Any] = dict(body_extras or {})
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -1066,6 +1150,9 @@ class Backend:
         `run_once` performs one attempt and returns the response, or raises:
         `_StatusFailure` for an answered failure, `httpx.HTTPError`/`OSError`
         for a transport one. Anything else propagates untouched, as before.
+
+        With `unload_wait_s` set, a failure that says the model is being
+        unloaded is waited for here without using up an attempt.
         """
         attempt = 0
         last_decision: RetryDecision | None = None
@@ -1077,12 +1164,29 @@ class Backend:
         # prompt a second time. `_chat_stream` rewrites `stream`/
         # `stream_options` only, so both paths measure the same `messages`.
         req_chars = prompt_chars(body) if payload_suspect_enabled() else None
+        unload = _UnloadWait()
 
         while attempt < self.max_attempts:
             progress = _Attempt()
+            attempt_t0 = time.monotonic()
             try:
                 resp = run_once(progress)
             except _StatusFailure as fail:
+                unload_text = (
+                    _unload_text(fail)
+                    if self.unload_wait_s > 0 and not progress.output else None)
+                if unload_text is not None:
+                    # A refusal the server sat on is waiting too. The time of
+                    # an aborted request is not: that one was running.
+                    if unload.waited_s and fail.status_code == 409:
+                        unload.waited_s += time.monotonic() - attempt_t0
+                    wait_t0 = time.monotonic()
+                    self._wait_for_unload(fail, unload_text, unload)
+                    spent = time.monotonic() - wait_t0
+                    unload.waited_s += spent
+                    # Waiting does not age the request (empty-5xx warmup).
+                    request_t0 += spent
+                    continue
                 decision = fail.decision or classify_failure(
                     status_code=fail.status_code,
                     body=fail.body,
@@ -1146,6 +1250,45 @@ class Backend:
             f"{self.engine_label} {exhausted} after "
             f"{self.max_attempts} attempts ({reason})"
         )
+
+    def _wait_for_unload(
+        self, fail: _StatusFailure, server_text: str, unload: _UnloadWait,
+    ) -> None:
+        """Sleep once before asking again, or raise BackendError when this
+        request has already waited `unload_wait_s`."""
+        remaining = self.unload_wait_s - unload.waited_s
+        if remaining > 0:
+            decision = RetryDecision(
+                retry=True, reason=_UNLOAD_PENDING_REASON,
+                delay_s=min(_UNLOAD_RETRY_S, remaining))
+        else:
+            decision = RetryDecision(retry=False, reason=_UNLOAD_EXPIRED_REASON)
+        logger.warning(
+            "backend %s status=%d body=%r decision=%s",
+            self.model, fail.status_code, fail.body[:200], decision,
+        )
+        if not decision.retry:
+            raise BackendError(
+                f"{self.engine_label} refused the request: {server_text} "
+                f"({decision.reason}). The model was being unloaded and that "
+                f"did not finish within {self.unload_wait_s:g}s; retry the "
+                f"turn (/retry in chat)."
+            ) from None
+
+        if self.check_cancel:
+            self.check_cancel()
+        if self.on_wait and (
+                unload.noticed_s is None
+                or unload.waited_s - unload.noticed_s >= _UNLOAD_NOTICE_EVERY_S):
+            unload.noticed_s = unload.waited_s
+            self.on_wait(f"server is unloading {self.model}; waiting "
+                         f"({unload.waited_s:.0f}s of {self.unload_wait_s:g})")
+        left = decision.delay_s
+        while left > 0:
+            time.sleep(min(_UNLOAD_POLL_S, left))
+            left -= _UNLOAD_POLL_S
+            if self.check_cancel:
+                self.check_cancel()
 
     def _chat_once(
         self, body: dict[str, Any], tools: list[dict[str, Any]] | None,
@@ -1370,6 +1513,11 @@ class Backend:
                 payload, chunk = parsed
                 if chunk.get("error"):
                     raise self._stream_error(payload, chunk)
+                if self.unload_wait_s > 0 and not progress.output:
+                    notice = _unload_notice(chunk)
+                    if notice is not None:
+                        error = {"error": notice}
+                        raise self._stream_error(json.dumps(error), error)
                 acc.add_chunk(chunk, progress, on_token, self._emit_reasoning)
 
         wall = time.monotonic() - t0
