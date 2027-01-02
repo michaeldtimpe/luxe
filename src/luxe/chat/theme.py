@@ -197,6 +197,16 @@ _PALETTES: dict[str, dict[str, tuple[str, str]]] = {
         "warn": "#d7d700", "info": "#afafaf", "slot": "#afafaf", "model": "#ffffff",
         "muted": "#767676", "commit": "#767676", "label": "#767676",
     }),
+    # monokai: the `luxe webui` page's colours. In the TUI it also selects the
+    # Textual theme (chat/tui.py). Small text is #a6a28c, not the comment grey
+    # #75715e, which is too faint on #272822.
+    "monokai": _hexmap({
+        "accent": "#fd971f", "pwd": "#fd971f", "ctx": "#fd971f", "diff_hunk": "#66d9ef",
+        "success": "#a6e22e", "safe": "#a6e22e", "branch": "#a6e22e", "diff_add": "#a6e22e",
+        "error": "#f92672", "alert": "#f92672", "diff_del": "#f92672", "dirty": "#f92672",
+        "warn": "#e6db74", "info": "#66d9ef", "slot": "#ae81ff", "model": "#ae81ff",
+        "muted": "#a6a28c", "commit": "#a6a28c", "label": "#a6a28c",
+    }),
 }
 
 _active_palette: str | None = None  # set by set_palette(); None = "auto"

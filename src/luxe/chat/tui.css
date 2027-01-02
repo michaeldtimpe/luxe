@@ -8,6 +8,17 @@
     scrollbar-size-vertical: 1;
 }
 
+/* RichLog paints $surface; under luxe-monokai the transcript is the page's
+   background. */
+ChatApp.-luxe-monokai #transcript {
+    background: $background;
+}
+
+/* $text-disabled is too faint on the input there. */
+ChatApp.-luxe-monokai Input > .input--placeholder {
+    color: #a6a28c;
+}
+
 #bottom {
     dock: bottom;
     height: auto;

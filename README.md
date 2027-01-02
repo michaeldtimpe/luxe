@@ -311,7 +311,9 @@ luxe webui check https://chat.example.com:8443    # does the proxy reach the rig
 
 luxe never runs the proxy.
 
-**The look.** Both pages are dark by default; the button at the top of the login
+**The look.** A browser session starts in the `monokai` theme, the pages' dark
+colours, unless you set `LUXE_THEME` or pass `--theme` after `--`; `/theme`
+there lasts for that session only. Both pages are dark by default; the button at the top of the login
 page switches to light and the browser remembers it. To use a font of your own
 (InterVariable, for one), name the file in the private site file; `luxe webui`
 reads it at start and takes `.ttf`, `.otf` or `.woff2` up to 4 MB:
@@ -457,10 +459,10 @@ read it, and luxe never writes it.
 
 **Startup flags** (so autonomous `/goal` users don't have to type REPL commands
 first): `luxe chat --verbose diff|full`, `--show-reasoning`, `--no-terse`,
-`--debug` (= verbose full + reasoning), and `--theme auto|cool|warm|mono` (curated
-palettes). The shipped **default palette is `cool`**, resolved `--theme` flag →
-`LUXE_THEME` env → `cool`; set `LUXE_THEME=auto` (or `--theme auto`) to track your
-terminal/YASL theme instead. The banner shows the build's git short-SHA so a run
+`--debug` (= verbose full + reasoning), and `--theme auto|cool|warm|mono|monokai`
+(curated palettes; `monokai` also themes the whole TUI). The default is `auto`,
+which tracks your terminal/YASL theme; the order is `--theme` flag,
+`LUXE_THEME` env, the saved `/theme` choice, `auto`. The banner shows the build's git short-SHA so a run
 is traceable to a commit. `/ctx` opens a ←/→ slider from 32K
 to 1M (or `/ctx 256K` directly); sizes past the model's ceiling are greyed out, so
 local models stop at 256K or lower (Glimmer on the 128 GB host goes to 1M). `--ctx SIZE` and `--frontier` set both at start.

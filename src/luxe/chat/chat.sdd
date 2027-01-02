@@ -785,12 +785,15 @@ never touches this module.
   (`accent`/`success`/`error`/`warn`/`slot`/`diff_*`/…) instead of hardcoded hex —
   ANSI-named fallbacks track the terminal profile, and the `slot` segment no
   longer hardcodes magenta. `auto` (default) tracks the YASL/terminal theme;
-  `--theme cool|warm|mono` (C-T) selects a curated luxe palette (256/RGB) that
+  `--theme cool|warm|mono|monokai` (C-T) selects a curated luxe palette (256/RGB) that
   overrides terminal ANSI — needed because a standard-index YASL theme equals the
   ANSI fallback, so auto looks unchanged. `/theme <name>` PERSISTS the choice
   to `~/.luxe/theme` (2026-07-30) so future sessions start with it; startup
   precedence is `--theme` > `LUXE_THEME` > persisted > `auto`, an explicit
-  flag/env always beating the saved default. `/theme preview` renders the real
+  flag/env always beating the saved default. `monokai` also selects the TUI's
+  `luxe-monokai` Textual theme; every other palette keeps the TUI's own. In a
+  browser session (`TEXTUAL_DRIVER`) `/theme` lasts for that session only and
+  saves nothing. `/theme preview` renders the real
   status bar + tool/diff lines in every palette without changing anything
 - Goal completion is SENTINEL-required + ledger-corroborated (C1): a settled round
   is done only when `completed` is non-empty, grew at least once this run, and the
@@ -1713,6 +1716,10 @@ never touches this module.
   past the newest entry; consecutive duplicates collapse. Lines that
   contained paste chips are NOT recorded (their buffered text is consumed at
   submit — recalling the chip would send the literal chip string).
+
+  Focus (TUI, terminal and browser sessions alike): a click or tap never takes
+  typing off the input line (or a modal's answer line): the transcript and the
+  approval body are not focusable; Home/End scroll only while the input is empty.
 
   Transcript scrollback (TUI, 2026-07-30): the TUI runs on the alternate
   screen, so the TERMINAL/tmux scrollback never sees transcript history —

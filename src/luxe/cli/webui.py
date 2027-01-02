@@ -63,10 +63,16 @@ def _check_public_url(_ctx, _param, value: str | None) -> str | None:
 def _session_command(sub: str, repo: str | None, extra: tuple[str, ...],
                      module: str = "luxe.cli") -> str:
     """The shell line textual-serve runs for each tab: THIS interpreter's luxe,
-    never a `luxe` from PATH. `-P` keeps the cwd off sys.path."""
+    never a `luxe` from PATH. `-P` keeps the cwd off sys.path.
+
+    It starts in the `monokai` theme, the page's colours, unless the operator
+    chose one: LUXE_THEME here (the child inherits it), or `--theme` in `extra`,
+    which comes later and so wins."""
     argv = [sys.executable, "-P", "-m", module, sub]
     if repo is not None:
         argv += ["--repo", repo]
+    if not os.environ.get("LUXE_THEME"):
+        argv += ["--theme", "monokai"]
     return shlex.join([*argv, *extra])
 
 

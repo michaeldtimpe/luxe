@@ -223,7 +223,7 @@ def _shared_chat_options(f):
                      default=False,
                      help="Compact display: tighter on-screen output ceiling."),
         click.option("--theme", "theme_name", default=None,
-                     help="Curated luxe color palette: auto|cool|warm|mono "
+                     help="Curated luxe color palette: auto|cool|warm|mono|monokai "
                           "(default: auto)."),
         click.option("--ctx", "ctx_tier", default=None,
                      callback=_check_ctx, metavar="SIZE",

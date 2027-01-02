@@ -24,6 +24,14 @@ from luxe.cli.webui import (  # noqa: E402
 from luxe.webui import serve  # noqa: E402
 
 
+THEME = ("--theme", "monokai")     # what a browser session starts with
+
+
+@pytest.fixture(autouse=True)
+def _no_theme_env(monkeypatch):
+    monkeypatch.delenv("LUXE_THEME", raising=False)
+
+
 @pytest.fixture
 def served(monkeypatch):
     """Replace the servers; returns what was constructed."""
@@ -92,7 +100,7 @@ def test_command_is_this_interpreter_and_quotes(served, tmp_path, monkeypatch):
     res = _run("--repo", str(repo), "--", "--ephemeral", "--mcp", "a b;$(no)")
     assert res.exit_code == 0, res.output
     expected = [sys.executable, "-P", "-m", "luxe.cli", "chat", "--repo",
-                str(repo.resolve()), "--ephemeral", "--mcp", "a b;$(no)"]
+                str(repo.resolve()), *THEME, "--ephemeral", "--mcp", "a b;$(no)"]
     assert shlex.split(served[0].command) == expected
     # textual-serve runs the line through a shell: prove /bin/sh agrees.
     echoed = subprocess.run(
@@ -110,7 +118,7 @@ def test_session_arguments_still_parse(served, tmp_path, monkeypatch, args, comm
     monkeypatch.chdir(tmp_path)
     res = _run(*args)
     assert res.exit_code == 0, res.output
-    assert shlex.split(served[0].command)[4:] == command
+    assert shlex.split(served[0].command)[4:] == [command[0], *THEME, *command[1:]]
 
 
 def test_code_serves_luxe_code_on_the_cwd(served, tmp_path, monkeypatch):
@@ -118,7 +126,7 @@ def test_code_serves_luxe_code_on_the_cwd(served, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert _run("--code").exit_code == 0
     assert shlex.split(served[0].command)[4:] == [
-        "code", "--repo", str(tmp_path.resolve())]
+        "code", "--repo", str(tmp_path.resolve()), *THEME]
 
 
 def test_code_outside_a_project_matches_luxe_code(served, tmp_path, monkeypatch):

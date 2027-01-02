@@ -27,6 +27,9 @@ A new route is therefore closed until somebody opens it. Do not turn that around
 **The look of the two pages** (`static/theme/`, shared). Must:
 - be dark unless the person chose light with the toggle (`luxe-theme` in local storage); never ask the system;
 - set the theme from `theme.js`, loaded in the head before the stylesheets without `defer` or `async`.
+
+**The terminal's theme.** Must:
+- start every child (local, guest, owner device) in the `monokai` theme, which is the page's dark colours, unless the operator set `LUXE_THEME` or passed `--theme` after `--`.
   No inline script or style, and no wider content security policy, for it;
 - serve the theme as three fixed routes (`gate.THEME_PATHS`), open without a session, never as a folder;
 - take the font only from the site file's `webui: font_file` (`.ttf`, `.otf`, `.woff2`, at most 4 MB,

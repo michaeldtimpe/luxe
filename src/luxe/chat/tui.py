@@ -24,16 +24,19 @@ from contextlib import contextmanager
 
 from rich.errors import MarkupError
 from rich.markup import escape as _escape
+from rich.terminal_theme import TerminalTheme
 from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
+from textual.theme import Theme
 from textual.widgets import Input, RichLog, Static
 
 from luxe.chat import commands as cmd
 from luxe.chat import status as status_mod
+from luxe.chat import theme as theme_mod
 from luxe.chat.controller import (
     ChatController,
     StartupFlags,
@@ -106,7 +109,8 @@ class ApprovalScreen(PromptScreen):
         # the margins and ran into the command being approved.
         with Vertical(id="approval_box"):
             yield Static(Text(f"Run {self._request.tool}?", style="bold yellow"))
-            with VerticalScroll(id="approval_body"):
+            # Not focusable, as the transcript: the screen's bindings scroll it.
+            with VerticalScroll(id="approval_body", can_focus=False):
                 yield Static(Text(self._request.body))
             yield Static(Text(f"{self._request.choices}  (↑/↓ scroll)", style="dim"))
             yield Input(id="prompt_input")
@@ -235,6 +239,11 @@ class ChatInput(Input):
         else:
             self.replace(line, *selection)
 
+    def check_action(self, action: str, parameters: tuple) -> bool:
+        """Home/End on an empty line are the transcript's (the app's bindings):
+        there is no cursor to move."""
+        return bool(self.value) or action not in ("home", "end")
+
     def clear_input(self) -> None:
         """Empty the box and stop history navigation. Setting `.value` alone
         would leave `_hist_idx` mid-recall, so the next ↓ would repopulate the
@@ -303,6 +312,38 @@ class StatusBar(Static):
             return Text("")
 
 
+# The `monokai` palette's Textual side (`_sync_theme`): the `luxe webui` page's
+# colours. `surface`/`panel` are its --surface and --surface-strong over --bg.
+# Named `luxe-monokai` because Textual ships its own, different `monokai`.
+MONOKAI_THEME = Theme(
+    name="luxe-monokai",
+    primary="#fd971f",
+    secondary="#66d9ef",
+    accent="#fd971f",
+    warning="#e6db74",
+    error="#f92672",
+    success="#a6e22e",
+    foreground="#f8f8f2",
+    background="#272822",
+    surface="#35352c",
+    panel="#44433a",
+    dark=True,
+    # Textual derives a saturated orange-brown bar from `primary`.
+    variables={"scrollbar": "#57564a", "scrollbar-hover": "#75715e"},
+)
+
+# What NAMED colours ("cyan", "bright_black", code highlighting) turn into under
+# that theme. Textual's own map makes bright_black too faint on #272822.
+_MONOKAI_ANSI = TerminalTheme(
+    (39, 40, 34),
+    (248, 248, 242),
+    [(62, 61, 50), (249, 38, 114), (166, 226, 46), (230, 219, 116),
+     (102, 217, 239), (174, 129, 255), (161, 239, 228), (248, 248, 242)],
+    [(166, 162, 140), (249, 38, 114), (166, 226, 46), (230, 219, 116),
+     (102, 217, 239), (174, 129, 255), (161, 239, 228), (249, 248, 245)],
+)
+
+
 class ChatApp(App):
     CSS_PATH = "tui.css"
     BINDINGS = [
@@ -335,6 +376,10 @@ class ChatApp(App):
             # (a screenshot written to the host's disk, for one).
             self.ENABLE_COMMAND_PALETTE = False
         super().__init__()
+        self.register_theme(MONOKAI_THEME)
+        # What to go back to when `/theme` leaves monokai.
+        self._plain_theme = self.theme
+        self._plain_ansi = self.ansi_theme_dark
         if controller is None:
             controller = ChatController(
                 cfg, session=session, slots=slots, infer=infer,
@@ -425,15 +470,36 @@ class ChatApp(App):
 
     # -- layout -------------------------------------------------------------
     def compose(self) -> ComposeResult:
-        yield RichLog(id="transcript", wrap=True, markup=True, highlight=False,
-                      max_lines=10000, auto_scroll=True)
+        transcript = RichLog(id="transcript", wrap=True, markup=True, highlight=False,
+                             max_lines=10000, auto_scroll=True)
+        # Never focused: a click or tap must not take typing off the input line.
+        # The app's scroll keys and the mouse wheel do not need it.
+        transcript.can_focus = False
+        yield transcript
         # Bottom block stacks deterministically: generating, status, then input.
         with Vertical(id="bottom"):
             yield Static("", id="generating")
             yield StatusBar(self)
             yield ChatInput(id="prompt", placeholder="message luxe — /help for commands")
 
+    # -- theme --------------------------------------------------------------
+    def _sync_theme(self) -> None:
+        """Make the Textual theme follow the palette: `monokai` has one of its
+        own, every other palette keeps the theme the app had."""
+        if theme_mod.active_palette() == "monokai":
+            self.theme = MONOKAI_THEME.name
+        elif self.theme == MONOKAI_THEME.name:
+            self.theme = self._plain_theme
+
+    def _on_theme_changed(self, theme: Theme) -> None:
+        # A signal, so that Textual's own command palette is covered too.
+        ours = theme.name == MONOKAI_THEME.name
+        self.set_class(ours, "-luxe-monokai")
+        self.ansi_theme_dark = _MONOKAI_ANSI if ours else self._plain_ansi
+
     def on_mount(self) -> None:
+        self.theme_changed_signal.subscribe(self, self._on_theme_changed)
+        self._sync_theme()
         log = self._log()
         if self.session.guest:
             log.write(recorded_notice_markup())     # before anything else
@@ -827,6 +893,7 @@ class ChatApp(App):
     def _command_body(self, line: str) -> None:
         """One slash command on the command worker (contained by the caller)."""
         res = cmd.dispatch(line, self.ctx)
+        self.call_from_thread(self._sync_theme)     # `/theme` changed the palette
         if getattr(res, "exit", False):
             self.call_from_thread(self.action_quit_app)
             return

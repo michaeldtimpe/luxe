@@ -36,7 +36,10 @@ def _theme(args, ctx: CommandContext) -> CommandResult:
     `/theme <name>`   switch (auto = track your terminal/statusline theme)
     """
     from luxe.chat import theme as theme_mod
+    from luxe.chat.launch import _served_by_textual
 
+    # A `luxe webui` page must not change what terminals on the host start with.
+    served = _served_by_textual()
     choices = theme_mod.list_palettes()
     if args and args[0].lower() in ("preview", "demo", "sample"):
         _theme_preview(ctx, choices)
@@ -51,9 +54,9 @@ def _theme(args, ctx: CommandContext) -> CommandResult:
             hint = ("  [dim](tracks your terminal/statusline theme)[/]"
                     if name == "auto" else "")
             ctx.console.print(f"  {name}{hint}{mark}")
+        lasts = "this browser session only" if served else "sticks across sessions"
         ctx.console.print("[dim]compare with /theme preview · "
-                          "switch with /theme <name> (sticks across "
-                          "sessions)[/]")
+                          f"switch with /theme <name> ({lasts})[/]")
         return CommandResult(handled=True)
 
     name = args[0].lower()
@@ -65,14 +68,16 @@ def _theme(args, ctx: CommandContext) -> CommandResult:
     from luxe import ephemeral as eph
     # `~/.luxe/theme` is luxe state like any other: an ephemeral session
     # switches the palette for itself and writes nothing (theme.py guards it).
-    saved = theme_mod.save_preference(name)
+    saved = False if served else theme_mod.save_preference(name)
     ctx.console.print(f"[green]✓[/] palette → [cyan]{name}[/]"
                       + ("  [dim](tracking your terminal theme)[/]"
                          if name == "auto" else "")
                       + ("  [dim]· saved — future sessions start here[/]"
                          if saved else "")
                       + ("  [dim]· this session only (ephemeral — not saved)[/]"
-                         if eph.is_ephemeral() else ""))
+                         if eph.is_ephemeral() else "")
+                      + ("  [dim]· this session only (browser — not saved)[/]"
+                         if served and not eph.is_ephemeral() else ""))
     _theme_sample(ctx, label="")
     return CommandResult(handled=True)
 

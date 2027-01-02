@@ -79,7 +79,7 @@ _HELP_ROWS: list[tuple[str, str, str]] = [
     ("/usage", "[budget <usd>]", "session spend + cap + account credits (billable backends)"),
     ("/budget", "[model|voice <usd>]", "both session budgets (metered model, paid voice), or set one"),
     ("/tools", "", "list the tools the model has THIS turn (and what's gated)"),
-    ("/theme", "[preview|auto|cool|warm|mono]", "preview or switch the colour palette"),
+    ("/theme", "[preview|auto|cool|warm|mono|monokai]", "preview or switch the colour palette"),
     ("/retry", "", "re-run your last message (e.g. after /write or /ctx)"),
     ("/project", "[path]", "show, attach, or switch the project (re-indexes)"),
     ("/index", "[path]", "build the code-search index for here (or <path>)"),

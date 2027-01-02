@@ -580,8 +580,8 @@ def test_guest_command_carries_the_session_id_and_never_the_token(rig, guest_fla
             token = r.login()
             await r.ws(token)
             session_id = r.sessions.lookup(token).session_id
-            assert real == [[sys.executable, "-P", "-m", "luxe.webui.child", "chat", "--guest",
-                             "--guest-ref", session_id, "--keep-loaded"]]
+            assert real == [[sys.executable, "-P", "-m", "luxe.webui.child", "chat", "--theme", "monokai",
+                             "--guest", "--guest-ref", session_id, "--keep-loaded"]]
             (child,) = r.children()
             assert child["argv"][3:] == real[0][4:]
             table = subprocess.run(["ps", "-o", "command=", "-p", str(child["pids"][0])],
@@ -610,7 +610,8 @@ def test_owner_command_is_one_that_chat_accepts():
     sessions = Sessions()
     record = sessions.lookup(sessions.issue("cred", "device", "owner"))
     argv = shlex.split(cli._gated_session_command(record, serve.role_of(record), ("--keep-loaded",)))
-    assert argv[4:] == ["chat", "--web-owner", "--guest-ref", record.session_id, "--keep-loaded"]
+    assert argv[4:] == ["chat", "--theme", "monokai", "--web-owner", "--guest-ref", record.session_id,
+                        "--keep-loaded"]
     params = cli.chat_cmd.make_context("chat", argv[5:]).params
     assert params["web_owner"] is True and not params["guest"]
     cli._check_child_starts(params)
