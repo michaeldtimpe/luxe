@@ -617,10 +617,35 @@ class HFModel:
     tags: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class IdleSetting:
+    """The server's idle unload: seconds, or None for off. `per_model` holds
+    the `ttl_seconds` overrides (they win over the global value), or None when
+    the model list could not be read."""
+
+    seconds: int | None
+    per_model: dict[str, int] | None = field(default_factory=dict)
+
+
+def idle_seconds_from(settings) -> int | None:
+    """The value in a `GET /admin/api/global-settings` answer. An answer
+    without it is an error, never "off"."""
+    try:
+        value = settings["idle_timeout"]["idle_timeout_seconds"]
+    except (KeyError, TypeError):
+        raise ModelStoreError("the server did not report an idle timeout") from None
+    if value is None or value == 0:
+        return None
+    if type(value) is not int or value < 0:
+        raise ModelStoreError("the server reported an unusable idle timeout")
+    return value
+
+
 class OmlxAdmin:
     """Minimal client for the oMLX admin API (cookie session, not Bearer).
 
-    Only the model-fetch routes and the prompt-cache clear are wrapped. Every
+    Only the routes luxe uses are wrapped (model fetch, prompt-cache clear,
+    drafter, idle timeout). Every
     call raises `ModelStoreError` on failure — callers surface it, never a
     raw httpx error.
     """
@@ -712,6 +737,29 @@ class OmlxAdmin:
             return r.json()
         except (httpx.HTTPError, OSError, ValueError) as e:
             raise ModelStoreError(f"oMLX admin PUT {path} failed: {e}") from e
+
+    # -- idle unload (the server's own timer; server-wide and persisted) ------
+
+    def idle_timeout(self) -> IdleSetting:
+        seconds = idle_seconds_from(self._get("/admin/api/global-settings"))
+        try:
+            per_model = {}
+            for m in self._get("/admin/api/models").get("models", []):
+                ttl = (m.get("settings") or {}).get("ttl_seconds")
+                if type(ttl) is int and ttl > 0:
+                    per_model[m.get("id")] = ttl
+        except (ModelStoreError, AttributeError, TypeError):
+            per_model = None
+        return IdleSetting(seconds, per_model)
+
+    def set_idle_timeout(self, seconds: int | None) -> None:
+        """Change the server's value; None disables it. The server applies it
+        at once and saves it. The POST key is flat, the GET answer nests it."""
+        if seconds is not None and (type(seconds) is not int or seconds < 60):
+            raise ModelStoreError(
+                "the idle timeout is None or a whole number of seconds, at least 60")
+        self._post("/admin/api/global-settings",
+                   {"idle_timeout_seconds": seconds})
 
     # -- server prompt cache -------------------------------------------------
 

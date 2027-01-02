@@ -187,6 +187,8 @@ capture:               # your own page-capture program, for web_capture
   command: ["pagegrab", "{url}", "--headless"]   # argv; {url} exactly once
 guidance:              # your own notes, shown to the chat model (12 lines at most)
   - "Work on remote1: quit and run start-remote1; changes there need unlock-remote1 first"
+webui:                 # for an always-on `luxe webui` (not read by it yet)
+  idle_unload_minutes: 30   # 1 to 1440, or off
 ```
 
 `luxe site` shows the file's path, this host's profile and the private backends;
@@ -277,7 +279,7 @@ The first Ctrl-C asks the turn to stop at its next token or tool step, and ends 
 - **Approvals:** a call that would ask a person is refused and counted. That covers gated MCP tools under `--mcp-approve ask` and, always, `always_ask` tools. `--mcp-approve all` answers the other prompts yes, shell calls included (it needs `--mcp`).
 - **Writing and shell:** `luxe chat -p` starts read-only; `--write` is `/write`, and `luxe code` already has it; files are then edited, and allowlisted commands run, without asking. `--bash` is `/bash`: under `-p` every shell call is then refused unless you also pass `--approve off` (or `--mcp-approve all` with `--mcp`), which runs any command without asking.
 - **Not in the stream:** tool result bodies, reasoning text, your prompt and resumed history. Known secrets are redacted, but one luxe does not know can still appear.
-- **In a loop:** wait for the process to exit before the next run (the result is written before the model unloads and the repo lock is released). `--keep-loaded` skips the unload; `--resume <session_id>` from the last result continues the conversation.
+- **In a loop:** wait for the process to exit before the next run (the result is written before any model unload and the repo lock is released). `--keep-loaded` skips the unload; `--resume <session_id>` from the last result continues the conversation.
 - **Limit:** a bash command that moves itself into its own session can survive a cancel.
 - **Limit:** in `text` mode a failed turn can still print partial text, so scripts must check the exit code.
 - **Slash commands** are refused in `-p` text; use the matching flag, or pipe into the line REPL (`printf '/doctor\n/quit\n' | luxe chat`, see [Self-testing luxe](#self-testing-luxe-the-fallback-kit-drills)).
@@ -366,6 +368,28 @@ Also good to know:
 
 `/help` lists them all. Beyond the slot/model/context controls (`/model`, `/use`,
 `/ctx`, `/write`, `/bash`, `/sys`, `/memory`, `/resume`, `/clear`):
+
+**Server memory, `/unload` and `/idle`.** Before every turn the session asks the
+server what is loaded, and checks that the model fits its memory ceiling.
+
+- It prints `loading <model> (~N GB, estimated ~S s)` before a load (no estimate
+  until the server has measured two loads), `<model> left loaded: <why>` when
+  another model is in use, and `waiting for <model> to go idle (...)` while it
+  waits (at most 130 s in a terminal, not at all in a browser).
+- A model that cannot fit is refused with `server memory: ... Nothing was
+  sent: ...`; `-p` exits 4. A figure the server does not give never refuses.
+- Exit unloads only what this session loaded and nobody used since. A browser
+  session never unloads. `/unload` refuses while requests run or another client
+  used the model in the last two minutes; `/unload --force` overrides and aborts
+  what is running. `luxe unload`, `maintain` and the git commands still unload
+  without asking.
+- A request sent while the server is unloading that model waits up to 60 s.
+- Idle models are unloaded by the server, not by luxe. `/idle` shows that
+  setting; `/idle on` (30 minutes), `/idle <minutes>` and `/idle off` change it
+  for every client of the server, and it persists. A browser session can only
+  look.
+- `luxe ready` and `/doctor` show a `server memory` row and, on oMLX, an
+  `idle unload` row (a warning when it is off).
 
 **Project memory (`luxe init` + session notes).** `luxe init` (or `/init`)
 makes one read-only pass over a repo and writes a ≤50-line orientation brief —

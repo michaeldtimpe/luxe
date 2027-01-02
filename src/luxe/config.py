@@ -7,7 +7,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import yaml
@@ -521,6 +521,11 @@ class VoiceSite:
     cwd: str = ""                   # absolute or `~`; checked when used
     keeps: str = "content"          # none | metadata | content
     timeout_s: float = 180
+class WebuiConfig(BaseModel):
+    """`webui:` of the private site file. Validated in `sitefile.parse_webui`."""
+
+    # Minutes or "off"; None = no configured value (`cmd_idle.apply_idle_default`).
+    idle_unload_minutes: int | Literal["off"] | None = None
 
 
 class PipelineConfig(BaseModel):
@@ -612,6 +617,12 @@ class PipelineConfig(BaseModel):
     @property
     def voice(self) -> VoiceSite | None:
         return self._voice
+    # Set by `apply_site` only: the private file's settings for the web UI.
+    _webui: WebuiConfig | None = PrivateAttr(default=None)
+
+    @property
+    def webui(self) -> WebuiConfig | None:
+        return self._webui
 
     def role(self, name: str) -> RoleConfig:
         if name not in self.roles:
@@ -687,7 +698,8 @@ class PipelineConfig(BaseModel):
                    backends: dict[str, BackendEntry], *,
                    download_dir: str = "",
                    capture: CaptureConfig | None = None,
-                   voice: VoiceSite | None = None) -> None:
+                   voice: VoiceSite | None = None,
+                   webui: WebuiConfig | None = None) -> None:
         """Lay the private site file's content over this config (chat-only;
         called by `sitefile.load_chat_config` and nothing else).
 
@@ -706,6 +718,7 @@ class PipelineConfig(BaseModel):
             self.download_dir = download_dir
         self._capture = capture
         self._voice = voice
+        self._webui = webui
         if not backends:
             return
         merged = dict(self.backend_entries())   # keeps a synthesized "local"
