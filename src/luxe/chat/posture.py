@@ -48,6 +48,7 @@ _LIMITS = "raises what one guest can use of the host"
 _GIT = "runs git or an agent over a repository"
 
 REFUSED_COMMANDS: dict[str, str] = {
+    "/idle": _HOST,
     "/voice": "speech in a browser session is not built yet",
     "/budget": _LIMITS,
     "/undo": _FILES, "/redo": _FILES,
@@ -153,6 +154,7 @@ WEB_OWNER_REFUSED: dict[str, str] = {
 
 #: Every other command, decided: as in any session. Changes nothing at run time.
 WEB_OWNER_COMMANDS: frozenset[str] = frozenset({
+    "/idle",    # show-only in a browser session (cmd_idle.py)
     "/voice", "/budget",
     "/help", "/model", "/backend", "/drafter", "/status", "/usage", "/tools",
     "/theme", "/retry", "/project", "/index", "/doctor", "/outage", "/diff",
