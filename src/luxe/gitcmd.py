@@ -33,6 +33,7 @@ parsers depend on).
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 
 from luxe.secrets import scrubbed_env
@@ -142,3 +143,30 @@ def run_ok(repo: str | Path, *args: str,
         return False, str(e)
     return proc.returncode == 0, (proc.stdout if proc.returncode == 0
                                   else proc.stderr).strip()
+
+
+def run_bytes(*args: str, cwd: str | Path | None = None,
+              input: bytes | None = None,
+              extra_env: Mapping[str, str | None] | None = None,
+              timeout: float | None = None,
+              ) -> subprocess.CompletedProcess[bytes]:
+    """`git <args...>` with stdin, stdout and stderr as RAW BYTES.
+
+    For file content (`chat.undostore`): the text runners decode with
+    `errors="replace"`, which rewrites any byte that is not UTF-8. `input` is
+    fed on a pipe; without it stdin is DEVNULL, never luxe's own. `extra_env`
+    goes on top of the scrubbed environment; a value of None REMOVES that
+    variable (an inherited `GIT_DIR` would otherwise redirect the call).
+    Raises what `run_in` raises.
+    """
+    env = _env()
+    for name, value in (extra_env or {}).items():
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value
+    feed = _NO_STDIN if input is None else {"input": input}
+    return subprocess.run(["git", *_CONFIG_PINS, *args],
+                          cwd=None if cwd is None else str(cwd),
+                          capture_output=True, timeout=timeout, env=env,
+                          check=False, **feed)
