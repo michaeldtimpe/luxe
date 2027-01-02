@@ -48,6 +48,8 @@ _LIMITS = "raises what one guest can use of the host"
 _GIT = "runs git or an agent over a repository"
 
 REFUSED_COMMANDS: dict[str, str] = {
+    "/voice": "speech in a browser session is not built yet",
+    "/budget": _LIMITS,
     "/undo": _FILES, "/redo": _FILES,
     "/model": _MODEL, "/backend": _MODEL, "/pull": _MODEL, "/unload": _MODEL,
     "/drafter": _MODEL, "/use": _MODEL, "/compare": _MODEL, "/repair": _MODEL,
@@ -151,6 +153,7 @@ WEB_OWNER_REFUSED: dict[str, str] = {
 
 #: Every other command, decided: as in any session. Changes nothing at run time.
 WEB_OWNER_COMMANDS: frozenset[str] = frozenset({
+    "/voice", "/budget",
     "/help", "/model", "/backend", "/drafter", "/status", "/usage", "/tools",
     "/theme", "/retry", "/project", "/index", "/doctor", "/outage", "/diff",
     "/full", "/use", "/ctx", "/steps", "/maxtokens", "/max-tokens", "/loopguard",

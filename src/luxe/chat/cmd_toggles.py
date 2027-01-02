@@ -722,7 +722,7 @@ def _mcp(args, ctx: CommandContext) -> CommandResult:
     if s.mcp_mode != "off":
         if not s.write_enabled and not s.mcp_only:
             ctx.console.print("[dim]· file writes and bash are still off"
-                              f"{'' if s.web_owner else ' (/write)'}[/]")
+                              f"{'' if getattr(s, 'web_owner', False) else ' (/write)'}[/]")
         if surf is None:
             ctx.console.print("[dim]· no MCP server attached (startup only: "
                               "--mcp <name>)[/]")
@@ -800,7 +800,7 @@ def _web_mode(args, ctx: CommandContext) -> CommandResult:
                           "video or file you ask for)[/]")
     else:
         ctx.console.print("  [yellow]·[/] web_download withheld [dim]— it saves "
-                          + ("to disk" if ctx.session.web_owner else
+                          + ("to disk" if getattr(ctx.session, "web_owner", False) else
                              "to disk, so it also needs /write") + "[/]")
     _warn_fetch_execute(ctx, True)
     return CommandResult(handled=True)
