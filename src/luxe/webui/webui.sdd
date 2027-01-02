@@ -1,0 +1,82 @@
+# webui
+
+The server behind `luxe webui` (command: `luxe/cli/webui.py`): the chat TUI in a
+browser through textual-serve, with a WebAuthn login for browsers that are not on
+the host. Design and threat model:
+`docs/plans/2027-01-01-webui-login-and-guest-posture.md`. This file has the rules
+as built.
+
+| File | What it owns |
+|---|---|
+| `serve.py` | the two listeners, the child processes, the periodic `check()` |
+| `gate.py` | the public URL, the default-deny middleware, the cookie, response headers |
+| `auth.py` | login and enrollment routes; challenges, grants and failure counts, in memory |
+| `webauthn.py` | the verifier: standard library only, ES256 only, attestation "none" only |
+| `sessions.py` | the login sessions, in memory |
+| `store.py` | `~/.luxe/webui/`: credentials, enrollment window, logout mark, audit log |
+| `commands.py` | `keys add|list|revoke`, `logout-all`, `check` |
+
+**Two listeners, and which one is the security.** Both bind 127.0.0.1, with no
+option for another host. The local port has no login and serves a full session; it
+refuses requests that carry proxy headers, as a guard against a proxy pointed at
+the wrong port. The gated port denies every route that is not listed as public.
+A new route is therefore closed until somebody opens it. Do not turn that around.
+
+**POST needs the header `X-Luxe-Webui` and the site's own Origin.** A websocket on
+the gated port needs the Origin too, and a missing one is refused.
+
+**A challenge is single use and bound** to one action ("login", "enroll-authorize",
+"enroll-create"), to the button or the grant it was made for, and to two minutes.
+It is taken out of the table BEFORE anything is verified. An assertion made for a
+login must never count as the approval of an enrollment, or the reverse.
+
+**Enrollment takes two proofs**: the code that `keys add` prints on the host, and
+the touch of an enrolled HARDWARE key. A device passkey never approves one. The
+touch is left out only for the first key of this host name, and with `--recover`,
+which is for a hardware key only and audited with the reason "recover". The touch
+is checked again at every later step (`Auth._check_authorized`), because the page
+decides which request it sends. The code is spent when it is accepted; what follows
+hangs on a grant, a random id that lives two minutes and dies with a failed step.
+
+**Roles.** `owner` exists only for a device passkey enrolled with `--device
+--owner`; that gives `chat --web-owner`. Everything else is `guest`, which gives
+`chat --guest`. A hardware key is always a guest, since it can be plugged into any
+machine. An unknown role is a guest in a session and damage in the store file. A
+credential without a `role` field comes from before roles and is read as `guest`.
+
+**User verification** is required for a device passkey, at enrollment and at each
+login, and not asked of a hardware key: possession of the key is the factor.
+
+**A counter that does not rise** refuses the login and marks the key; it does not
+revoke it. **No lockout of a key, and no global refusal**: both would let a
+stranger lock the owner out. Failures slow down one forwarded address. At the
+global cap the oldest challenge goes, and a flood only thins the audit log.
+
+**One sentence for a stranger, the reason in the audit log.** A refusal before the
+caller has proven anything does not say which check failed. Codes, challenges,
+grants and cookies never appear in a log, an audit record, an error or a command
+line. The child gets `session_id`, an opaque id that is not the cookie.
+
+**A login without an audit record does not happen.** When the store cannot be
+written, the login is refused.
+
+**The command line reaches a running server through the files only.** `check()`
+runs every few seconds: sessions of a revoked key end, and a changed
+`logout.json` (a new random mark at each `logout-all`) ends all of them. The
+server learns the current mark at its start, so an old one ends nothing. A store
+that cannot be read fails closed.
+
+**A window leaves the disk just before its audit record is written.** Ask
+`Store.why_closed`, which takes the lock, not the log directly.
+
+**The login page** has no inline script or style, loads nothing from another host,
+and puts text from the server into the page with `textContent` only. Each WebAuthn
+call hangs on its own click, because some browsers refuse one without.
+
+**textual-serve is pinned to one minor series** (`<1.2` in pyproject.toml; the
+exact version is in uv.lock). `serve.py` overrides its internals, so run the webui
+tests after every update of it, also within the series.
+
+Tests: `tests/test_webui*.py` and `tests/test_webauthn_verifier.py`.
+`tests/softkey.py` is a software key that signs real assertions. Not covered by
+any test: a real browser and a real key.

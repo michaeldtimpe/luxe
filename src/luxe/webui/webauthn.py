@@ -33,7 +33,11 @@ _OTHER_FORMATS = ("packed", "tpm", "android-key", "android-safetynet", "fido-u2f
 
 
 class Bad(Exception):
-    """The message is plain and safe to show."""
+    """The message is plain and safe to show. `reason` is for the audit log: a word from `store.REFUSAL_REASONS`."""
+
+    def __init__(self, message: str, reason: str = "other"):
+        super().__init__(message)
+        self.reason = reason
 
 
 class CounterBad(Bad):
@@ -204,13 +208,13 @@ def check_client_data(raw: bytes, kind: str, challenge: bytes, origin: str) -> N
     if not isinstance(d, dict) or not all(isinstance(d.get(k), str) for k in ("type", "challenge", "origin")):
         raise Bad("The browser's answer is malformed.")
     if d["type"] != kind:
-        raise Bad("The browser's answer has the wrong type.")
+        raise Bad("The browser's answer has the wrong type.", "bad-challenge")
     if not hmac.compare_digest(d["challenge"].encode("utf-8", "replace"), b64u_enc(challenge).encode()):
-        raise Bad("The key signed another challenge.")
+        raise Bad("The key signed another challenge.", "bad-challenge")
     if d["origin"] != origin:
-        raise Bad("The key was used on another origin.")
+        raise Bad("The key was used on another origin.", "wrong-origin")
     if d.get("crossOrigin", False) is not False:
-        raise Bad("The key was used inside another site's frame.")
+        raise Bad("The key was used inside another site's frame.", "wrong-origin")
 
 
 def parse_auth_data(b: bytes, rp_id: str, attested: bool, require_user_verification: bool = False) -> dict:
@@ -220,12 +224,12 @@ def parse_auth_data(b: bytes, rp_id: str, attested: bool, require_user_verificat
     if len(b) < 37:
         raise bad
     if not hmac.compare_digest(b[:32], hashlib.sha256(rp_id.encode()).digest()):
-        raise Bad("The key's answer is for another site.")
+        raise Bad("The key's answer is for another site.", "wrong-origin")
     flags, out, at = b[32], {"count": int.from_bytes(b[33:37], "big")}, 37
     if not flags & UP:
         raise Bad("The key was not touched.")
     if require_user_verification and not flags & UV:
-        raise Bad("The key did not verify the user (no PIN or biometric check).")
+        raise Bad("The key did not verify the user (no PIN or biometric check).", "no-user-verification")
     out.update(flags=flags, user_present=bool(flags & UP), user_verified=bool(flags & UV),
                backup_eligible=bool(flags & BE), backup_state=bool(flags & BS))
     if bool(flags & AT) != attested:
@@ -254,7 +258,8 @@ def cose_es256(k: object) -> tuple[int, int]:
             or not all(isinstance(k[i], bytes) and len(k[i]) == 32 for i in (-2, -3)):
         alg = k.get(3) if isinstance(k, dict) else None
         name = _OTHER_ALGORITHMS.get(alg) if isinstance(alg, int) else None
-        raise Bad("The key type is not supported (ES256 only)." + (f" This key offers {name}." if name else ""))
+        raise Bad("The key type is not supported (ES256 only)." + (f" This key offers {name}." if name else ""),
+                  "unsupported-key")
     x, y = int.from_bytes(k[-2], "big"), int.from_bytes(k[-3], "big")
     if not on_curve(x, y):
         raise Bad("The public key is not on the curve.")
@@ -271,7 +276,7 @@ def verify_registration(attestation: bytes, client: bytes, challenge: bytes, ori
     if isinstance(fmt, str) and fmt != "none":
         shown = f'"{fmt}"' if fmt in _OTHER_FORMATS else "of another kind"
         raise Bad(f'Unsupported attestation format {shown}: only "none" is accepted, so self-attestation is '
-                  "refused too.")
+                  "refused too.", "unsupported-key")
     if not isinstance(a, dict) or set(a) != {"fmt", "attStmt", "authData"} or a["fmt"] != "none" \
             or a["attStmt"] != {} or not isinstance(a["authData"], bytes):
         raise Bad("The attestation is not of the kind that was asked for.")
@@ -286,7 +291,7 @@ def verify_assertion(auth: bytes, client: bytes, sig: bytes, cred: dict, challen
     check_client_data(client, "webauthn.get", challenge, origin)
     got = parse_auth_data(auth, rp_id, False, require_user_verification)
     if not p256_verify(cred["x"], cred["y"], auth + hashlib.sha256(client).digest(), sig):
-        raise Bad("The signature is not valid.")
+        raise Bad("The signature is not valid.", "bad-signature")
     if cred["count"] and got["count"] and got["count"] <= cred["count"]:
         raise CounterBad("The key's signature counter did not go up. The key may have been copied.")
     return got

@@ -206,12 +206,17 @@ never touches this module.
 - Multi-slot fan-out activates ONLY on explicit `configs/chat.yaml` `slots:` —
   the sanctioned, opt-in exception to luxe.sdd "no per-task model selection",
   scoped to this front-end
-- `luxe webui` (cli/webui.py, trial) binds 127.0.0.1 ONLY, with no option for
-  another host: textual-serve has no login and the page is a live session with
-  `/write` and `/bash`. It also refuses a websocket whose Origin is neither the
-  loopback URL nor `--public-url` (any web page could otherwise drive the
-  session). The served child's startup notices go to stderr: textual-serve
-  needs its marker within the first 10 stdout lines
+- `luxe webui` (cli/webui.py + `luxe/webui/`, rules in webui.sdd; trial) has TWO
+  listeners, both on 127.0.0.1 ONLY, with no option for another host. The local
+  port has no login and its page is a live session with `/write` and `/bash`, so
+  it refuses a request that came through a proxy. The gated port exists only
+  with `--public-url`, denies every route by default, and runs `chat --guest` or
+  `chat --web-owner`, chosen by the role of the key that logged in. Both refuse a
+  websocket whose Origin is not their own URL (any web page could otherwise
+  drive the session); the gated one also refuses a missing Origin. The server
+  overrides internals of textual-serve, so that package is pinned to `<1.2`.
+  The served child's startup notices go to stderr: textual-serve needs
+  its marker within the first 10 stdout lines
 - `luxe code` is the same engine as `luxe chat` with a POSTURE preset (shared
   body `cli._run_interactive`; option surfaces must not drift — one
   `_shared_chat_options` list): it REQUIRES a project (resolve.kind "none" →

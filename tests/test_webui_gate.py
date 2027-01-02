@@ -593,7 +593,9 @@ def test_guest_command_carries_the_session_id_and_never_the_token(rig, guest_fla
     asyncio.run(go())
 
 
-def test_owner_role_is_refused_with_its_reason_and_starts_nothing(rig):
+def test_owner_role_is_refused_while_chat_has_no_such_session(rig, monkeypatch):
+    monkeypatch.setattr(cli, "_has_web_owner_flag", lambda: False)
+
     async def go():
         async with rig(role_for=lambda record: "owner",
                        command_for=cli._gated_session_command) as r:
@@ -602,6 +604,16 @@ def test_owner_role_is_refused_with_its_reason_and_starts_nothing(rig):
             assert not r.children() and "children=0" in repr(r.sessions)
 
     asyncio.run(go())
+
+
+def test_owner_command_is_one_that_chat_accepts():
+    sessions = Sessions()
+    record = sessions.lookup(sessions.issue("cred", "device", "owner"))
+    argv = shlex.split(cli._gated_session_command(record, serve.role_of(record), ("--keep-loaded",)))
+    assert argv[4:] == ["chat", "--web-owner", "--guest-ref", record.session_id, "--keep-loaded"]
+    params = cli.chat_cmd.make_context("chat", argv[5:]).params
+    assert params["web_owner"] is True and not params["guest"]
+    cli._check_child_starts(params)
 
 
 @pytest.mark.parametrize("role", ["admin", "OWNER", "", None, ["owner"], KeyError("x")])
@@ -638,7 +650,10 @@ def test_the_gated_port_refuses_to_start_without_the_guest_flag(monkeypatch):
 
 
 def test_arguments_cannot_undo_the_guest_session(guest_flag, monkeypatch):
-    cli._check_gated_command(("--ephemeral",))
+    cli._check_gated_command(("--keep-loaded",))
+    for extra in (("--web-owner",), ("--ephemeral",), ("--write",), ("--mcp", "x"), ("-p", "hi")):
+        with pytest.raises(click.UsageError, match="after `--`"):
+            cli._check_gated_command(extra)
     with pytest.raises(click.UsageError, match="undo"):
         cli._check_gated_command(("--guest-ref", "other"))
     monkeypatch.setenv(cli.WITHOUT_GUEST, "1")  # does nothing once the flag exists
@@ -841,11 +856,11 @@ def test_one_port_in_use_is_exit_1_and_nothing_listens(taken):
 
 
 @pytest.mark.parametrize("no_local", [False, True])
-def test_the_real_command_serves_and_stops(no_local):
+def test_the_real_command_serves_and_stops(no_local, tmp_path):
     local, gated = free_port(), free_port()
     p = _command("--public-url", "https://chat.example.com", "--port", str(local), "--gated-port",
-                 str(gated), *(["--no-local"] if no_local else []), "--", "--ephemeral",
-                 **{cli.WITHOUT_GUEST: "1"})
+                 str(gated), *(["--no-local"] if no_local else []), "--", "--keep-loaded",
+                 HOME=str(tmp_path), **{cli.WITHOUT_GUEST: "1"})
     try:
         end = time.monotonic() + 60
         while not _listening(gated):

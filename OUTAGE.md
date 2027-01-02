@@ -94,9 +94,9 @@ and `/repair` are the explicit forms. One restart per 5 min, local brew only.
 
 ```
 ~/.luxe/sessions/<id>/debug.log        # always-on DEBUG log; tool dispatch, retries, ctx%
-~/.luxe/sessions/<id>/transcript.jsonl # turns, incl. kind="error" records for failed ones
-~/.luxe/sessions/<id>/transcript.md    # after /export
+~/.luxe/sessions/<id>/transcript.jsonl # turns, incl. kind="error" for failed ones; .md after /export
 ~/.luxe/runs/<run_id>/events.jsonl     # per-step tool_call events
+~/.luxe/webui/audit.jsonl              # luxe webui: logins, refusals, enrollments (keys: credentials.json)
 ```
 
 Headless diagnosis (no TUI, pipes fine into a log):

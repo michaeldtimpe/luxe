@@ -20,6 +20,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import click
+from click.core import ParameterSource
 
 from luxe.cli._common import console, main
 from luxe.cli.chat import chat_cmd, code_cmd
@@ -71,6 +72,10 @@ def _has_guest_flag() -> bool:
     return any("--guest" in p.opts for p in chat_cmd.params)
 
 
+def _has_web_owner_flag() -> bool:
+    return any("--web-owner" in p.opts for p in chat_cmd.params)
+
+
 def _gated_session_command(record, role: str, extra: tuple[str, ...] = ()) -> str:
     """The command line behind one page of the GATED port, chosen by role.
 
@@ -78,14 +83,17 @@ def _gated_session_command(record, role: str, extra: tuple[str, ...] = ()) -> st
     reference the child gets; the cookie token is not in the record and must
     never be on a command line, which every local user can read."""
     if role == "owner":
-        raise NotImplementedError("owner-device sessions are not built yet")
+        if not _has_web_owner_flag():
+            raise NotImplementedError("owner-device sessions are not built yet")
+        return _session_command("chat", None, ("--web-owner", "--guest-ref", record.session_id, *extra))
     guest = ("--guest", "--guest-ref", record.session_id) if _has_guest_flag() else ()
     return _session_command("chat", None, (*guest, *extra))
 
 
 def _check_gated_command(extra: tuple[str, ...]) -> None:
     """The gated port must not ship before the guest posture: refuse to start
-    unless the command it would run really is a guest session."""
+    unless the command it would run really is a guest session. The same for
+    an owner device's command, once `luxe chat` has that flag."""
     if not _has_guest_flag():
         if os.environ.get(WITHOUT_GUEST) == "1":
             return
@@ -95,8 +103,27 @@ def _check_gated_command(extra: tuple[str, ...]) -> None:
             "included.")
     ref = "0" * 16
     ctx = chat_cmd.make_context("chat", ["--guest", "--guest-ref", ref, *extra])
-    if ctx.params.get("guest") is not True or ctx.params.get("guest_ref") != ref:
+    if (ctx.params.get("guest") is not True or ctx.params.get("guest_ref") != ref
+            or ctx.params.get("web_owner")):
         raise click.UsageError("the arguments after `--` undo the guest session")
+    _check_child_starts(ctx.params)
+    if _has_web_owner_flag():
+        ctx = chat_cmd.make_context("chat", ["--web-owner", "--guest-ref", ref, *extra])
+        if ctx.params.get("web_owner") is not True or ctx.params.get("guest_ref") != ref:
+            raise click.UsageError("the arguments after `--` undo the owner device's session")
+        _check_child_starts(ctx.params)
+
+
+def _check_child_starts(params: dict) -> None:
+    """What `luxe chat` itself would refuse (`--guest` with `--write`), said
+    now: otherwise the server starts and every page of it is dead."""
+    from luxe.chat.launch import _check_posture
+
+    try:
+        _check_posture(params, params.get("print_prompt"))
+    except click.UsageError as e:
+        raise click.UsageError(
+            f"the arguments after `--` do not work with --public-url: {e.message}") from None
 
 
 def _guard_origin(server, port: int, public_url: str | None) -> None:
@@ -122,7 +149,23 @@ def _guard_origin(server, port: int, public_url: str | None) -> None:
     server.handle_websocket = handle_websocket
 
 
-@main.command(name="webui")
+ADMIN = ("keys", "logout-all", "check")
+
+
+def _run_admin(ctx: click.Context, words: tuple[str, ...]) -> None:
+    """`luxe webui keys ...` and its neighbors, in luxe/webui/commands.py."""
+    given = [p.opts[0] for p in ctx.command.params if p.name != "extra"
+             and ctx.get_parameter_source(p.name) is ParameterSource.COMMANDLINE]
+    if given:
+        raise click.UsageError(f"{given[0]} is for the server, not for `{words[0]}`")
+    from luxe.webui.commands import admin
+
+    with admin.make_context("webui", list(words), parent=ctx.parent) as sub:
+        admin.invoke(sub)
+
+
+# Options end at the first other word, so that `keys add --label x` keeps its own.
+@main.command(name="webui", context_settings={"allow_interspersed_args": False})
 @click.option("--port", type=click.IntRange(1, 65535), default=DEFAULT_PORT,
               show_default=True,
               help="Loopback port for a browser on this host. No login.")
@@ -137,12 +180,21 @@ def _guard_origin(server, port: int, public_url: str | None) -> None:
               help="Serve `luxe code` instead of `luxe chat` on the local port.")
 @click.option("--repo", default=None, help="Passed to the local port's session.")
 @click.argument("extra", nargs=-1, type=click.UNPROCESSED)
-def webui_cmd(port: int, public_url: str | None, gated_port: int | None,
+@click.pass_context
+def webui_cmd(ctx: click.Context, port: int, public_url: str | None, gated_port: int | None,
               no_local: bool, use_code: bool, repo: str | None,
               extra: tuple[str, ...]):
     """Use `luxe chat` / `luxe code` from a browser (trial). Loopback only.
 
-    Arguments after `--` go to the session: `luxe webui -- --ephemeral`."""
+    Arguments after `--` go to the session: `luxe webui -- --ephemeral`.
+
+    \b
+    The gated port's login:
+      luxe webui keys add --label NAME   enroll a key (also: list, revoke)
+      luxe webui logout-all              end every login
+      luxe webui check PUBLIC_URL        does the proxy reach the right port?"""
+    if extra and extra[0] in ADMIN:
+        return _run_admin(ctx, extra)
     try:
         import textual_serve.server  # noqa: F401
     except ImportError:
@@ -181,13 +233,15 @@ def webui_cmd(port: int, public_url: str | None, gated_port: int | None,
     if public_url:
         store = Store()
         try:
-            store.load()
+            enrolled = store.load().values()
         except StoreError as e:
             click.echo(f"cannot serve: {e}", err=True)
             sys.exit(1)
         gated = {"command_for": lambda record, role: _gated_session_command(record, role, extra),
                  "gated_port": gated_port, "site": parse_public_url(public_url),
                  "store": store}
+        site = gated["site"]
+        usable = sum(c.rp_id == site.rp_id for c in enrolled)
     ui = serve.WebUI(local_command=None if no_local else _session_command(sub, repo, extra),
                      port=port, **gated)
     try:
@@ -205,6 +259,12 @@ def webui_cmd(port: int, public_url: str | None, gated_port: int | None,
     if public_url:
         say(f"public URL: {public_url}, with a login. The reverse proxy must "
             f"forward it to http://{HOST}:{gated_port}")
+        if usable < len(enrolled):
+            say(f"{len(enrolled) - usable} enrolled keys are for another host name and do not "
+                f"work for {site.rp_id}.")
+        if not usable:
+            say("Nobody can log in yet: no key is enrolled for this name. Run in another "
+                "terminal: luxe webui keys add --label NAME")
         if not _has_guest_flag():
             say(f"DEVELOPMENT ONLY ({WITHOUT_GUEST}=1): the gated port serves the "
                 "FULL posture, /write and /bash included.")

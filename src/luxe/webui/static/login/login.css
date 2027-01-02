@@ -1,3 +1,11 @@
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -6,12 +14,65 @@ body {
   justify-content: center;
   background: #0c181f;
   color: rgba(255, 255, 255, 0.95);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace;
 }
 
 main {
+  width: 100%;
   max-width: 32em;
-  padding: 32px;
+  padding: 24px;
   background: #12232d;
-  text-align: center;
+}
+
+h1,
+h2 {
+  margin: 0 0 12px;
+  font-size: 1.25em;
+}
+
+h2 {
+  margin-top: 28px;
+  font-size: 1em;
+}
+
+p {
+  overflow-wrap: anywhere;
+}
+
+.bad {
+  color: #ffb4a9;
+}
+
+label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+input,
+button {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  font: inherit; /* 16px or more, or a phone zooms into the field */
+  color: inherit;
+  border: 1px solid #4b6b7c;
+  border-radius: 4px;
+  background: #0c181f;
+}
+
+button {
+  background: #1f4a60;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid #8fd3f4;
+  outline-offset: 2px;
 }

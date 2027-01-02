@@ -30,6 +30,7 @@ from textual_serve.app_service import AppService
 from textual_serve.server import Server, to_int
 
 from luxe.webui import gate
+from luxe.webui.auth import Auth
 from luxe.webui.sessions import SessionRecord, Sessions
 from luxe.webui.store import Store, StoreError
 
@@ -58,9 +59,9 @@ CommandFor = Callable[[SessionRecord, str], str]  # (record, role) -> the child'
 RoleFor = Callable[[SessionRecord], str]
 
 
-def everyone_is_a_guest(record: SessionRecord) -> str:
-    """The default `role_for`, until credentials carry a role."""
-    return "guest"
+def role_of(record: SessionRecord) -> str:
+    """The default `role_for`: what the credential was enrolled as."""
+    return record.role
 
 
 # --- logging ---
@@ -399,9 +400,8 @@ class LocalServer(_Listener):
 class GatedServer(_Listener):
     """`--gated-port`: what the reverse proxy reaches. Nothing but the login answers without a session.
 
-    For the login handlers (slice 7): `sessions`, `store` and `site` (`site.rp_id`, `site.origin`) are
-    attributes, `auth_routes` is where their routes go, and `log_in` / `end_*` do the cookie and the
-    sockets. Call all of it from the event loop.
+    The ceremonies are in `auth.py`; `log_in` / `end_*` here do the cookie and the sockets. Call all of
+    it from the event loop. Without a `store` (tests) there is no login, only what `log_in` is given.
     """
 
     name = "gated"
@@ -409,7 +409,7 @@ class GatedServer(_Listener):
     downloads = False
 
     def __init__(self, command_for: CommandFor, port: int, *, site: gate.PublicSite,
-                 sessions: Sessions, store: Store | None, role_for: RoleFor = everyone_is_a_guest,
+                 sessions: Sessions, store: Store | None, role_for: RoleFor = role_of,
                  check_seconds: float = CHECK_SECONDS):
         super().__init__("", port)  # no fixed command: each session gets its own
         self.command_for, self.role_for = command_for, role_for
@@ -418,6 +418,9 @@ class GatedServer(_Listener):
         self.check_seconds = check_seconds
         self._seen: set[str] = set()  # credentials that may have a live session
         self._store_failed = False
+        self._logout_mark: str | None = None
+        self._checking = asyncio.Lock()
+        self.auth = None if store is None else Auth(self, store)
         self._watcher: asyncio.Task[None] | None = None
 
     def _websocket_url(self, request: web.Request) -> str:
@@ -429,7 +432,8 @@ class GatedServer(_Listener):
         """Everything under `/auth/`. These answer WITHOUT a session, so each handler decides for
         itself; `request[gate.SESSION]` is the live record or None, and a POST that gets here has
         passed the Origin, header and size rules, with its JSON object in `request[gate.BODY]`."""
-        return [web.post("/auth/logout", self.handle_logout)]
+        return [web.post("/auth/logout", self.handle_logout),
+                *(self.auth.routes() if self.auth is not None else ())]
 
     async def _make_app(self) -> web.Application:
         # Not super(): its routes include /download and a browsable /static.
@@ -464,12 +468,15 @@ class GatedServer(_Listener):
 
     # --- sessions ---
 
-    def log_in(self, response: web.StreamResponse, *, credential_id: str, kind: str) -> None:
+    def log_in(self, response: web.StreamResponse, *, credential_id: str, kind: str,
+               role: str = "guest") -> str:
         """Start a session and put its cookie on `response`. Always a new token; the one the browser
-        came with is never adopted. Raises `SessionLimitError`. Verify and save the counter FIRST."""
-        token = self.sessions.issue(credential_id, kind)
+        came with is never adopted. Raises `SessionLimitError`. Verify and save the counter FIRST.
+        The token is returned only for `end_session`."""
+        token = self.sessions.issue(credential_id, kind, role)
         self._seen.add(credential_id)
         gate.set_session_cookie(response, token)
+        return token
 
     def end_session(self, token: str | None) -> None:
         self._close_sockets(self.sessions.revoke(token))
@@ -488,22 +495,30 @@ class GatedServer(_Listener):
                     sock.end(SESSION_ENDED, "log in again")
 
     async def check(self) -> None:
-        """Close what has expired, and every session whose credential is no longer in the store (the
-        command line may have revoked it in another process)."""
+        """Close what has expired, every session whose credential is no longer in the store (the command
+        line may have revoked it in another process), and all of them after a `logout-all`."""
         self._close_sockets(self.sessions.expire_due())
-        if self.store is None or not self._seen:
+        if self.store is None:
             return
+        async with self._checking:  # two at once could compare with each other's older mark
+            await self._check_store(self.store)
+
+    async def _check_store(self, store: Store) -> None:
         # Taken before the read: a credential enrolled during it must not look revoked.
         seen = set(self._seen)
         try:
-            known = await asyncio.to_thread(self.store.load)
+            mark = await asyncio.to_thread(store.logout_mark)
+            known = await asyncio.to_thread(store.load) if seen else {}
         except StoreError:
             if not self._store_failed:
-                log.error("the credential file cannot be trusted or read: revocations from the "
-                          "command line are not seen until it is repaired")
+                log.error("the login store cannot be trusted or read: revocations and logout-all "
+                          "from the command line are not seen until it is repaired")
             self._store_failed = True
             return
         self._store_failed = False
+        if mark != self._logout_mark:
+            self._logout_mark = mark
+            self.end_all()
         for credential_id in seen - set(known):
             self._seen.discard(credential_id)
             self.end_credential(credential_id)
@@ -517,6 +532,7 @@ class GatedServer(_Listener):
                 log.exception("the session check failed")
 
     async def on_startup(self, app: web.Application) -> None:
+        await self.check()  # learns the current logout mark while there is no session to end
         self._watcher = asyncio.create_task(self._watch())
 
     async def on_shutdown(self, app: web.Application) -> None:
@@ -580,7 +596,7 @@ class WebUI:
     def __init__(self, *, local_command: str | None, port: int,
                  command_for: CommandFor | None = None, gated_port: int = 0,
                  site: gate.PublicSite | None = None, sessions: Sessions | None = None,
-                 store: Store | None = None, role_for: RoleFor = everyone_is_a_guest,
+                 store: Store | None = None, role_for: RoleFor = role_of,
                  check_seconds: float = CHECK_SECONDS):
         if command_for is not None and site is None:
             raise ValueError("the gated port needs the public site")

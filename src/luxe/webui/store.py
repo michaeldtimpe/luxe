@@ -8,6 +8,7 @@ Everything lives in `<luxe home>/webui/` (folder 0700, files 0600):
     window.json       the open enrollment window, if there is one. A salted hash of the code, never the code.
     audit.jsonl       append-only, one record per line. The public interface has no free-text field, so chat
                       text, cookies, codes and challenges have no way in.
+    logout.json       changes when `luxe webui logout-all` runs; a running server sees that and ends every session.
     lock              the flock target. Empty, never removed.
 
 These are service state, not records of a chat, so `luxe.ephemeral` does not apply to them.
@@ -42,27 +43,29 @@ from luxe.paths import luxe_home
 from luxe.webui.webauthn import Bad, b64u_dec, on_curve
 
 KINDS = ("hardware", "device")
+ROLES = ("guest", "owner")
 WINDOW_TTL_S = 600
 MAX_TTL_S = 3600
 MAX_WRONG_CODES = 5
 
 CREDENTIALS, WINDOW, AUDIT, LOCK = "credentials.json", "window.json", "audit.jsonl", "lock"
+LOGOUT = "logout.json"
 
 # Everything an audit record can hold. `reason` is always a word from a fixed set.
-AUDIT_KEYS = ("time", "event", "credential_id", "label", "kind", "forwarded_for", "reason")
+AUDIT_KEYS = ("time", "event", "credential_id", "label", "kind", "role", "forwarded_for", "reason")
 AUDIT_EVENTS = ("login", "refusal", "enrollment", "revocation", "window_opened", "window_closed",
-                "window_failed", "counter_warning")
+                "window_failed", "counter_warning", "logout_all")
 # Events a caller reports; the store writes the others itself, next to the change they describe.
 CALLER_EVENTS = ("login", "refusal")
 REFUSAL_REASONS = ("unknown-credential", "bad-signature", "bad-challenge", "wrong-origin", "wrong-kind",
-                   "no-user-verification", "unsupported-key", "window", "rate-limited", "store", "other")
+                   "no-user-verification", "unsupported-key", "counter", "window", "rate-limited", "store", "other")
 
 # 12 characters of 5 bits. No I, L, O or U, so a code survives being read aloud and retyped.
 _CODE_CHARS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _CODE_LEN = 12
 
 _MAX_FILE = 1 << 20
-_TEMP = re.compile(r"\.(?:credentials|window)\.json\.[0-9a-f]{16}\.tmp")
+_TEMP = re.compile(r"\.(?:credentials|window|logout)\.json\.[0-9a-f]{16}\.tmp")
 _RP_ID = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?")
 _TIME = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -110,6 +113,7 @@ class Credential:
     rp_id: str
     enrolled_at: str        # UTC, like 2027-01-01T12:00:00Z
     clone_warning_at: str | None = None     # the latest login whose counter did not rise
+    role: str = "guest"     # what a login with it opens; "owner" only for the owner's own devices
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,7 @@ class Window:
     recover: bool           # the code alone is the authority: first key, or the only key is lost
     expires_at: float       # wall clock
     attempts_left: int
+    role: str = "guest"     # the role the enrolled credential will have
 
 
 @dataclass(frozen=True)
@@ -272,6 +277,11 @@ def _is_counter(v: object) -> bool:
     return type(v) is int and 0 <= v < 1 << 32
 
 
+def _is_role(role: object, kind: object) -> bool:
+    """A roaming key says nothing about the machine it is plugged into, so only a device can be an owner's."""
+    return role == "guest" or (role == "owner" and kind == "device")
+
+
 def _check_credential(c: Credential) -> None:
     """ValueError unless every field is what the docstring of the module promises."""
     bad = [name for name, ok in (
@@ -283,6 +293,7 @@ def _check_credential(c: Credential) -> None:
         ("rp_id", isinstance(c.rp_id, str) and _RP_ID.fullmatch(c.rp_id) is not None),
         ("enrolled_at", _is_time(c.enrolled_at)),
         ("clone_warning_at", c.clone_warning_at is None or _is_time(c.clone_warning_at)),
+        ("role", _is_role(c.role, c.kind)),
     ) if not ok]
     if bad:
         raise ValueError("bad credential: " + ", ".join(bad))
@@ -371,6 +382,9 @@ class Store:
         """Every credential by id, in the order of enrollment. Empty only when there is no file.
 
         No lock: the file is replaced in one step, so a reader sees the old or the new one.
+
+        An entry written before roles existed has no `role` and is read as a guest. The file says "v": 1 as
+        before; the field gets into it with the next save. Any other missing, extra or bad field refuses.
         """
         if not self._check_folder():
             return {}
@@ -384,6 +398,7 @@ class Store:
                     or not isinstance(obj["credentials"], list):
                 raise ValueError("unknown layout")
             for entry in obj["credentials"]:
+                entry = {"role": "guest", **entry}
                 if set(entry) != {f.name for f in fields(Credential)}:
                     raise ValueError("unknown fields")
                 x, y = entry["x"], entry["y"]
@@ -403,16 +418,20 @@ class Store:
         _save_json(self.folder / CREDENTIALS, {"v": 1, "credentials": rows})
 
     def add(self, *, credential_id: str, x: int, y: int, counter: int, label: str, kind: str, rp_id: str,
-            forwarded_for: str | None = None) -> Credential:
-        """Enroll a key. ValueError for a bad field, DuplicateCredential for an id that is already there."""
-        cred = Credential(credential_id, x, y, counter, label, kind, rp_id, _iso(self._wall()))
+            role: str = "guest", recovered: bool = False, forwarded_for: str | None = None) -> Credential:
+        """Enroll a key. ValueError for a bad field, DuplicateCredential for an id that is already there.
+
+        `recovered` marks the audit record of a key that got in through a recovery window.
+        """
+        cred = Credential(credential_id, x, y, counter, label, kind, rp_id, _iso(self._wall()), role=role)
         _check_credential(cred)
         with self._locked():
             creds = self.load()
             if cred.id in creds:
                 raise DuplicateCredential("this key is already enrolled")
             self._save({**creds, cred.id: cred})
-            self._append("enrollment", cred=cred, forwarded_for=forwarded_for, saved="the key is enrolled")
+            self._append("enrollment", cred=cred, forwarded_for=forwarded_for, saved="the key is enrolled",
+                         reason="recover" if recovered else None)
         return cred
 
     def revoke(self, credential_id: str) -> Credential:
@@ -459,11 +478,12 @@ class Store:
     # ------------------------------------------------------------ the enrollment window
 
     def open_window(self, kind: str, label: str, ttl_s: float = WINDOW_TTL_S, *,
-                    recover: bool = False) -> OpenedWindow:
+                    recover: bool = False, role: str = "guest") -> OpenedWindow:
         """Let one key be enrolled within `ttl_s`. Any earlier window is void. Only the caller sees the code.
 
         `recover` marks a window whose code alone is enough, without the touch of an enrolled key. It is for
-        hardware keys only, because a device passkey can never authorize the next enrollment.
+        hardware keys only, because a device passkey can never authorize the next enrollment. `role` is what
+        the new credential gets: "owner" is for device passkeys only.
         """
         if kind not in KINDS or not _is_label(label):
             raise ValueError("bad kind or label")
@@ -471,6 +491,8 @@ class Store:
             raise ValueError("bad time limit")
         if recover and kind != "hardware":
             raise ValueError("a recovery window enrolls a hardware key")
+        if not _is_role(role, kind):
+            raise ValueError("only a device passkey can have the owner role")
         plain = "".join(secrets.choice(_CODE_CHARS) for _ in range(_CODE_LEN))
         code = "-".join(plain[i:i + 4] for i in range(0, _CODE_LEN, 4))
         salt = secrets.token_hex(16)
@@ -481,14 +503,14 @@ class Store:
             except StoreUntrusted:
                 old, replaced = None, True      # whatever it was, the rename below puts ours in its place
             wall, mono = self._wall(), self._mono()
-            row = {"v": 1, "id": secrets.token_hex(8), "kind": kind, "label": label, "recover": recover,
+            row = {"v": 1, "id": secrets.token_hex(8), "kind": kind, "label": label, "recover": recover, "role": role,
                    "salt": salt, "code_sha256": _hash_code(code, salt), "wrong_codes": 0,
                    "opened_mono": mono, "expires_mono": mono + ttl_s, "expires_at": wall + ttl_s}
             _save_json(self.folder / WINDOW, row)
             try:
                 if old is not None:
                     self._append("window_closed", window=old, reason="replaced")
-                self._append("window_opened", window=row)
+                self._append("window_opened", window=row, reason="recover" if recover else None)
             except AuditFailed:
                 self._remove_window()           # nobody will learn this code
                 raise
@@ -553,11 +575,24 @@ class Store:
             self._append("window_closed", window=row, reason="cancelled")
             return True
 
+    def why_closed(self, label: str) -> str | None:
+        """The reason in the last `window_closed` record for this label.
+
+        Under the lock: a window leaves the disk just before its record is written, and `peek_window` can
+        look between the two.
+        """
+        with self._locked():
+            records = self.read_audit().records
+        return next((r.get("reason") for r in reversed(records)
+                     if r.get("event") == "window_closed" and r.get("label") == label), None)
+
     def _read_window(self) -> dict[str, Any] | None:
         name = self.folder / WINDOW
         row = _read_json(name)
         if row is None:
             return None
+        if isinstance(row, dict):
+            row = {"role": "guest", **row}              # as in `load`
         number = lambda v: type(v) in (int, float)      # noqa: E731
         shape: dict[str, Callable[[Any], bool]] = {
             "v": lambda v: type(v) is int and v == 1,
@@ -565,12 +600,14 @@ class Store:
             "kind": lambda v: v in KINDS,
             "label": _is_label,
             "recover": lambda v: type(v) is bool,
+            "role": lambda v: v in ROLES,
             "salt": lambda v: isinstance(v, str) and re.fullmatch(r"[0-9a-f]{32}", v) is not None,
             "code_sha256": lambda v: isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) is not None,
             "wrong_codes": lambda v: type(v) is int and 0 <= v < MAX_WRONG_CODES,
             "opened_mono": number, "expires_mono": number, "expires_at": number,
         }
-        if not isinstance(row, dict) or set(row) != set(shape) or not all(ok(row[k]) for k, ok in shape.items()):
+        if not isinstance(row, dict) or set(row) != set(shape) \
+                or not all(ok(row[k]) for k, ok in shape.items()) or not _is_role(row["role"], row["kind"]):
             raise StoreUntrusted(f"{name} does not have the expected shape")
         return row
 
@@ -601,7 +638,31 @@ class Store:
     @staticmethod
     def _public(row: dict[str, Any]) -> Window:
         return Window(row["id"], row["kind"], row["label"], row["recover"], row["expires_at"],
-                      MAX_WRONG_CODES - row["wrong_codes"])
+                      MAX_WRONG_CODES - row["wrong_codes"], row["role"])
+
+    # ------------------------------------------------------------ logout-all
+
+    def end_all_sessions(self) -> None:
+        """Ask a running server to end every session. It compares `logout_mark` with the last one it saw.
+
+        The mark is random and nothing is read first, so this also works over a damaged file.
+        """
+        with self._locked():
+            _save_json(self.folder / LOGOUT, {"v": 1, "mark": secrets.token_hex(8)})
+            self._append("logout_all", saved="the sessions will end")
+
+    def logout_mark(self) -> str | None:
+        """Changes each time `end_all_sessions` runs. None when it never has. No lock, as for `load`."""
+        if not self._check_folder():
+            return None
+        name = self.folder / LOGOUT
+        obj = _read_json(name)
+        if obj is None:
+            return None
+        if not isinstance(obj, dict) or set(obj) != {"v", "mark"} or obj["v"] != 1 \
+                or not isinstance(obj["mark"], str) or not re.fullmatch(r"[0-9a-f]{16}", obj["mark"]):
+            raise StoreUntrusted(f"{name} does not have the expected shape")
+        return obj["mark"]
 
     # ------------------------------------------------------------ audit
 
@@ -627,9 +688,9 @@ class Store:
     def _append(self, event: str, *, cred: Credential | None = None, window: dict[str, Any] | None = None,
                 reason: str | None = None, forwarded_for: str | None = None, saved: str | None = None) -> None:
         """One line, then fsync. After a torn line (a crash in the middle) start on a fresh one."""
-        label, kind = (cred.label, cred.kind) if cred else (window["label"], window["kind"]) if window \
-            else (None, None)
-        values = (_iso(self._wall()), event, cred.id if cred else None, label, kind, _address(forwarded_for), reason)
+        about = (cred.label, cred.kind, cred.role) if cred else \
+            (window["label"], window["kind"], window["role"]) if window else (None, None, None)
+        values = (_iso(self._wall()), event, cred.id if cred else None, *about, _address(forwarded_for), reason)
         record = {k: v for k, v in zip(AUDIT_KEYS, values, strict=True) if v is not None}
         data = (json.dumps(record) + "\n").encode()
         name = self.folder / AUDIT

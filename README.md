@@ -285,29 +285,82 @@ The first Ctrl-C asks the turn to stop at its next token or tool step, and ends 
 ### Browser access (trial)
 
 `luxe webui` serves the same full-screen TUI to a browser (textual-serve), so a
-session can be used from a phone or another laptop. `--code` serves `luxe code`,
-`--repo DIR` says where, and arguments after `--` go to the session.
+session can be used from a phone or another laptop. It has two ports, both on
+`127.0.0.1` only, with no option to change that:
 
-**Warning: the page has no login.** Whoever reaches it gets a live session,
-including the `/write` and `/bash` toggles. The server binds `127.0.0.1` only,
-with no option to change that. To reach it from your own tailnet and nothing
-wider, proxy it with Tailscale (never `tailscale funnel`, which is public):
+| Port | For | Login | What a page gets |
+|---|---|---|---|
+| 8766 (`--port`) | a browser on this host | **none** | the full session, `/write` and `/bash` included |
+| 8767 (`--gated-port`), only with `--public-url` | your reverse proxy | security key or device passkey | a guest or owner-device session, see below |
+
+**Warning: the local port, 8766, has no login. Never point a proxy at it.**
+`--code` serves `luxe code` there, `--repo DIR` says where, and arguments after
+`--` go to the session. `--no-local` leaves that port out.
+
+To use it from other devices, let an HTTPS reverse proxy on this host forward to
+the gated port and keep the public `Host` header. With Tailscale (never
+`tailscale funnel`, which is public):
 
 ```bash
-tailscale serve --bg --https=8443 http://127.0.0.1:8766
-luxe webui --port 8766 --public-url https://<machine>.<tailnet>.ts.net:8443
+tailscale serve --bg --https=8443 http://127.0.0.1:8767
+luxe webui --public-url https://chat.example.com:8443
+luxe webui check https://chat.example.com:8443    # does the proxy reach the right port?
 ```
 
-luxe never runs tailscale. Everyone your tailnet's access rules let through has
-the session.
+luxe never runs the proxy. Keys belong to the host name in `--public-url`: after
+a change of name, enroll them again.
+
+**Enroll the first key.** In a second terminal on the host, while the server runs:
+
+```bash
+luxe webui keys add --label blue-key
+```
+
+It prints a one-time code, good for 10 minutes. Open `<public URL>/login` in the
+browser that will use the key, type the code, and touch the key. After that the
+login is one touch. Every further key needs a new code **and** the touch of an
+enrolled security key:
+
+```bash
+luxe webui keys add --label spare             # another security key
+luxe webui keys add --device --label phone    # a passkey of that device (Touch ID, Face ID, PIN)
+luxe webui keys add --device --owner --label laptop
+luxe webui keys add --recover --label new     # every key lost: the code alone is enough
+luxe webui keys list
+luxe webui keys revoke <id>                   # the start of the id is enough
+luxe webui logout-all                         # end every login, within seconds
+```
+
+Enroll two security keys, so that one can be lost.
+
+| Role | Who gets it | Session |
+|---|---|---|
+| guest | every security key, and a device enrolled without `--owner` | fixed read-only chat |
+| owner | a device enrolled with `--device --owner` | your own session without `/write`, `/bash` and what else changes the host |
+
+A security key is always a guest, because it can be plugged into any machine.
+
+A login lasts 12 hours, and ends after 2 hours with no open page. Logins live in
+memory: a restart of the server ends them all. Keys, and an audit log of logins,
+refusals and enrollments, are in `~/.luxe/webui/`.
+
+What this does not protect against:
+
+- A security key has no screen. It cannot show what a touch is for; the page you
+  are on says so, and your browser checks the host name.
+- A stolen login cookie works until its session ends. `logout-all` ends it.
+- Whoever has your account on the host can add a key, or use the local port.
+- The guest session is a limit inside luxe, not an operating system sandbox.
+- Only ES256 keys work, which every current FIDO2 key supports.
+
+Also good to know:
 
 - Each tab is its own session. A project can be open in only one at a time (the
   repo lock): a second tab on it stays on the loading screen, and the reason
   appears in the server's terminal when that tab is closed.
 - Closing the tab or losing the connection (a sleeping phone) ends that session
-  after about 20 s at most. `--resume <id>` or `/resume` continues a saved one.
-- The page that textual-serve sends loads one font from Google Fonts, so each
-  visit makes a request to an outside host from the browser.
+  after about 20 s at most. On the local port, `--resume <id>` or `/resume`
+  continues a saved one.
 
 ### Chat commands
 

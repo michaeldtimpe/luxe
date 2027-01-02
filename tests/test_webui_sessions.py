@@ -77,6 +77,16 @@ def test_unknown_kind_is_refused():
     assert len(sessions) == 0
 
 
+@pytest.mark.parametrize("kind, role, got", [
+    ("device", "owner", "owner"), ("device", "guest", "guest"), ("hardware", "owner", "guest"),
+    ("device", "admin", "guest"), ("device", None, "guest"), ("device", ["owner"], "guest"),
+])
+def test_role_is_guest_unless_a_device_is_an_owner(kind, role, got):
+    sessions = table()
+    assert sessions.lookup(sessions.issue("cred-a", kind, role)).role == got
+    assert sessions.lookup(sessions.issue("cred-b", kind)).role == "guest"
+
+
 def test_the_table_does_not_store_the_token():
     sessions = table()
     token = sessions.issue("cred-a", "hardware")

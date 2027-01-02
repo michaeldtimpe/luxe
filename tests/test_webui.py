@@ -101,6 +101,18 @@ def test_command_is_this_interpreter_and_quotes(served, tmp_path, monkeypatch):
     assert echoed == expected
 
 
+@pytest.mark.parametrize("args, command", [
+    (("--", "--ephemeral"), ["chat", "--ephemeral"]),
+    (("--port", "9123", "--", "--resume", "abc"), ["chat", "--resume", "abc"]),
+    (("--", "--ref", "keys"), ["chat", "--ref", "keys"]),      # the name of a subcommand, after `--`
+])
+def test_session_arguments_still_parse(served, tmp_path, monkeypatch, args, command):
+    monkeypatch.chdir(tmp_path)
+    res = _run(*args)
+    assert res.exit_code == 0, res.output
+    assert shlex.split(served[0].command)[4:] == command
+
+
 def test_code_serves_luxe_code_on_the_cwd(served, tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("")
     monkeypatch.chdir(tmp_path)
