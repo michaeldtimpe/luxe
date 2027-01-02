@@ -14,6 +14,7 @@ from pathlib import Path
 from rich.markup import escape
 
 from luxe.chat.commands import CommandContext, CommandResult, _usage
+from luxe.chat.slots import TurnRefused
 from luxe.memory import project as project_mem
 
 
@@ -261,6 +262,10 @@ def _init(args, ctx: CommandContext) -> CommandResult:
     dry = "--dry-run" in args
     try:
         backend = ctx.slots.backend_for("chat")
+    except TurnRefused as e:
+        # Going on would send the request the gate refused, on a new Backend.
+        ctx.console.print(f"[red]✗ {escape(str(e))}[/]")
+        return CommandResult(handled=True)
     except Exception:
         backend = None
     result = brief_mod.run_init(ctx.session.repo_path, ctx.slots.cfg,

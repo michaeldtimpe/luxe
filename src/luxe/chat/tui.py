@@ -46,6 +46,7 @@ from luxe.chat.controller import (
     initial_status,
     mcp_only_summary,
     model_origin_notice,
+    start_memory_notice,
     profile_notice_markup,
     recorded_notice_markup,
 )
@@ -456,7 +457,10 @@ class ChatApp(App):
             log.write(hint)
         # Model provenance (local disk / network volume / remote host), stated
         # once — same notice the line REPL prints.
+        memory_notice = start_memory_notice(self.slots)
         log.write(model_origin_notice(self.slots, self.status))
+        if (memory := memory_notice()):
+            log.write(memory)
         # web + bash from the first turn: the same one-line warning the line
         # REPL prints and the /web, /write, /bash toggles print (chat.sdd).
         if (fx_notice := fetch_execute_notice_markup(self.session)):
@@ -980,9 +984,9 @@ class TuiSink:
     def turn_starting(self) -> None:
         self._app._call_ui(self._app._reset_gen)
 
-    def refused(self, text: str) -> None:
-        # HARD spend cap (billable backends only), same rule as the line REPL:
-        # refused BEFORE dispatch, never mid-turn, naming the raise command.
+    def refused(self, text: str, kind: str = "spend_cap") -> None:
+        # The spend cap or the server-memory gate, same rule as the line REPL:
+        # refused BEFORE dispatch, never mid-turn, naming what to do.
         self._app._call_ui(self._app.write, Text(f"✗ {text}", style="red"))
 
     def on_tool_start(self, command: str) -> None:

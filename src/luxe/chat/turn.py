@@ -27,6 +27,7 @@ from luxe.chat import guard, mcptools, refs, research as research_mod
 from luxe.chat import modelcaps, posture
 from luxe.chat.render import compose_answer, raise_if_cancelled, strip_leaked_reasoning
 from luxe.chat.session import ChatTurn, TurnCarry, TurnUndo
+from luxe.chat.slots import TurnRefused
 from luxe.chat.undostore import NONE, WRITE_TOOLS, Uncovered
 from luxe.config import RoleConfig
 from luxe.memory import session as session_store
@@ -347,7 +348,12 @@ def prepare_turn(message, session, slots, cfg, languages, infer,
                 and not read_only_turn and not session.mcp_only
                 and not session.guest)
 
-    backend = slots.backend_for(slot)
+    try:
+        slots.expect_turn(num_ctx=session.num_ctx_override or 0, cancel=cancel)
+        backend = slots.backend_for(slot)
+    except TurnRefused:
+        session.pinned_slot = pinned       # nothing about this turn happened
+        raise
     # After backend_for, which may have degraded: the role carries the step
     # limit of the model this turn really runs.
     base_role = slots.role_for(slot)
