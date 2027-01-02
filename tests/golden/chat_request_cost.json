@@ -1,0 +1,360 @@
+{
+  "configuration": {
+    "config": "configs/chat.yaml",
+    "message": "hello",
+    "site_file": "none",
+    "project": "none",
+    "model_vision": false,
+    "web": "off, except in chat+web",
+    "mcp": "none attached (the unattached servers in configs/mcp.yaml are still named by the session guide)",
+    "surfaces": {
+      "chat": "read-only",
+      "code": "write on, bash on (unrestricted); no project, so not literally `luxe code`, which requires one",
+      "chat+web": "read-only, /web on"
+    }
+  },
+  "host_dependent": [
+    {
+      "what": "read_pdf, ocr_image, ocr_pdf_page, image_info",
+      "pinned_as": "present",
+      "reason": "offered only with pypdf or pdftotext, tesseract, pdftoppm, Pillow; a machine without them sends fewer tools"
+    },
+    {
+      "what": "view_image, view_pdf_page",
+      "pinned_as": "absent",
+      "reason": "only for a local server that reports the model takes images (view_pdf_page also needs pdftoppm)"
+    },
+    {
+      "what": "web_search, web_answer",
+      "pinned_as": "present",
+      "reason": "each only when its own search API key resolves"
+    },
+    {
+      "what": "web_page",
+      "pinned_as": "present",
+      "reason": "only when a headless browser can launch"
+    },
+    {
+      "what": "web_capture (and the web_fetch hint that names it)",
+      "pinned_as": "absent",
+      "reason": "needs a site file naming an installed capture program"
+    },
+    {
+      "what": "PLANEPROXY_HINT",
+      "pinned_as": "absent",
+      "reason": "only on a machine that has the tunnel tool installed (the planeproxy_diag tool itself is always sent)"
+    },
+    {
+      "what": "site guidance, host model profile",
+      "pinned_as": "absent",
+      "reason": "come from the private site file; a profile can change the model, and so the persona's length"
+    }
+  ],
+  "not_in_configuration": [
+    "bm25_search and find_symbol (offered only with a project index)",
+    "GIT_WORKFLOW_HINT (write mode in a git repo), project memory, .sdd contracts, history, ledger, attachments",
+    "MCP and --ref tools"
+  ],
+  "surfaces": {
+    "chat": {
+      "system_prompt_chars": 954,
+      "first_user_message_chars": 2528,
+      "hints": {
+        "NO_PROJECT_CHAT_HINT": 590,
+        "READ_ONLY_CHAT_HINT": 551,
+        "session_guide": 527
+      },
+      "tools": [
+        {
+          "name": "read_file",
+          "chars": 407
+        },
+        {
+          "name": "list_dir",
+          "chars": 251
+        },
+        {
+          "name": "glob",
+          "chars": 239
+        },
+        {
+          "name": "grep",
+          "chars": 326
+        },
+        {
+          "name": "git_diff",
+          "chars": 411
+        },
+        {
+          "name": "git_log",
+          "chars": 314
+        },
+        {
+          "name": "git_show",
+          "chars": 235
+        },
+        {
+          "name": "lint",
+          "chars": 232
+        },
+        {
+          "name": "typecheck",
+          "chars": 243
+        },
+        {
+          "name": "security_scan",
+          "chars": 253
+        },
+        {
+          "name": "deps_audit",
+          "chars": 182
+        },
+        {
+          "name": "update_ledger",
+          "chars": 834
+        },
+        {
+          "name": "net_probe",
+          "chars": 702
+        },
+        {
+          "name": "planeproxy_diag",
+          "chars": 969
+        },
+        {
+          "name": "claude_code_diag",
+          "chars": 1126
+        },
+        {
+          "name": "read_pdf",
+          "chars": 628
+        },
+        {
+          "name": "ocr_image",
+          "chars": 365
+        },
+        {
+          "name": "ocr_pdf_page",
+          "chars": 465
+        },
+        {
+          "name": "image_info",
+          "chars": 347
+        }
+      ],
+      "tool_count": 19,
+      "tool_schema_chars": 8529,
+      "total_chars": 12011,
+      "estimated_tokens": 3002
+    },
+    "code": {
+      "system_prompt_chars": 954,
+      "first_user_message_chars": 1975,
+      "hints": {
+        "NO_PROJECT_CHAT_HINT": 590,
+        "session_guide": 527
+      },
+      "tools": [
+        {
+          "name": "read_file",
+          "chars": 407
+        },
+        {
+          "name": "list_dir",
+          "chars": 251
+        },
+        {
+          "name": "glob",
+          "chars": 239
+        },
+        {
+          "name": "grep",
+          "chars": 326
+        },
+        {
+          "name": "write_file",
+          "chars": 523
+        },
+        {
+          "name": "edit_file",
+          "chars": 508
+        },
+        {
+          "name": "git_diff",
+          "chars": 411
+        },
+        {
+          "name": "git_log",
+          "chars": 314
+        },
+        {
+          "name": "git_show",
+          "chars": 235
+        },
+        {
+          "name": "lint",
+          "chars": 232
+        },
+        {
+          "name": "typecheck",
+          "chars": 243
+        },
+        {
+          "name": "security_scan",
+          "chars": 253
+        },
+        {
+          "name": "deps_audit",
+          "chars": 182
+        },
+        {
+          "name": "update_ledger",
+          "chars": 834
+        },
+        {
+          "name": "net_probe",
+          "chars": 702
+        },
+        {
+          "name": "planeproxy_diag",
+          "chars": 969
+        },
+        {
+          "name": "claude_code_diag",
+          "chars": 1126
+        },
+        {
+          "name": "bash",
+          "chars": 469
+        },
+        {
+          "name": "read_pdf",
+          "chars": 628
+        },
+        {
+          "name": "ocr_image",
+          "chars": 365
+        },
+        {
+          "name": "ocr_pdf_page",
+          "chars": 465
+        },
+        {
+          "name": "image_info",
+          "chars": 347
+        }
+      ],
+      "tool_count": 22,
+      "tool_schema_chars": 10029,
+      "total_chars": 12958,
+      "estimated_tokens": 3239
+    },
+    "chat+web": {
+      "system_prompt_chars": 954,
+      "first_user_message_chars": 2355,
+      "hints": {
+        "NO_PROJECT_CHAT_HINT": 590,
+        "READ_ONLY_CHAT_HINT": 551,
+        "session_guide": 354
+      },
+      "tools": [
+        {
+          "name": "read_file",
+          "chars": 407
+        },
+        {
+          "name": "list_dir",
+          "chars": 251
+        },
+        {
+          "name": "glob",
+          "chars": 239
+        },
+        {
+          "name": "grep",
+          "chars": 326
+        },
+        {
+          "name": "git_diff",
+          "chars": 411
+        },
+        {
+          "name": "git_log",
+          "chars": 314
+        },
+        {
+          "name": "git_show",
+          "chars": 235
+        },
+        {
+          "name": "lint",
+          "chars": 232
+        },
+        {
+          "name": "typecheck",
+          "chars": 243
+        },
+        {
+          "name": "security_scan",
+          "chars": 253
+        },
+        {
+          "name": "deps_audit",
+          "chars": 182
+        },
+        {
+          "name": "update_ledger",
+          "chars": 834
+        },
+        {
+          "name": "net_probe",
+          "chars": 702
+        },
+        {
+          "name": "planeproxy_diag",
+          "chars": 969
+        },
+        {
+          "name": "claude_code_diag",
+          "chars": 1126
+        },
+        {
+          "name": "read_pdf",
+          "chars": 628
+        },
+        {
+          "name": "ocr_image",
+          "chars": 365
+        },
+        {
+          "name": "ocr_pdf_page",
+          "chars": 465
+        },
+        {
+          "name": "image_info",
+          "chars": 347
+        },
+        {
+          "name": "web_fetch",
+          "chars": 1163
+        },
+        {
+          "name": "web_search",
+          "chars": 668
+        },
+        {
+          "name": "web_answer",
+          "chars": 772
+        },
+        {
+          "name": "web_page",
+          "chars": 1579
+        }
+      ],
+      "tool_count": 23,
+      "tool_schema_chars": 12711,
+      "total_chars": 16020,
+      "estimated_tokens": 4005
+    }
+  }
+}
