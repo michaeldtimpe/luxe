@@ -6,9 +6,9 @@ here too, so the two postures cannot drift apart.
 
 The handful of names this reaches back into `cli` for (`_chat_cfg`,
 `_default_mcp_config_hint`, `_languages_from_paths`, `_select_backend`)
-are imported INSIDE `_run_interactive`. `cli` imports this module at module
-level (from `cli/chat.py`), so a top-level import back would be circular — and
-the late binding reads the `luxe.cli` package attributes at call time. Since
+are imported INSIDE the functions that use them. `cli` imports this module at
+module level (from `cli/chat.py`), so a top-level import back would be circular
+— and the late binding reads the `luxe.cli` package attributes at call time. Since
 the 2026-09-26 package split those are re-exports of `luxe.cli._common`, so
 `_chat_cfg`'s own lookup of `_default_chat_config` is patched at
 `luxe.cli._common`.
@@ -22,6 +22,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
 
 import click
 from rich.console import Console
@@ -31,6 +32,10 @@ from luxe import ephemeral as eph
 from luxe import spec_resolver
 from luxe import textfmt
 from luxe.gitclone import resolve_repo
+
+if TYPE_CHECKING:
+    from luxe.chat.events import EventWriter
+
 
 def _served_by_textual() -> bool:
     """A `luxe webui` child: textual-serve sets TEXTUAL_DRIVER and reads
@@ -143,6 +148,18 @@ def _shared_chat_options(f):
                      help="Where to work (default: cwd). Resolves UP to the "
                           "enclosing git root / project; a directory that is "
                           "neither starts an unindexed chat session."),
+        click.option("-p", "--print", "print_prompt", default=None,
+                     metavar="TEXT",
+                     help="Answer this one message and exit: no screen, nobody "
+                          "is asked anything. `-p -` reads it from stdin. Only "
+                          "the answer goes to stdout, all else to stderr. Exit "
+                          "codes: 0 answered, 1 failed, 2 usage or setup, 3 "
+                          "repo busy, 4 spend cap, 5 reader gone."),
+        click.option("--output", "output_mode", default=None,
+                     type=click.Choice(["text", "json", "stream-json"]),
+                     help="What -p writes to stdout: `text` (default) = the "
+                          "answer, `json` = one result object, `stream-json` = "
+                          "one JSON event per line as the turn runs."),
         click.option("--config", "config_path", default=None,
                      help="Path to config YAML (default: configs/chat.yaml)"),
         click.option("--resume", "resume_session_id", default=None,
@@ -166,6 +183,14 @@ def _shared_chat_options(f):
         click.option("--dev", "dev_mode", is_flag=True, default=False,
                      help="Start in dev mode: write tools + unrestricted shell "
                           "ON (equivalent to /write + /bash)."),
+        click.option("--write", "write", is_flag=True, default=False,
+                     help="Start with write tools ON (equivalent to /write); "
+                          "`luxe code` always does."),
+        click.option("--bash", "bash", is_flag=True, default=False,
+                     help="Start with the shell unrestricted (equivalent to "
+                          "/bash). Needs write tools on. Each call still asks "
+                          "first, so with -p it is refused unless you add "
+                          "--approve off."),
         click.option("--web", "start_web", is_flag=True, default=False,
                      help="Start with web tools ON (equivalent to /web): "
                           "web_fetch, plus web_search / web_answer when "
@@ -247,7 +272,154 @@ def _shared_chat_options(f):
     return f
 
 
-def _run_interactive(
+class _StartupExit(SystemExit):
+    """A startup failure already printed for a person, carrying what a one-shot
+    run's `session.result` says about it."""
+
+    def __init__(self, code: int, kind: str, message: str,
+                 hint: str | None = None) -> None:
+        super().__init__(code)
+        self.kind, self.message, self.hint = kind, message, hint
+
+
+class _OneShot(NamedTuple):
+    """`-p`: the prompt, and the writer that owns the real stdout."""
+    prompt: str
+    writer: EventWriter
+
+
+#: The startup flag that does what a slash command does, for the `-p` refusal.
+_FLAG_FOR = {
+    "/write": "--write", "/bash": "--bash", "/web": "--web",
+    "/ctx": "--ctx SIZE", "/frontier": "--frontier",
+    "/mcp": "--mcp-approve MODE", "/backend": "--backend NAME",
+    "/model": "--chat-model, --plan-model or --code-model",
+    "/project": "--repo PATH", "/resume": "--resume ID",
+    "/ephemeral": "--ephemeral", "/verbose": "--verbose LEVEL",
+    "/reasoning": "--show-reasoning", "/terse": "--no-terse",
+    "/debug": "--debug", "/compact": "--compact", "/theme": "--theme NAME",
+}
+
+
+def _run_interactive(*, print_prompt: str | None = None,
+                     output_mode: str | None = None, **options) -> None:
+    """Body of `luxe chat` / `luxe code`: a session for a person, or with `-p`
+    one turn for a script (exits with its code)."""
+    if print_prompt is not None:
+        sys.exit(_run_one_shot(print_prompt, output_mode or "text", options))
+    if output_mode is not None:
+        raise click.UsageError("--output needs -p: it is the format of a one-shot answer")
+    _run_session(**options)
+
+
+def _claim_stdout() -> int:
+    """Keep the real stdout for the event writer and send everything else that
+    prints (this console, cli's, the loop's bare `print`, child processes) to
+    stderr. Returns the private descriptor, which children do not inherit.
+
+    Never undone: the process is one-shot, and anything printed during its
+    exit would land after `session.result`."""
+    from luxe.chat.headless import EXIT_CONSUMER_GONE
+
+    try:
+        if sys.stdout is not None:
+            sys.stdout.flush()
+        private = os.dup(1)
+    except OSError:
+        click.echo("✗ stdout is closed, so -p has nowhere to answer", err=True)
+        sys.exit(EXIT_CONSUMER_GONE)
+    if sys.stderr is None:      # started with stderr closed
+        sys.stderr = open(os.devnull, "w")
+    os.dup2(sys.stderr.fileno(), 1)
+    sys.stdout = sys.stderr
+    return private
+
+
+def _one_shot_prompt(text: str) -> str:
+    """The `-p` message. Stdin is read for `-p -` ONLY: an inherited pipe that
+    nobody writes to would hang every other run."""
+    from luxe.chat import commands as cmd
+
+    if text == "-":
+        text = (sys.stdin.buffer.read().decode("utf-8", "replace").rstrip()
+                if sys.stdin is not None else "")
+    if not text.strip():
+        raise click.UsageError("-p needs a message, and this one is empty")
+    if cmd.is_command(text):
+        name = cmd._degrease(text).split()[0].lower()
+        flag = _FLAG_FOR.get(name)
+        raise click.UsageError(
+            f"-p takes a message, not a slash command: {name} "
+            + (f"is the flag {flag} here" if flag else "has no flag for -p"))
+    return text
+
+
+def _run_one_shot(prompt: str, output: str, options: dict) -> int:
+    """Claim stdout, run the session, and end the stream with `session.result`
+    even when startup fails. (The writer ignores anything after the first
+    `session.result`, so the runner's own one always stands.)"""
+    from luxe.chat.events import EventWriter
+    from luxe.chat.headless import EXIT_FAILED
+
+    if _served_by_textual():
+        raise click.UsageError("-p has no screen to show in a browser")
+    writer = EventWriter(_claim_stdout(), output)
+
+    def _failed(code: int, kind: str, message: str, hint: str | None = None) -> None:
+        writer.emit("session.result", session_id=None, resumable=False,
+                    exit_code=code, status="failed",
+                    error={"kind": kind, "message": message, "hint": hint})
+
+    try:
+        return _run_session(one_shot=_OneShot(_one_shot_prompt(prompt), writer),
+                            **options)
+    except click.ClickException as e:
+        _failed(e.exit_code, "usage", e.format_message())
+        raise
+    except _StartupExit as e:
+        _failed(e.code, e.kind, e.message, e.hint)
+        raise
+    except SystemExit as e:
+        # Printed by a helper outside this file; its cause, if any, is the text.
+        _failed(e.code if isinstance(e.code, int) else EXIT_FAILED, "startup",
+                str(e.__context__ or "startup stopped; the reason is on stderr"))
+        raise
+    except Exception as e:
+        _failed(EXIT_FAILED, "crash", f"{type(e).__name__}: {e}")
+        raise
+    finally:
+        writer.close()
+
+
+def _load_cfg(config_path: str | None, *, one_shot: bool):
+    """The chat config. An unreadable one is exit 2 for a script, which cannot
+    tell a traceback's exit 1 from a failed turn."""
+    # Late, and from `cli` on purpose: see the module docstring.
+    from luxe.cli import _chat_cfg
+
+    try:
+        return _chat_cfg(config_path)
+    except Exception as e:
+        if not one_shot:
+            raise
+        message = f"cannot load the chat config: {type(e).__name__}: {e}"
+        console.print(f"[red]✗ {escape(message)}[/]")
+        raise _StartupExit(2, "config", message) from e
+
+
+def _start_on_backend(cfg, name: str | None) -> None:
+    """`--backend <name>` picks the startup endpoint by re-flagging the config's
+    default entry (chat-only; SlotManager reads default_backend_name())."""
+    from luxe.cli import _select_backend
+
+    try:
+        _select_backend(cfg, name)
+    except SystemExit as e:
+        raise _StartupExit(e.code, "config", f"unknown backend {name!r}",
+                           "configured: " + ", ".join(cfg.backend_entries())) from None
+
+
+def _run_session(
     *, require_project: bool, start_write: bool,
     repo: str, config_path: str | None, resume_session_id: str | None,
     backend_name: str | None,
@@ -267,27 +439,30 @@ def _run_interactive(
     approve: str = "gated",
     refs: tuple[str, ...] = (),
     guard_path: str | None = None,
-):
-    """Shared body of `luxe chat` / `luxe code` (posture via the two kwargs)."""
+    write: bool = False, bash: bool = False,
+    one_shot: _OneShot | None = None,
+) -> int:
+    """Startup, the session and teardown, whichever front end draws it. The
+    process exit code: 0, or a one-shot's own."""
     from luxe.chat import run_chat_repl
     from luxe.chat.controller import StartupFlags
-    # Late, and from `cli` on purpose: see the module docstring.
-    from luxe.cli import _chat_cfg, _select_backend
     from luxe.tools.fs import set_repo_root
 
+    if bash and not (start_write or write or dev_mode):
+        raise click.UsageError("--bash needs write tools on: add --write")
     if mcp_approve is not None and not mcp_servers:
         raise click.UsageError(
             "--mcp-approve needs at least one MCP server: add --mcp <name>")
     if mcp_only:
         _check_mcp_only(mcp_servers, start_write=start_write, dev_mode=dev_mode,
-                        start_web=start_web)
+                        start_web=start_web, write=write)
     _enable_ephemeral(ephemeral, resume_session_id)
     theme_name = _resolve_theme_name(theme_name)
 
     _load_guard(guard_path)
     _attach_refs(refs)
     repo_path = resolve_repo(repo)
-    cfg = _chat_cfg(config_path)
+    cfg = _load_cfg(config_path, one_shot=one_shot is not None)
 
     # CLI per-slot overrides become an ad-hoc model + slots block so the user
     # can point a slot at any oMLX-loadable model without editing YAML.
@@ -298,9 +473,7 @@ def _run_interactive(
     if require_project:
         cfg.apply_code_posture()
 
-    # `--backend <name>` picks the startup endpoint by re-flagging the config's
-    # default entry (chat-only; SlotManager reads default_backend_name()).
-    _select_backend(cfg, backend_name)
+    _start_on_backend(cfg, backend_name)
 
     project = _resolve_project(repo_path, require_project=require_project)
     repo_path = project.root
@@ -333,11 +506,12 @@ def _run_interactive(
     if mcp_approve is not None:
         from luxe.chat.cmd_toggles import mcp_mode_line
         console.print(mcp_mode_line(mcp_approve))
-    run_app = _pick_front_end()
+    run_app = _pick_front_end() if one_shot is None else None
     flags = StartupFlags(
         keep_loaded=keep_loaded, resume_session_id=resume_session_id,
         project_kind=project.kind, theme_name=theme_name, dev_mode=dev_mode,
-        start_web=start_web, start_write=start_write, verbose=startup_verbose,
+        start_web=start_web, start_write=start_write or write,
+        start_bash=bash, verbose=startup_verbose,
         show_reasoning=startup_show_reasoning, no_terse=startup_no_terse,
         debug=startup_debug, compact=startup_compact, ctx_tier=ctx_tier,
         frontier=frontier, approve=approve, mcp_only=mcp_only,
@@ -345,6 +519,11 @@ def _run_interactive(
         mcp_unattached=_unattached_mcp(mcp_servers, mcp_config_path),
         mcp_config_flag=_mcp_config_flag(mcp_config_path))
     try:
+        if one_shot is not None:
+            from luxe.chat.headless import run_headless
+            return run_headless(
+                cfg, repo_path, languages, flags=flags, prompt=one_shot.prompt,
+                writer=one_shot.writer, echo=lambda text: click.echo(text, err=True))
         if run_app is not None:
             run_app(cfg, repo_path, languages, flags=flags,
                     on_project=attached.attach)
@@ -353,10 +532,11 @@ def _run_interactive(
                           flags=flags, on_project=attached.attach)
     finally:
         _teardown(mcp_mgr, attached)
+    return 0
 
 
 def _check_mcp_only(mcp_servers: tuple[str, ...], *, start_write: bool,
-                    dev_mode: bool, start_web: bool) -> None:
+                    dev_mode: bool, start_web: bool, write: bool) -> None:
     """`--mcp-only` against flags that contradict it (exit 2)."""
     if start_write:
         raise click.UsageError(
@@ -365,9 +545,10 @@ def _check_mcp_only(mcp_servers: tuple[str, ...], *, start_write: bool,
     if not mcp_servers:
         raise click.UsageError(
             "--mcp-only needs at least one MCP server: add --mcp <name>")
-    if dev_mode or start_web:
+    if dev_mode or start_web or write:
         raise click.UsageError(
-            f"--mcp-only cannot be combined with {'--dev' if dev_mode else '--web'}")
+            "--mcp-only cannot be combined with "
+            + ("--dev" if dev_mode else "--web" if start_web else "--write"))
 
 
 def _load_guard(path: str | None) -> None:
@@ -428,7 +609,10 @@ def _resolve_project(repo_path: str, *, require_project: bool):
                       "directory.[/]")
         console.print("[dim]  cd into your project (or pass --repo <path>), "
                       "or use `luxe chat` for a no-project session.[/]")
-        sys.exit(2)
+        raise _StartupExit(
+            2, "no_project", f"no project at {_tilde(repo_path)}: `luxe code` needs "
+            "a git repo or a marker-bearing directory",
+            "pass --repo <path>, or use `luxe chat`")
     if project.root != repo_path and project.is_project:
         console.print(f"[dim]· {escape(_tilde(repo_path))} is inside "
                       f"{escape(_tilde(project.root))} — using the project root[/]")
@@ -455,7 +639,7 @@ class _AttachedProject:
             self._lock = _enter_lock(self.root)
         except LockHeld as e:
             console.print(f"[red]✗ {e}[/]")
-            sys.exit(3)
+            raise _StartupExit(3, "locked", str(e)) from e
 
     def attach(self, target: str | None) -> dict:
         """`/project [path]` and `/index [path]`: re-resolve, re-index, and move
@@ -596,7 +780,9 @@ def _check_always_ask(server, ungated: list[str]) -> None:
         console.print(f"[red]✗ MCP server {escape(server.name)}: always_ask names "
                       f"{escape(', '.join(ungated))}, which gate_tools does not "
                       "match. Add it to gate_tools too.[/]")
-        sys.exit(2)
+        raise _StartupExit(
+            2, "config", f"MCP server {server.name}: always_ask names "
+            f"{', '.join(ungated)}, which gate_tools does not match")
 
 
 def _start_mcp(names: tuple[str, ...], config_path: str | None, *,
@@ -624,7 +810,8 @@ def _start_mcp(names: tuple[str, ...], config_path: str | None, *,
             f"[red]✗ unknown MCP server(s): {', '.join(unknown)}. "
             f"Configured: {', '.join(known) or '(none)'} "
             f"[dim]({config_path or _default_mcp_config_hint()})[/][/]")
-        sys.exit(2)
+        raise _StartupExit(2, "config", f"unknown MCP server(s): {', '.join(unknown)}",
+                           f"configured: {', '.join(known) or '(none)'}")
     selected = MCPClientConfig(
         servers=[known[n] for n in dict.fromkeys(names)],
         circuit_breaker=mcp_cfg.circuit_breaker,
