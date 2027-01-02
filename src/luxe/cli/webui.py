@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 import click
 from click.core import ParameterSource
 
-from luxe.cli._common import console, main
+from luxe.cli._common import _chat_cfg as _load_chat_config, console, main
 from luxe.cli.chat import chat_cmd, code_cmd
 
 HOST = "127.0.0.1"
@@ -130,6 +130,18 @@ def _check_child_starts(params: dict) -> None:
     except click.UsageError as e:
         raise click.UsageError(
             f"the arguments after `--` do not work with --public-url: {e.message}") from None
+
+
+def _font(serve):
+    """(the site file's `webui: font_file`, or None; the line that says why it is not used, or None).
+    Read as every chat command reads the site file: merged over the chat config."""
+    webui = _load_chat_config().webui
+    if webui is None or webui.font_file is None:
+        return None, None
+    try:
+        return serve.load_font(webui.font_file), None
+    except ValueError as e:
+        return None, f"the page font (webui.font_file) is not served: {e}"
 
 
 def _guard_origin(server, port: int, public_url: str | None) -> None:
@@ -255,8 +267,9 @@ def webui_cmd(ctx: click.Context, port: int, public_url: str | None, gated_port:
                  "store": store, "login": login}
         site = gated["site"]
         usable = sum(c.rp_id == site.rp_id for c in enrolled)
+    font, no_font = _font(serve)
     ui = serve.WebUI(local_command=None if no_local else _session_command(sub, repo, extra),
-                     port=port, **gated)
+                     port=port, **gated, **({} if font is None else {"font": font}))
     try:
         ui.bind()
     except serve.CannotServe as e:
@@ -265,6 +278,8 @@ def webui_cmd(ctx: click.Context, port: int, public_url: str | None, gated_port:
 
     say = lambda text: console.print(text, markup=False, highlight=False,  # noqa: E731
                                      soft_wrap=True)
+    if no_font:
+        say(no_font)
     if not no_local:
         say(f"luxe {sub} in a browser on this host: http://{HOST}:{port}")
         say("WARNING: that port has no login. Whoever reaches it gets a live "

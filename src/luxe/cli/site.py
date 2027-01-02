@@ -96,8 +96,11 @@ def site_group(ctx):
     n = len(site.guidance)
     row("guidance", f"{n} line{'' if n == 1 else 's'}" if n else "none")
     minutes = site.webui.idle_unload_minutes if site.webui else None
-    row("web UI", "idle unload not set" if minutes is None else
+    font = site.webui.font_file if site.webui else None
+    row("web UI", ("idle unload not set" if minutes is None else
         "idle unload off" if minutes == "off" else f"idle unload {minutes} min")
+        # The file's name only, like the capture program.
+        + (f", font {Path(font).name}" if font else ""))
 
 
 @site_group.command("profile")

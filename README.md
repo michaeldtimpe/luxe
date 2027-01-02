@@ -311,6 +311,16 @@ luxe webui check https://chat.example.com:8443    # does the proxy reach the rig
 
 luxe never runs the proxy.
 
+**The look.** Both pages are dark by default; the button at the top of the login
+page switches to light and the browser remembers it. To use a font of your own
+(InterVariable, for one), name the file in the private site file; `luxe webui`
+reads it at start and takes `.ttf`, `.otf` or `.woff2` up to 4 MB:
+
+```yaml
+webui:
+  font_file: ~/fonts/InterVariable.ttf
+```
+
 **Let a browser in.** The server must be running.
 
 1. Open `<public URL>/login` in the browser and press "Request access". The page

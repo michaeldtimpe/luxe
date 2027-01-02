@@ -1,13 +1,4 @@
-:root {
-  --bg: #0c181f;
-  --panel: #12232d;
-  --text: rgba(255, 255, 255, 0.95);
-  --bad: #ffb4a9;
-  --line: #4b6b7c;
-  --button: #1f4a60;
-  --focus: #8fd3f4;
-}
-
+/* The login page. Colours and fonts are the page theme's (/theme/theme.css). */
 * {
   box-sizing: border-box;
 }
@@ -16,55 +7,85 @@
   display: none !important;
 }
 
+html {
+  background: var(--bg);
+}
+
 body {
   margin: 0;
   min-height: 100vh;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg);
+  flex-direction: column;
   color: var(--text);
-  font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  font: 16px/1.5 var(--sans);
+  font-feature-settings: "cv11", "ss01", "ss03";
 }
 
 main {
-  width: 100%;
+  width: calc(100% - 32px);
   max-width: 32em;
-  padding: 24px;
-  background: var(--panel);
+  margin: auto; /* centred in what the header leaves */
+  padding: 24px 24px 12px; /* the last button or paragraph brings the rest */
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+/* As much room below the card as the header takes above it. */
+body::after {
+  content: "";
+  height: 78px;
+  flex: none;
 }
 
 h1,
 h2 {
   margin: 0 0 12px;
-  font-size: 1.25em;
+  font-size: 1.6em;
+  line-height: 1.2;
 }
 
 h2 {
   margin-top: 28px;
-  font-size: 1em;
+  font-size: 1.1em;
 }
 
 p {
   overflow-wrap: anywhere;
 }
 
+#message {
+  margin-top: 0;
+}
+
+/* The red marker says "error" beside the words, which stay readable in both themes. */
 .bad {
-  color: var(--bad);
+  padding-left: 12px;
+  border-left: 4px solid var(--red);
 }
 
 .tag {
-  font-size: 1.5em;
+  display: block;
+  font: 700 2.25rem/1.3 var(--mono);
   letter-spacing: 0.15em;
 }
 
 .command {
   display: block;
-  padding: 8px 12px;
+  padding: 10px 12px;
+  font-family: var(--mono);
   background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
   user-select: all;
+}
+
+.note,
+label,
+noscript p {
+  color: var(--muted-text);
+  font-size: 0.9375rem;
 }
 
 label {
@@ -73,34 +94,57 @@ label {
 }
 
 input,
-button {
+section button {
   display: block;
   width: 100%;
   min-height: 48px;
   margin: 0 0 12px;
   padding: 8px 12px;
   font: inherit; /* 16px or more, or a phone zooms into the field */
-  color: inherit;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
 }
 
-button {
-  background: var(--button);
+input {
+  font-family: var(--mono);
+  background: var(--bg);
+  border-color: var(--muted);
+}
+
+section button {
+  background: var(--surface-strong);
   cursor: pointer;
 }
 
-button.quiet {
-  background: none;
+section button:hover:enabled {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
-button:disabled {
+section button.primary {
+  font-weight: 600;
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+section button.primary:hover:enabled {
+  color: var(--bg);
+  filter: brightness(1.08);
+}
+
+section button.quiet {
+  color: var(--muted-text);
+  background: transparent;
+}
+
+section button:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

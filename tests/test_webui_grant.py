@@ -746,9 +746,10 @@ def test_the_login_page(granted, login):
             assert status == 200 and "script-src 'self';" in policy and "unsafe-inline" not in policy
             page = _Page(body.decode())
             assert not page.bad and "request-access" in page.ids and ("login" in page.ids) == (login == "both")
-            assert sorted(page.links) == [f"/login/static/{n}" for n in ("grant.js", "login.css", "login.js")]
+            theme = ["/theme/theme.css", "/theme/theme.js"]  # what is in them: test_webui_theme.py
+            assert sorted(page.links) == [f"/login/static/{n}" for n in ("grant.js", "login.css", "login.js")] + theme
             script = ""
-            for link in page.links:
+            for link in sorted(set(page.links) - set(theme)):
                 status, headers, raw = await w.r.get(link)
                 assert status == 200 and headers["content-security-policy"] == policy
                 assert not re.search(r"(?i)https?:|wss?:|[\"'(]//|@import|url\(", raw.decode())

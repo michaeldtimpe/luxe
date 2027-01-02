@@ -18,10 +18,12 @@ import re
 import shlex
 import signal
 import socket
+import stat
 import sys
 import traceback
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import NamedTuple
 
 import aiohttp_jinja2
 import jinja2
@@ -41,6 +43,10 @@ HOST = "127.0.0.1"  # a Must in chat.sdd: no option, no parameter
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates"
 STATIC = HERE / "static"
+
+FONT_TYPES = {".ttf": "font/ttf", ".otf": "font/otf", ".woff2": "font/woff2"}
+MAX_FONT_BYTES = 4 * 1024 * 1024
+FONT_CACHE = "public, max-age=2592000"
 
 CHECK_SECONDS = 5.0        # how often ended sessions are looked for
 GATED_STOP_SECONDS = 5.0   # how long a child may take to quit before its group is killed
@@ -248,6 +254,51 @@ def _cells(value: object, default: int) -> int:
     return min(max(value, 1), MAX_CELLS)
 
 
+# --- the page theme ---
+
+
+class Font(NamedTuple):
+    data: bytes
+    content_type: str
+
+
+def load_font(path: str) -> Font:
+    """The operator's font file (`webui: font_file`), read once at start. ValueError says why not."""
+    file = Path(os.path.expanduser(path))
+    content_type = FONT_TYPES.get(file.suffix.lower())
+    if content_type is None:
+        raise ValueError(f"not a {', '.join(FONT_TYPES)} file")
+    try:
+        if not stat.S_ISREG(file.stat().st_mode):  # before open: a pipe would block
+            raise ValueError("not a regular file")
+        with file.open("rb") as f:
+            data = f.read(MAX_FONT_BYTES + 1)
+    except FileNotFoundError:
+        raise ValueError("no such file") from None
+    except OSError as e:
+        raise ValueError(f"cannot be read ({type(e).__name__})") from None
+    if len(data) > MAX_FONT_BYTES:
+        raise ValueError("larger than 4 MB")
+    return Font(data, content_type)
+
+
+def theme_routes(font: Font | None) -> list[web.RouteDef]:
+    """One route for each file, so that nothing of a request ever reaches the filesystem."""
+    def file(name: str):
+        async def handle(_request: web.Request) -> web.FileResponse:
+            return web.FileResponse(STATIC / "theme" / name)
+        return handle
+
+    async def handle_font(_request: web.Request) -> web.Response:
+        if font is None:
+            return web.Response(status=404, text="no font\n")
+        return web.Response(body=font.data, content_type=font.content_type,
+                            headers={"Cache-Control": FONT_CACHE})
+
+    return [web.get(gate.THEME_CSS, file("theme.css")), web.get(gate.THEME_JS, file("theme.js")),
+            web.get(gate.THEME_FONT, handle_font)]
+
+
 # --- the listeners ---
 
 
@@ -261,6 +312,7 @@ class _Listener(Server):
     def __init__(self, command: str, port: int):
         super().__init__(command, host=HOST, port=port, title="luxe", templates_path=TEMPLATES)
         self.sockets: set[_Socket] = set()
+        self.font: Font | None = None
 
     # textual-serve's versions print a logo and the whole child command.
     async def on_startup(self, app: web.Application) -> None:
@@ -404,6 +456,7 @@ class LocalServer(_Listener):
         app.add_routes([
             web.get("/healthz", self.handle_healthz),
             web.static("/page", STATIC / "page"),
+            *theme_routes(self.font),
         ])
         return app
 
@@ -463,6 +516,7 @@ class GatedServer(_Listener):
             web.static(gate.LOGIN_STATIC, STATIC / "login"),
             web.static("/page", STATIC / "page"),
             web.static("/static", self.statics_path),
+            *theme_routes(self.font),
             *self.auth_routes(),
         ])
         app.on_response_prepare.append(gate.header_hook(self.site))
@@ -618,7 +672,7 @@ class WebUI:
                  site: gate.PublicSite | None = None, sessions: Sessions | None = None,
                  store: Store | None = None, role_for: RoleFor = role_of,
                  check_seconds: float = CHECK_SECONDS, login: str = "grant",
-                 end_login_on_quit: bool = True):
+                 end_login_on_quit: bool = True, font: Font | None = None):
         if login not in METHODS:
             raise ValueError(f"login must be one of {tuple(METHODS)}")
         if command_for is not None and site is None:
@@ -628,6 +682,7 @@ class WebUI:
         self._site, self._store, self._check_seconds = site, store, check_seconds
         self._login, self._end_login_on_quit = login, end_login_on_quit
         self.sessions = sessions if sessions is not None else Sessions()
+        self._font = font
         self._bound: dict[str, socket.socket] = {}
         self.local: LocalServer | None = None
         self.gated: GatedServer | None = None
@@ -659,6 +714,9 @@ class WebUI:
                                      role_for=self._role_for,
                                      check_seconds=self._check_seconds, login=self._login,
                                      end_login_on_quit=self._end_login_on_quit)
+
+        for server in self._listeners():
+            server.font = self._font
 
     def _unbind(self) -> None:
         for sock in self._bound.values():

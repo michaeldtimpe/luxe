@@ -12,8 +12,24 @@
   src: url("/static/fonts/RobotoMono-Italic-VariableFont_wght.ttf") format("truetype");
 }
 
+/* Colours are the page theme's (/theme/theme.css). The terminal draws itself. */
+html,
 body {
-  background: #0c181f;
+  background: var(--bg);
+}
+
+/* What the terminal's rows and columns leave of the window; !important because xterm sets it. The dark
+   theme's --bg in BOTH themes: the terminal draws itself dark, and a light strip beside it reads as a fault. */
+body .textual-terminal .xterm-viewport {
+  background-color: #272822 !important;
+}
+
+body.-first-byte {
+  background: #272822;
+}
+
+body .textual-terminal {
+  color-scheme: normal;
 }
 
 .dialog-container {
@@ -30,21 +46,25 @@ body {
   position: absolute;
   width: 100%;
   height: 100%;
-  background: #0c181f url("/static/images/background.png");
+  background: var(--bg);
 }
 
 .intro {
   width: 640px;
+  max-width: 100%;
   height: 240px;
   margin: 32px;
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
-  font: 16px "Roboto Mono", Menlo, monospace;
+  font: 16px/1.5 var(--sans);
   text-align: center;
-  color: rgba(255, 255, 255, 0.95);
-  background-color: #12232d;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
 }
 
 body.-first-byte .intro-dialog,
@@ -65,25 +85,32 @@ body.-first-byte .textual-terminal {
   opacity: 1;
 }
 
-button {
+.intro button {
   display: block;
   margin: 16px;
   padding: 16px 32px;
-  border: none;
   font: inherit;
-  color: rgba(255, 255, 255, 0.95);
-  background-color: #5e0ba7;
-}
-
-button:hover {
-  background: #ac5af4;
+  font-weight: 600;
+  color: var(--bg);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
   cursor: pointer;
 }
 
-#start {
+.intro button:hover {
+  filter: brightness(1.08);
+}
+
+.intro button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.intro #start {
   display: none;
 }
 
-#start.-delay {
+.intro #start.-delay {
   display: flex;
 }

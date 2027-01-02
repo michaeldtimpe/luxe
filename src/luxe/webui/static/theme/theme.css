@@ -1,0 +1,95 @@
+/* The page theme, shared by the login page and the terminal page: tokens, font and theme toggle.
+   Dark is the default; light is what the person chose with the toggle (theme.js). */
+
+/* /theme/font is the operator's own font file (`webui: font_file`); without one it is a 404
+   and the next family of the stack is used. */
+@font-face {
+  font-family: "InterVariable";
+  src: url("/theme/font");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --sans: "InterVariable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:             #272822;
+  --surface:        rgba(62, 61, 50, 0.6);
+  --surface-strong: rgba(73, 72, 62, 0.85);
+  --border:         rgba(248, 248, 242, 0.1);
+  --text:           #f8f8f2;
+  --muted:          #75715e;
+  --accent:         #fd971f;
+  --accent-soft:    rgba(253, 151, 31, 0.14);
+  --green:          #a6e22e;
+  --red:            #f92672;
+  --shadow:         0 18px 60px rgba(0, 0, 0, 0.5);
+  /* small muted text: --muted is 3.0:1 here, this is 5.8:1 on --bg and 4.8:1 on a card */
+  --muted-text:     #a6a28c;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg:             #fafafa;
+  --surface:        rgba(39, 40, 34, 0.04);
+  --surface-strong: rgba(39, 40, 34, 0.08);
+  --border:         rgba(39, 40, 34, 0.12);
+  --text:           #272822;
+  --muted:          #75715e;
+  --accent:         #c24f0d;
+  --accent-soft:    rgba(194, 79, 13, 0.12);
+  --green:          #4d8500;
+  --red:            #c00e5a;
+  --shadow:         0 8px 32px rgba(39, 40, 34, 0.08);
+  /* small muted text: --muted is 4.4:1 on a card, this is 5.4:1 on --bg and 5.1:1 on a card */
+  --muted-text:     #6b6755;
+}
+
+.page-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 1rem;
+  padding: 16px;
+}
+
+/* Hidden unless theme.js ran: without it the button can do nothing. */
+.theme-toggle {
+  display: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.2rem 0.6rem;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+html.has-js .theme-toggle {
+  display: inline-block;
+}
+
+.theme-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.theme-toggle::after {
+  content: "light mode";
+}
+
+html[data-theme="light"] .theme-toggle::after {
+  content: "dark mode";
+}

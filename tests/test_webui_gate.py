@@ -223,7 +223,7 @@ def free_port() -> int:
 # --- the gated port without a session ---
 
 
-PUBLIC = {"/login", "/login/static", "/healthz"}
+PUBLIC = {"/login", "/login/static", "/healthz", "/theme/theme.css", "/theme/theme.js", "/theme/font"}
 
 
 def test_no_route_answers_without_a_session(rig):
@@ -758,10 +758,12 @@ def test_pages_use_nothing_from_another_host_and_nothing_inline(rig):
                 if target.endswith(".css"):
                     found = re.findall(r'url\(\s*["\']?([^"\')]*)', done[target])
                     assert "@import" not in done[target]
+                    found = [u for u in found if u != "/theme/font"]  # a 404 without `font_file`
                 for link in found:
                     assert re.match(r"/[^/]", link), f"{target} refers to {link}"
                 todo += found
             assert {"/static/js/textual.js", "/page/page.js", "/static/css/xterm.css",
+                    "/theme/theme.css", "/theme/theme.js",
                     "/login/static/login.css",
                     "/static/fonts/RobotoMono-VariableFont_wght.ttf"} <= set(done)
             for page in ("/", "/login"):

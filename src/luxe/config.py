@@ -526,6 +526,8 @@ class WebuiConfig(BaseModel):
 
     # Minutes or "off"; None = no configured value (`cmd_idle.apply_idle_default`).
     idle_unload_minutes: int | Literal["off"] | None = None
+    # A font the web pages use, absolute or `~`; checked when `luxe webui` starts.
+    font_file: str | None = None
 
 
 class PipelineConfig(BaseModel):

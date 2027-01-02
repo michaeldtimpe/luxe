@@ -24,6 +24,15 @@ refuses requests that carry proxy headers, as a guard against a proxy pointed at
 the wrong port. The gated port denies every route that is not listed as public.
 A new route is therefore closed until somebody opens it. Do not turn that around.
 
+**The look of the two pages** (`static/theme/`, shared). Must:
+- be dark unless the person chose light with the toggle (`luxe-theme` in local storage); never ask the system;
+- set the theme from `theme.js`, loaded in the head before the stylesheets without `defer` or `async`.
+  No inline script or style, and no wider content security policy, for it;
+- serve the theme as three fixed routes (`gate.THEME_PATHS`), open without a session, never as a folder;
+- take the font only from the site file's `webui: font_file` (`.ttf`, `.otf`, `.woff2`, at most 4 MB,
+  read once at start). The repo carries no font file; without one the route is a 404;
+- fetch nothing from another host.
+
 **POST needs the header `X-Luxe-Webui` and the site's own Origin.** A websocket on
 the gated port needs the Origin too, and a missing one is refused.
 

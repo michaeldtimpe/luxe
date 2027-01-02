@@ -34,6 +34,9 @@ MAX_DEPTH = 8
 BODY_SECONDS = 10.0
 
 LOGIN_STATIC = "/login/static"  # the one static folder that answers without a session
+# The page theme of both pages (serve.theme_routes): three fixed routes, no folder, also without a session.
+THEME_CSS, THEME_JS, THEME_FONT = "/theme/theme.css", "/theme/theme.js", "/theme/font"
+THEME_PATHS = (THEME_CSS, THEME_JS, THEME_FONT)
 
 # What the gate hands to a handler: `request[TOKEN]`, `request[SESSION]` and, for a POST, `request[BODY]`.
 TOKEN = web.RequestKey("luxe_token", str | None)
@@ -224,7 +227,8 @@ def header_hook(site: PublicSite) -> Callable[[web.Request, web.StreamResponse],
         resource = _resource(request)
         response.headers.update(security_headers(site, inline_styles=resource == "/" and response.status == 200))
         is_file = isinstance(request.match_info.route.resource, web.StaticResource)
-        if not (is_file and response.status < 400):
+        # The theme's handlers answer like static files; the font one sets its own long Cache-Control.
+        if not ((is_file or resource in THEME_PATHS) and response.status < 400):
             response.headers["Cache-Control"] = "no-store"
 
     return add_headers
@@ -255,7 +259,8 @@ def is_public(request: web.Request) -> bool:
     """The whole list of what answers without a session. Everything else is refused."""
     resource = _resource(request)
     return resource is not None and (
-        resource in ("/login", LOGIN_STATIC, "/healthz") or resource.startswith("/auth/"))
+        resource in ("/login", LOGIN_STATIC, "/healthz", *THEME_PATHS)
+        or resource.startswith("/auth/"))
 
 
 def gated_middleware(site: PublicSite, sessions: Sessions,

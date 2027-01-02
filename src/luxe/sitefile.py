@@ -330,7 +330,10 @@ def parse_webui(value, p: Path) -> WebuiConfig:
             or (type(minutes) is int and 1 <= minutes <= 1440)):
         raise _bad(p, "webui.idle_unload_minutes must be a whole number of "
                       "minutes, 1 to 1440, or off")
-    return WebuiConfig(idle_unload_minutes=minutes)
+    font = value.get("font_file")
+    if font is not None and (not isinstance(font, str) or not font.startswith(("/", "~"))):
+        raise _bad(p, "webui.font_file must be an absolute path or start with ~")
+    return WebuiConfig(idle_unload_minutes=minutes, font_file=font)
 
 
 def _download_dir(value, p: Path) -> str:

@@ -676,12 +676,17 @@ def test_the_login_page(world):
             assert "script-src 'self';" in policy and "unsafe-inline" not in policy
             page = _Page(body.decode())
             assert not page.bad
-            assert sorted(page.links) == ["/login/static/login.css", "/login/static/login.js"]
+            assert sorted(page.links) == ["/login/static/login.css", "/login/static/login.js",
+                                          "/theme/theme.css", "/theme/theme.js"]
             files = {}
             for link in page.links:
                 status, headers, raw = await w.r.get(link)
                 assert status == 200 and headers["content-security-policy"] == policy
-                files[link.rpartition(".")[2]] = raw.decode()
+                if link.startswith("/login/"):
+                    files[link.rpartition(".")[2]] = raw.decode()
+                else:  # the page theme: its one url() is the font, on this host
+                    assert raw.decode().count("url(") == raw.decode().count('url("/theme/font")')
+                    assert not re.search(r"(?i)https?:|wss?:|@import", raw.decode())
             for text in (body.decode(), *files.values()):
                 assert not re.search(r"(?i)https?:|wss?:|[\"'(]//|@import|url\(", text)
             assert not re.search(r"innerHTML|outerHTML|insertAdjacent|document\.write|eval\(|Function\(", files["js"])
