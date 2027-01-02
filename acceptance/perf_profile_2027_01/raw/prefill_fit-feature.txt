@@ -1,0 +1,30 @@
+set: session=feature partial=included runs=108 steps=2320
+
+(a) by uncached tokens
+bin               n median prefill        p90  median prompt
+0-200           568           0.67       0.98          82028
+200-500         848           0.87       1.27          87572
+500-1000        343           1.41       1.98          74014
+1000-2000       177           2.34        3.4          65231
+2000-4000       116            4.0        5.6          59535
+4000-8000       116           8.58      12.07          66436
+8000-16000       83          17.15      23.14          81398
+16000+           69          33.43      54.36          65400
+
+(b) steps with uncached < 500, by prompt tokens
+bin               n median prefill        p90               
+0-40K            89           0.52       0.78               
+40-80K          580           0.66        0.9               
+80-120K         388           0.82       1.06               
+120-160K        161           0.99       1.21               
+160-220K        136           1.13       1.52               
+220K+            62           1.37        1.8               
+
+(c) prefill_s = a + b*uncached/1000 + c*prompt/1000
+a=-0.3419 b=1.3013 c=0.01031 R2=0.9785
+total prefill 7623 s = constant -793 + uncached term 6181 + prompt-size term 2234
+
+(d) step 0 of each run: 107 s, 1.4% of prefill
+slowest 5% (116 steps): 3467 s, 45.5% of prefill; median uncached 18219, median prompt 81614
+steps with uncached < 500: 1416; all-step prompt median 76108
+smallest step-0 prompt: 4016; steps with prompt >= 60000: 1628 of 2320

@@ -1,0 +1,124 @@
+== bench
+system prompt                                972
+first user message                           285
+tool schemas (16 tools)                     5699
+  read_file                                  407
+  list_dir                                   251
+  glob                                       239
+  grep                                       326
+  bm25_search                                447
+  find_symbol                                744
+  write_file                                 523
+  edit_file                                  508
+  git_diff                                   411
+  git_log                                    314
+  git_show                                   235
+  bash                                       384
+  lint                                       232
+  typecheck                                  243
+  security_scan                              253
+  deps_audit                                 182
+TOTAL chars                                 6956
+estimated tokens (chars/4)                  1739
+
+== chat
+system prompt                                954
+first user message                          2528
+  of which NO_PROJECT_CHAT_HINT              590
+  of which READ_ONLY_CHAT_HINT               551
+  of which session_guide                     527
+tool schemas (19 tools)                     8529
+  read_file                                  407
+  list_dir                                   251
+  glob                                       239
+  grep                                       326
+  git_diff                                   411
+  git_log                                    314
+  git_show                                   235
+  lint                                       232
+  typecheck                                  243
+  security_scan                              253
+  deps_audit                                 182
+  update_ledger                              834
+  net_probe                                  702
+  planeproxy_diag                            969
+  claude_code_diag                          1126
+  read_pdf                                   628
+  ocr_image                                  365
+  ocr_pdf_page                               465
+  image_info                                 347
+TOTAL chars                                12011
+estimated tokens (chars/4)                  3002
+
+== code
+system prompt                                954
+first user message                          1975
+  of which NO_PROJECT_CHAT_HINT              590
+  of which session_guide                     527
+tool schemas (22 tools)                    10029
+  read_file                                  407
+  list_dir                                   251
+  glob                                       239
+  grep                                       326
+  write_file                                 523
+  edit_file                                  508
+  git_diff                                   411
+  git_log                                    314
+  git_show                                   235
+  lint                                       232
+  typecheck                                  243
+  security_scan                              253
+  deps_audit                                 182
+  update_ledger                              834
+  net_probe                                  702
+  planeproxy_diag                            969
+  claude_code_diag                          1126
+  bash                                       469
+  read_pdf                                   628
+  ocr_image                                  365
+  ocr_pdf_page                               465
+  image_info                                 347
+TOTAL chars                                12958
+estimated tokens (chars/4)                  3239
+
+== chat+web
+system prompt                                954
+first user message                          2355
+  of which NO_PROJECT_CHAT_HINT              590
+  of which READ_ONLY_CHAT_HINT               551
+  of which session_guide                     354
+tool schemas (23 tools)                    12711
+  read_file                                  407
+  list_dir                                   251
+  glob                                       239
+  grep                                       326
+  git_diff                                   411
+  git_log                                    314
+  git_show                                   235
+  lint                                       232
+  typecheck                                  243
+  security_scan                              253
+  deps_audit                                 182
+  update_ledger                              834
+  net_probe                                  702
+  planeproxy_diag                            969
+  claude_code_diag                          1126
+  read_pdf                                   628
+  ocr_image                                  365
+  ocr_pdf_page                               465
+  image_info                                 347
+  web_fetch                                 1163
+  web_search                                 668
+  web_answer                                 772
+  web_page                                  1579
+TOTAL chars                                16020
+estimated tokens (chars/4)                  4005
+
+host-dependent:
+  read_pdf, ocr_image, ocr_pdf_page, image_info (pinned present): offered only with pypdf or pdftotext, tesseract, pdftoppm, Pillow; a machine without them sends fewer tools
+  view_image, view_pdf_page (pinned absent): only for a local server that reports the model takes images (view_pdf_page also needs pdftoppm)
+  web_search, web_answer (pinned present): each only when its own search API key resolves
+  web_page (pinned present): only when a headless browser can launch
+  web_capture (and the web_fetch hint that names it) (pinned absent): needs a site file naming an installed capture program
+  PLANEPROXY_HINT (pinned absent): only on a machine that has the tunnel tool installed (the planeproxy_diag tool itself is always sent)
+  site guidance, host model profile (pinned absent): come from the private site file; a profile can change the model, and so the persona's length

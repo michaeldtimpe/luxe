@@ -1,0 +1,102 @@
+set: session=feature partial=included runs=108 steps=2320
+
+bytes_out and calls per tool, all steps
+read_file           977 calls    10644304 bytes  mean  10895
+grep                294 calls      956839 bytes  mean   3255
+bash                543 calls      423802 bytes  mean    780
+git_diff              4 calls       52844 bytes  mean  13211
+list_dir             31 calls       40303 bytes  mean   1300
+edit_file           730 calls       30999 bytes  mean     42
+update_ledger        94 calls        6673 bytes  mean     71
+glob                  7 calls        6148 bytes  mean    878
+lint                 40 calls        2080 bytes  mean     52
+write_file           27 calls        1053 bytes  mean     39
+bm25_search           1 calls         470 bytes  mean    470
+
+grep result sizes: calls 294 median 402 p90 10631 p99 32814 max 32835
+  >=  8192 bytes: 32 calls, 73.0% of grep bytes, 436377 bytes above the cut
+  >= 16384 bytes: 22 calls, 61.0% of grep bytes, 223670 bytes above the cut
+  >= 32000 bytes: 6 calls, 20.5% of grep bytes, 4548 bytes above the cut
+
+big steps (uncached >= 4000), by the previous step's tool results
+class                                                      steps  prefill   share
+all big steps                                                268     5005   65.7%
+explained: read_file                                         199     3575   46.9%
+explained: grep                                               24      311    4.1%
+not explained                                                 45     1119   14.7%
+not explained, previous top tool: read_file                   23      764   10.0%
+not explained, previous top tool: grep                         9      162    2.1%
+not explained, previous top tool: edit_file                    7      104    1.4%
+not explained, previous top tool: bash                         5       68    0.9%
+not explained, previous top tool: git_diff                     1       22    0.3%
+
+old content read again at ordinary steps (N>=1, no compaction record at N): n=2147 median=2 p90=2 p99=2
+
+cause, not explained
+compaction at this step rewrote old content                   45     1119   14.7%
+token split over 0 steps with a previous prompt and no compaction record: uncached 0 = read again 0 (0.0%) + net new 0
+
+cause, all big steps
+previous step's tool results                                 208     3269   42.9%
+compaction at this step rewrote old content                   58     1644   21.6%
+compaction at this step, mostly new content                    2       92    1.2%
+token split over 208 steps with a previous prompt and no compaction record: uncached 2207540 = read again -6495 (-0.3%) + net new 2214035
+
+every step with a compaction record, whatever its size
+records 65, prefill 1759 s (23.1% of all), median uncached 19078, median prompt 58907, median cached 34816
+phase reached: [(1, 65)]; uncached >= 4000: 60; uncached < 500: 0
+by window: records, prefill s, share of that window's prefill
+  w128: 49 records, 1034 s, 36.4%
+  w256: 14 records, 577 s, 24.6%
+  w512: 2 records, 148 s, 6.1%
+runs with at least one record: 42 of 108
+
+explained steps where half or more of the uncached tokens were old content: 13 of 223 (525 s)
+
+every not-explained step (ev = events at that step)
+run                                          step  prompt  cached  prevpr   again     new prevct  prevB | ev N-1 | ev N | cause
+feature/w128-rep1 t01 1d8227a83ea3-0           22   17544    4096   65767   61671  -48223     59   5471 | - | compaction_phase_reached(p1,54811>9477,dropped=27) | compaction at this step rewrote old content
+feature/w128-rep1 t04 1d8227a83ea3-3            2   39681    4096   66813   62717  -27132   1107  24574 | - | compaction_phase_reached(p1,65088>32645,dropped=6) grep_after_compact read_after_compact x3 | compaction at this step rewrote old content
+feature/w128-rep1 t04 1d8227a83ea3-3           21   26231    6144   60541   54397  -34310     59  22969 | - | compaction_phase_reached(p1,51513>13963,dropped=16) edit_after_compact | compaction at this step rewrote old content
+feature/w128-rep1 t06 1d8227a83ea3-5            4   44127   26624   66294   39670  -22167    221   8136 | - | compaction_phase_reached(p1,49488>26813,dropped=4) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep1 t08 1d8227a83ea3-7            4   48924   38912   78771   39859  -29847    316     43 | compaction_phase_at_first_write edit_after_compact | compaction_phase_reached(p1,53478>25488,dropped=5) edit_after_compact | compaction at this step rewrote old content
+feature/w128-rep1 t10 1d8227a83ea3-9            4   56512   49152   87349   38197  -30837   1037   1895 | grep_after_compact | compaction_phase_reached(p1,58436>28828,dropped=7) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep1 t10 1d8227a83ea3-9           16   57446   51200   65950   14750   -8504     89   4252 | read_after_compact | compaction_phase_reached(p1,38176>29084,dropped=9) grep_after_compact | compaction at this step rewrote old content
+feature/w128-rep1 t11 1d8227a83ea3-10           5   73539   57344   96726   39382  -23187     77    984 | read_after_compact | compaction_phase_reached(p1,64073>42282,dropped=5) grep_after_compact | compaction at this step rewrote old content
+feature/w128-rep1 t11 1d8227a83ea3-10          17   65786   61440   67262    5822   -1476     77   1304 | read_after_compact | compaction_phase_reached(p1,33636>31930,dropped=4) edit_after_compact | compaction at this step rewrote old content
+feature/w128-rep1 t11 1d8227a83ea3-10          31   69155   63488   70234    6746   -1079    325     45 | edit_after_compact | compaction_phase_reached(p1,35869>34499,dropped=4) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep1 t11 1d8227a83ea3-10          45   73721   69632   75367    5735   -1646     68     71 | grep_after_compact | compaction_phase_reached(p1,39334>37739,dropped=4) edit_after_compact | compaction at this step rewrote old content
+feature/w128-rep1 t11 1d8227a83ea3-10          57   75784   71680   77160    5480   -1376    108   1293 | - | compaction_phase_reached(p1,40773>39084,dropped=4) edit_after_compact | compaction at this step rewrote old content
+feature/w128-rep2 t02 1ac1b3f4ced8-1            9   15262    4363   65936   61573  -50674     76   3808 | - | compaction_phase_at_first_write compaction_phase_reached(p1,49659>6358,dropped=14) edit_after_compact | compaction at this step rewrote old content
+feature/w128-rep2 t04 1ac1b3f4ced8-3            2   48984   18432   81614   63182  -32630   2243     72 | - | compaction_phase_reached(p1,66244>34087,dropped=5) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep2 t05 1ac1b3f4ced8-4            8   35011   20480   66616   46136  -31605    839     44 | - | compaction_phase_reached(p1,47992>17625,dropped=14) | compaction at this step rewrote old content
+feature/w128-rep2 t06 1ac1b3f4ced8-5            4   43133   36864   75550   38686  -32417    118   6260 | grep_after_compact | compaction_phase_reached(p1,54887>23579,dropped=6) grep_after_compact | compaction at this step rewrote old content
+feature/w128-rep2 t08 1ac1b3f4ced8-7            4   52790   47104   81988   34884  -29198    954     64 | - | compaction_phase_reached(p1,55474>27484,dropped=5) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep2 t10 1ac1b3f4ced8-9           24   19641    4096   65440   61344  -45799     74   8243 | failed_output_shown | compaction_phase_reached(p1,52819>8953,dropped=21) | compaction at this step rewrote old content
+feature/w128-rep2 t11 1ac1b3f4ced8-10           7   27537   16384   67869   51485  -40332     76   3319 | - | compaction_phase_reached(p1,51179>13163,dropped=17) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep2 t12 1ac1b3f4ced8-11           3   48968   20480   64687   44207  -15719     60  12296 | - | compaction_phase_reached(p1,45585>28275,dropped=22) grep_after_compact | compaction at this step rewrote old content
+feature/w128-rep3 t04 ac2909427a98-3            2   32417    4096   54361   50265  -21944    120  48988 | - | compaction_phase_reached(p1,59371>26993,dropped=8) grep_after_compact x2 read_after_compact | compaction at this step rewrote old content
+feature/w128-rep3 t04 ac2909427a98-3           20   16426    6144   66970   60826  -50544    244     42 | edit_after_compact | compaction_phase_reached(p1,54166>7685,dropped=22) edit_after_compact | compaction at this step rewrote old content
+feature/w128-rep3 t05 ac2909427a98-4           15   41215   16384   54383   37999  -13168    194  44526 | - | compaction_phase_reached(p1,49893>27086,dropped=25) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep3 t06 ac2909427a98-5            6   46719   30720   69635   38915  -22916    164   6471 | read_after_compact | compaction_phase_reached(p1,53225>30550,dropped=4) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep3 t06 ac2909427a98-5           21   36709   30720   66737   36017  -30028     72   1508 | - | compaction_phase_reached(p1,48251>20532,dropped=13) | compaction at this step rewrote old content
+feature/w128-rep3 t08 ac2909427a98-7            5   44998   40960   67789   26829  -22791    739     64 | grep_after_compact | compaction_phase_reached(p1,47022>25288,dropped=4) grep_after_compact | compaction at this step rewrote old content
+feature/w128-rep3 t09 ac2909427a98-8            2   60464   42455   60212   17757     252     78  30519 | - | compaction_phase_reached(p1,44990>37034,dropped=16) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep3 t10 ac2909427a98-9            5   71634   51200   85847   34647  -14213    861    134 | grep_after_compact | compaction_phase_reached(p1,60442>46659,dropped=4) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep3 t10 ac2909427a98-9           27   60497   53248   67268   14020   -6771    643     42 | edit_after_compact | compaction_phase_reached(p1,41390>34585,dropped=13) read_after_compact | compaction at this step rewrote old content
+feature/w128-rep3 t10 ac2909427a98-9           40   63119   57344   67055    9711   -3936     75   2225 | read_after_compact | compaction_phase_reached(p1,40426>36238,dropped=10) | compaction at this step rewrote old content
+feature/w128-rep3 t11 ac2909427a98-10          26   19838    4096   66922   62826  -47084    115    229 | - | compaction_phase_reached(p1,53112>9639,dropped=18) | compaction at this step rewrote old content
+feature/w256-rep1 t05 aa46dd2b34a6-4            8   63182   28672  112963   84291  -49781    173  65124 | - | compaction_phase_reached(p1,101384>38870,dropped=19) grep_after_compact | compaction at this step rewrote old content
+feature/w256-rep1 t07 aa46dd2b34a6-6            1   62371   45056  122743   77687  -60372    314  31940 | turn_carry | compaction_phase_reached(p1,97768>34548,dropped=26) read_after_compact x3 | compaction at this step rewrote old content
+feature/w256-rep1 t10 aa46dd2b34a6-9            2   92785   53248  127266   74018  -34481     99  39397 | - | compaction_phase_reached(p1,98930>57357,dropped=21) read_after_compact x2 | compaction at this step rewrote old content
+feature/w256-rep1 t12 aa46dd2b34a6-11           1   97005   75776  128052   52276  -31047    248  36267 | turn_carry | compaction_phase_reached(p1,91706>54072,dropped=15) grep_after_compact | compaction at this step rewrote old content
+feature/w256-rep2 t03 4f2265747eea-2            1   51524    4393  128298  123905  -76774    341  74570 | turn_carry | compaction_phase_reached(p1,121585>33796,dropped=43) grep_after_compact x3 | compaction at this step rewrote old content
+feature/w256-rep2 t06 4f2265747eea-5            1   64705   30720  122349   91629  -57644    309  46802 | turn_carry | compaction_phase_reached(p1,105581>39290,dropped=35) grep_after_compact x2 | compaction at this step rewrote old content
+feature/w256-rep2 t08 4f2265747eea-7            8   67620   51200  131909   80709  -64289    940     42 | - | compaction_phase_reached(p1,96347>37239,dropped=33) edit_after_compact | compaction at this step rewrote old content
+feature/w256-rep2 t11 4f2265747eea-10           4   89528   67584  127970   60386  -38442    692  31345 | - | compaction_phase_reached(p1,96587>52711,dropped=23) grep_after_compact | compaction at this step rewrote old content
+feature/w256-rep3 t04 7314b9642fbb-3            1   47223    4393  124203  119810  -76980   1117  56695 | turn_carry | compaction_phase_reached(p1,114460>29201,dropped=40) read_after_compact x2 | compaction at this step rewrote old content
+feature/w256-rep3 t06 7314b9642fbb-5            4   58907   28672  133232  104560  -74325    374   5180 | - | compaction_phase_reached(p1,102369>32289,dropped=27) read_after_compact | compaction at this step rewrote old content
+feature/w256-rep3 t10 7314b9642fbb-9            2   77851   47104  128709   81605  -50858     77  13343 | - | compaction_phase_reached(p1,93594>45031,dropped=36) read_after_compact | compaction at this step rewrote old content
+feature/w256-rep3 t11 7314b9642fbb-10          15   81352   65536  132770   67234  -51418    897     45 | - | compaction_phase_reached(p1,89902>41797,dropped=30) edit_after_compact | compaction at this step rewrote old content
+feature/w512-rep1 t08 adbddef5faff-7            1   71138    2048  251880  249832 -180742    186  63422 | turn_carry | compaction_phase_reached(p1,224946>43890,dropped=88) grep_after_compact read_after_compact x2 | compaction at this step rewrote old content
+feature/w512-rep2 t07 39f7efacb57c-6            1   60525    6144  261621  255477 -201096    289  31940 | turn_carry | compaction_phase_reached(p1,226532>33781,dropped=87) | compaction at this step rewrote old content

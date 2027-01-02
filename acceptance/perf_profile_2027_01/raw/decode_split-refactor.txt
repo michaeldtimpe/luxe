@@ -1,0 +1,24 @@
+set: session=refactor partial=included runs=115 steps=2771
+runs                         115
+steps                        2771
+completion_median            174
+completion_p90               502
+completion_total             692306
+reasoning_chars_median       35
+reasoning_chars_p90          1081
+reasoning_chars_total        1010922
+reasoning_est_share          0.365
+decode_s                     9188.42
+decode_tok_s                 75.345
+decode_tok_s_median_step     83.173
+steps_reasoning_zero         748
+steps_est_over_completion    23
+largest 10% of steps by completion tokens carry 36.3% of decode seconds
+
+class                                      steps decode_s   share  med ct  p90 ct   reas~  tok/s
+all steps ending in a tool call             2656     8911   97.0%     182     504     36%   75.9
+final answer (last step, no tool call)       115      278    3.0%      54     476     47%   58.6
+tool step: bash, no write                    542     1305   14.2%     112     304     46%   67.2
+tool step: reads and searches only          1088     4567   49.7%     205     613     55%   67.6
+tool step: writes or edits a file           1026     3038   33.1%     222     490     12%   92.0
+last step of each run (any kind)             115      278    3.0%      54     476     47%   58.6
