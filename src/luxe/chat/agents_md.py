@@ -72,7 +72,8 @@ def _refusal(root: str, target: str) -> str:
     if real.is_relative_to(os.path.realpath(Path.home() / ".claude")):
         return "resolves into ~/.claude"
     if real.name.casefold() == "claude.md":
-        return "symlink to CLAUDE.md, which luxe never reads"
+        return ("symlink to CLAUDE.md, which luxe never reads; make AGENTS.md "
+                "a file of its own")
     return ""
 
 

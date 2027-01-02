@@ -179,6 +179,8 @@ def test_symlink_to_claude_md_is_refused(repo):
     (repo / "AGENTS.md").symlink_to("CLAUDE.md")
     loaded = agents_md.load(repo)
     assert loaded.state == "refused" and loaded.text == ""
+    # The line the user sees says what to do about it.
+    assert "a file of its own" in loaded.describe()
 
 
 def test_anything_under_dot_claude_is_refused(isolated_home):
